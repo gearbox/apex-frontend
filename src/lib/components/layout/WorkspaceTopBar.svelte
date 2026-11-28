@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { ArrowLeft } from '@lucide/svelte';
+  import ActivityButton from '$lib/activity/ActivityButton.svelte';
   let {
     title,
     backHref,
@@ -15,5 +16,8 @@
 >
   <a href={backHref} aria-label={backLabel}><ArrowLeft size={20} /></a>
   <p class="min-w-0 flex-1 truncate font-display font-semibold">{title}</p>
-  {#if actions}{@render actions()}{/if}
+  <div class="ml-auto flex shrink-0 items-center gap-2">
+    <ActivityButton />
+    {#if actions}{@render actions()}{/if}
+  </div>
 </header>

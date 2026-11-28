@@ -18,6 +18,8 @@ export const studioKeys = {
   track: (id: string) => [...studioKeys.all, 'track', id] as const,
   versions: (trackId: string, kind: 'plan' | 'lyrics') =>
     [...studioKeys.track(trackId), 'versions', kind] as const,
+  run: (runId: string) => [...studioKeys.all, 'run', runId] as const,
+  runs: (trackId: string) => [...studioKeys.track(trackId), 'runs'] as const,
   version: (id: string) => [...studioKeys.all, 'version', id] as const,
   sunoExport: (trackId: string, pair: { plan?: string; lyrics?: string }) =>
     [
@@ -124,6 +126,19 @@ export function memoriesInfiniteQueryOptions(id: string, status: MemoryStatus) {
     getNextPageParam: (
       page: components['schemas']['CursorPage_src.api.schemas.studio.MemoryOut_'],
     ) => page.next_cursor ?? undefined,
+  };
+}
+export function memoryQueryOptions(id: string) {
+  return {
+    queryKey: [...studioKeys.all, 'memory', id] as const,
+    queryFn: async () => {
+      const { data, error, response } = await apiClient.GET('/v1/studio/memories/{memory_id}', {
+        params: { path: { memory_id: id } },
+      });
+      if (error) throw new ApiRequestError(parseApiError(error, response.status));
+      return data;
+    },
+    staleTime: 60_000,
   };
 }
 function invalidateMemories(qc: QueryClient, id: string) {

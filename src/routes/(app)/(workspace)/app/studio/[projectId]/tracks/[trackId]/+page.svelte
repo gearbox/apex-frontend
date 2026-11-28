@@ -1,9 +1,19 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import { page } from '$app/stores';
-  import { goto } from '$app/navigation';
-  import { createQuery, createMutation, useQueryClient } from '@tanstack/svelte-query';
+  import { afterNavigate, goto, replaceState } from '$app/navigation';
+  import {
+    createInfiniteQuery,
+    createQuery,
+    createMutation,
+    useQueryClient,
+  } from '@tanstack/svelte-query';
   import { trackQueryOptions, renameTrackMutationOptions } from '$lib/queries/studioTracks';
+  import { artistQueryOptions } from '$lib/queries/studio';
+  import { projectQueryOptions } from '$lib/queries/studioProjects';
+  import { trackRunsInfiniteQueryOptions, studioRunsAvailable } from '$lib/queries/studioRuns';
+  import { studioKeys } from '$lib/queries/studio';
   import { codePointLength } from '$lib/studio/text';
   import { STUDIO_LIMITS } from '$lib/studio/limits';
   import { studioProject, studioTrack, studioTrackEdit } from '$lib/studio/paths';
@@ -12,6 +22,10 @@
   import { addToast } from '$lib/stores/toasts';
   import TrackDocumentView from '$lib/components/studio/TrackDocumentView.svelte';
   import SunoExportSheet from '$lib/components/studio/SunoExportSheet.svelte';
+  import RunSheet from '$lib/components/studio/runs/RunSheet.svelte';
+  import RunsPanel from '$lib/components/studio/runs/RunsPanel.svelte';
+  import RunResultSheet from '$lib/components/studio/runs/RunResultSheet.svelte';
+  import ReviseSelectionBar from '$lib/components/studio/runs/ReviseSelectionBar.svelte';
   import { studioTrackHistory, studioTrackImport } from '$lib/studio/paths';
   import {
     trackSaveError,
@@ -25,10 +39,24 @@
   import { currentUser } from '$lib/stores/auth';
   import { songDraftStore } from '$lib/studio/songDraftStore';
   import { formatRelativeDate } from '$lib/utils/format';
+  import { getRunForms } from '$lib/studio/runForms.svelte';
+  import type { RunBuildContext, RunKind, RunTargets, StudioRun } from '$lib/studio/runs';
+  import { isActiveRun } from '$lib/studio/runs';
+  import { setVisibleTrack, clearVisibleTrack } from '$lib/stores/visibleTrack';
+  import type { components } from '$lib/api/types';
   let id = $derived($page.params.trackId ?? '');
   let projectId = $derived($page.params.projectId ?? '');
   let userId = $derived($currentUser?.id ?? '');
   const track = createQuery(() => trackQueryOptions(id));
+  const project = createQuery(() => projectQueryOptions(projectId));
+  const artist = createQuery(() => ({
+    ...artistQueryOptions(project.data?.artist_id ?? ''),
+    enabled: Boolean(project.data?.artist_id),
+  }));
+  const runsProbe = createInfiniteQuery(() => ({
+    ...trackRunsInfiniteQueryOptions(id),
+    enabled: Boolean(track.data?.id),
+  }));
   const qc = useQueryClient();
   const rename = createMutation(() => renameTrackMutationOptions(qc, projectId));
   const pageSession = componentSession();
@@ -42,6 +70,50 @@
   let titleTooLong = $derived(codePointLength(title) > STUDIO_LIMITS.trackTitle);
   let plan = $derived(track.data?.current_plan?.content ?? null);
   let lyrics = $derived(track.data?.current_lyrics?.content ?? null);
+  let forms = $derived(userId && id ? getRunForms(userId, id) : null);
+  let runs = $derived(runsProbe.data?.pages.flatMap((page) => page.items) ?? []);
+  let activeRun = $derived(runs.find((run) => isActiveRun(run)) ?? null);
+  let runsAvailable = $derived(runsProbe.isSuccess && $studioRunsAvailable !== false);
+  let aiButton = $state<HTMLButtonElement>();
+  let runSheetOpen = $state(false);
+  let runKind = $state<RunKind>('plan');
+  let runContext = $state<RunBuildContext>({ planVersionId: null, lyricsVersionId: null });
+  let selectedPlanVersionNumber = $state<number | null>(null);
+  let selectedLyricsVersionNumber = $state<number | null>(null);
+  let reviseSelection = $state<{
+    lyricsVersionId: string;
+    lyricsVersionNumber: number;
+    planVersionId: string | null;
+    sections: Set<string>;
+    lines: Map<string, Set<number>>;
+  } | null>(null);
+  let reviseSnapshot = $state<{ plan: typeof plan; lyrics: typeof lyrics } | null>(null);
+  let revisedSelectionProp = $derived(
+    reviseSelection
+      ? {
+          sections: reviseSelection.sections,
+          lines: reviseSelection.lines,
+          toggleSection,
+          toggleLine,
+        }
+      : null,
+  );
+  let selectedSectionCount = $derived(reviseSelection?.sections.size ?? 0);
+  let selectedLineCount = $derived(
+    reviseSelection
+      ? [...reviseSelection.lines.values()].reduce((count, lines) => count + lines.size, 0)
+      : 0,
+  );
+  let documentPlan = $derived(reviseSelection ? (reviseSnapshot?.plan ?? plan) : plan);
+  let documentLyrics = $derived(reviseSelection ? (reviseSnapshot?.lyrics ?? lyrics) : lyrics);
+  let dismissedRunId = $state<string | null>(null);
+  let selectedRunId = $derived.by(() => {
+    const requestedRunId = $page.url.searchParams.get('run') ?? '';
+    return requestedRunId && requestedRunId !== dismissedRunId ? requestedRunId : '';
+  });
+  afterNavigate(() => {
+    dismissedRunId = null;
+  });
   let exportOpen = $state(false);
   let localDraft = $state<{ savedAt: string } | null>(null);
   function readLocalDraft(): void {
@@ -56,6 +128,20 @@
     const refresh = () => readLocalDraft();
     document.addEventListener('visibilitychange', refresh);
     return () => document.removeEventListener('visibilitychange', refresh);
+  });
+  $effect(() => {
+    const currentId = id;
+    setVisibleTrack(currentId || null);
+    return () => {
+      if (currentId) clearVisibleTrack(currentId);
+    };
+  });
+  $effect(() => {
+    // Track routes can reuse the same component instance when their route params change.
+    void id;
+    reviseSelection = null;
+    reviseSnapshot = null;
+    runSheetOpen = false;
   });
   $effect(() => {
     const loaded = track.data;
@@ -101,7 +187,168 @@
       renaming = false;
     }
   }
+
+  function openRunSheet(kind: RunKind = 'plan', context?: RunBuildContext): void {
+    if (activeRun) return;
+    runKind = kind;
+    runContext = context ?? {
+      planVersionId: track.data?.current_plan_version_id ?? null,
+      lyricsVersionId: track.data?.current_lyrics_version_id ?? null,
+    };
+    selectedPlanVersionNumber = track.data?.current_plan?.version_number ?? null;
+    selectedLyricsVersionNumber = track.data?.current_lyrics?.version_number ?? null;
+    if (kind === 'lyrics' && forms) {
+      forms.lyrics.language =
+        forms.lyrics.language ||
+        track.data?.current_lyrics?.content.language ||
+        artist.data?.default_language ||
+        '';
+    }
+    runSheetOpen = true;
+  }
+
+  function startReviseSelection(): void {
+    runSheetOpen = false;
+    if (runContext.targets && reviseSnapshot?.plan && reviseSnapshot.lyrics) {
+      reviseSelection = {
+        lyricsVersionId: runContext.lyricsVersionId ?? '',
+        lyricsVersionNumber: selectedLyricsVersionNumber ?? 1,
+        planVersionId: runContext.planVersionId,
+        sections: new SvelteSet(runContext.targets.sections),
+        lines: runContext.targets.lines.reduce((bySection, target) => {
+          const selectedLines = bySection.get(target.section_id) ?? new SvelteSet<number>();
+          selectedLines.add(target.line);
+          bySection.set(target.section_id, selectedLines);
+          return bySection;
+        }, new SvelteMap<string, Set<number>>()),
+      };
+      return;
+    }
+    const currentTrack = track.data;
+    if (!currentTrack?.current_plan || !currentTrack.current_lyrics) return;
+    reviseSelection = {
+      lyricsVersionId: currentTrack.current_lyrics.id,
+      lyricsVersionNumber: currentTrack.current_lyrics.version_number,
+      planVersionId: currentTrack.current_plan.id,
+      sections: new SvelteSet(),
+      lines: new SvelteMap(),
+    };
+    reviseSnapshot = {
+      plan: currentTrack.current_plan.content,
+      lyrics: currentTrack.current_lyrics.content,
+    };
+  }
+
+  function toggleSection(sectionId: string): void {
+    if (!reviseSelection) return;
+    const sections = new SvelteSet(reviseSelection.sections);
+    const lines = new SvelteMap(reviseSelection.lines);
+    if (sections.has(sectionId)) sections.delete(sectionId);
+    else {
+      sections.add(sectionId);
+      lines.delete(sectionId);
+    }
+    reviseSelection = { ...reviseSelection, sections, lines };
+  }
+
+  function toggleLine(sectionId: string, line: number): void {
+    if (!reviseSelection || reviseSelection.sections.has(sectionId)) return;
+    const lines = new SvelteMap(reviseSelection.lines);
+    const selected = new SvelteSet(lines.get(sectionId) ?? []);
+    if (selected.has(line)) selected.delete(line);
+    else selected.add(line);
+    if (selected.size) lines.set(sectionId, selected);
+    else lines.delete(sectionId);
+    reviseSelection = { ...reviseSelection, lines };
+  }
+
+  async function cancelReviseSelection(): Promise<void> {
+    reviseSelection = null;
+    reviseSnapshot = null;
+    await tick();
+    aiButton?.focus();
+  }
+
+  function handleWindowKeydown(event: KeyboardEvent): void {
+    if (reviseSelection && event.key === 'Escape') {
+      event.preventDefault();
+      void cancelReviseSelection();
+    }
+  }
+
+  function continueReviseSelection(): void {
+    if (!reviseSelection || (!reviseSelection.sections.size && !selectedLineCount)) return;
+    const targets: RunTargets = {
+      sections: [...reviseSelection.sections],
+      lines: [...reviseSelection.lines.entries()].flatMap(([section_id, lines]) =>
+        [...lines].map((line) => ({ section_id, line })),
+      ),
+    };
+    const context: RunBuildContext = {
+      planVersionId: reviseSelection.planVersionId,
+      lyricsVersionId: reviseSelection.lyricsVersionId,
+      targets,
+    };
+    selectedLyricsVersionNumber = reviseSelection.lyricsVersionNumber;
+    selectedPlanVersionNumber = track.data?.current_plan?.version_number ?? null;
+    reviseSelection = null;
+    openRunSheet('revise_lyrics', context);
+  }
+
+  function retryRun(kind: RunKind, run: StudioRun): void {
+    const body = forms?.restoreRetryDraft(kind) ?? forms?.lastAttempt(kind)?.body;
+    if (body?.kind === 'lyrics') {
+      openRunSheet(kind, { planVersionId: body.plan_version_id ?? null, lyricsVersionId: null });
+    } else if (body?.kind === 'revise_lyrics') {
+      openRunSheet(kind, {
+        planVersionId: track.data?.current_plan_version_id ?? null,
+        lyricsVersionId: body.lyrics_version_id ?? null,
+        targets: body.targets as RunTargets,
+      });
+    } else {
+      openRunSheet(kind);
+    }
+    void run;
+  }
+
+  async function openRunResult(run: StudioRun): Promise<void> {
+    dismissedRunId = null;
+    const url = new URL($page.url);
+    url.searchParams.set('run', run.id);
+    await goto(url, { keepFocus: true, noScroll: true });
+  }
+
+  function clearRunParam(): void {
+    if (!$page.url.searchParams.has('run')) return;
+    const url = new URL($page.url);
+    dismissedRunId = url.searchParams.get('run');
+    url.searchParams.delete('run');
+    replaceState(url, $page.state);
+  }
+
+  function acceptedRun(run: StudioRun): void {
+    void tick().then(() => {
+      const card = Array.from(document.querySelectorAll<HTMLElement>('[data-run-id]')).find(
+        (element) => element.dataset.runId === run.id,
+      );
+      card?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    });
+  }
+
+  function openLyricsForPlan(planId: string): void {
+    clearRunParam();
+    openRunSheet('lyrics', {
+      planVersionId: planId,
+      lyricsVersionId: track.data?.current_lyrics_version_id ?? null,
+    });
+    const planVersion = qc.getQueryData<components['schemas']['PlanVersionDetail']>(
+      studioKeys.version(planId),
+    );
+    if (planVersion?.kind === 'plan') selectedPlanVersionNumber = planVersion.version_number;
+  }
 </script>
+
+<svelte:window onkeydown={handleWindowKeydown} />
 
 <section class="mx-auto max-w-3xl p-6">
   {#if track.isRefetchError}<p role="status" class="text-warning">
@@ -180,7 +427,20 @@
       <a class="rounded-lg border border-border px-3 py-2" href={studioTrackHistory(projectId, id)}
         >{m.studio_history()}</a
       >
+      {#if runsAvailable && forms}
+        <button
+          bind:this={aiButton}
+          type="button"
+          class="rounded-lg border border-accent px-3 py-2 font-semibold text-accent disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={Boolean(activeRun)}
+          title={activeRun ? m.studio_run_in_progress() : undefined}
+          onclick={() => openRunSheet('plan')}>{m.studio_run_ai_button()}</button
+        >
+      {/if}
     </nav>
+    {#if runsAvailable && activeRun}
+      <p class="mt-2 text-sm text-text-muted">{m.studio_run_in_progress()}</p>
+    {/if}
     {#if localDraft}
       <aside
         class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/40 bg-warning/10 p-4"
@@ -214,11 +474,59 @@
       </p>
     {:else}
       <div class="mt-8">
-        <TrackDocumentView {plan} {lyrics} />
+        <TrackDocumentView
+          plan={documentPlan}
+          lyrics={documentLyrics}
+          selection={revisedSelectionProp}
+        />
       </div>
+    {/if}
+    {#if reviseSelection}
+      <ReviseSelectionBar
+        sectionCount={selectedSectionCount}
+        lineCount={selectedLineCount}
+        oncancel={cancelReviseSelection}
+        oncontinue={continueReviseSelection}
+      />
+    {/if}
+    {#if runsAvailable}
+      <RunsPanel trackId={id} onview={openRunResult} onretry={retryRun} />
     {/if}
     {#if exportOpen}
       <SunoExportSheet trackId={id} onclose={() => (exportOpen = false)} />
+    {/if}
+    {#if runSheetOpen && forms}
+      <RunSheet
+        bind:kind={runKind}
+        trackId={id}
+        trackTitle={track.data.title}
+        {projectId}
+        artistId={project.data?.artist_id ?? null}
+        context={runContext}
+        currentLyricsVersionId={track.data.current_lyrics_version_id}
+        {selectedPlanVersionNumber}
+        {selectedLyricsVersionNumber}
+        {forms}
+        onclose={() => (runSheetOpen = false)}
+        onrevise={startReviseSelection}
+        onsuccess={acceptedRun}
+      />
+    {/if}
+    {#if selectedRunId}
+      {#if forms}
+        <RunResultSheet
+          runId={selectedRunId}
+          {projectId}
+          trackId={id}
+          artistId={project.data?.artist_id ?? null}
+          {forms}
+          currentPlanVersionId={track.data?.current_plan_version_id ?? null}
+          currentLyricsVersionId={track.data?.current_lyrics_version_id ?? null}
+          onclose={clearRunParam}
+          onunavailable={clearRunParam}
+          onwriteLyrics={openLyricsForPlan}
+        />
+      {/if}
     {/if}
   {/if}
 </section>

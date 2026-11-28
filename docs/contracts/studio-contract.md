@@ -821,7 +821,7 @@ Published on the user's SSE channel after **every committed status or stage chan
 - Treat `202` and `200` the same way ("here is the run"); generate a fresh `Idempotency-Key` per *user action* (not per retry).
 - While a track's run is `queued` or `running`, disable "Plan with AI" for that track (`run_in_progress` is the server-side guard) and show `stage`.
 - A `failed` run has been refunded already — say so. Offer "try again" with a new key.
-- Show the privacy note (above) next to the brief / instruction field, and the price (`price_tokens`) before submitting.
+- Show the privacy note (above) next to the brief / instruction field, and the price (`price_tokens`) before submitting. The client currently shows a generic note; see the arc decision OQ-1.
 - For `revise_lyrics`, let the user pick targets from the lyrics they are looking at (section ids from the plan, 0-based line numbers). If the input lyrics are no longer valid (`422` with `lyrics.`-prefixed issues), send the user to fix them first.
 - After a `lyrics` / `revise_lyrics` success, show the warnings on the lines they point at, and offer the result as a new version — never switch the current lyrics for the user.
 - A result with `revision_incomplete` is a complete, valid version: offer it like any other, show the soft warnings that remain, and let the user run again if they want those lines improved. A `lyrics_invalid` or `run_timeout` failure never has a result to offer, whatever the run did before it failed.

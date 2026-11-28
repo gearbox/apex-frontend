@@ -5,6 +5,7 @@
   import { NAV_DESTINATIONS } from '$lib/navigation/destinations';
   import { homeHref } from '$lib/product/home';
   import BalancePill from './BalancePill.svelte';
+  import ActivityButton from '$lib/activity/ActivityButton.svelte';
 
   let pageTitle = $derived(
     Object.values(NAV_DESTINATIONS)
@@ -29,6 +30,7 @@
 
   <div class="topbar-right">
     <BalancePill />
+    <ActivityButton />
     <a href={NAV_DESTINATIONS.profile.href} class="topbar-avatar" aria-label="Profile">
       {initials}
     </a>

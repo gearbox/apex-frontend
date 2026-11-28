@@ -15,6 +15,7 @@
     issues?: StudioValidationIssue[];
     disabled?: boolean;
     allowReservedCharacters?: boolean;
+    onchange?: () => void;
   }
 
   let {
@@ -29,6 +30,7 @@
     issues = [],
     disabled = false,
     allowReservedCharacters = false,
+    onchange,
   }: Props = $props();
 
   let inputValue = $state('');
@@ -66,6 +68,7 @@
     values = [...values, value];
     inputValue = '';
     feedback = '';
+    onchange?.();
   }
 
   function onKeydown(event: KeyboardEvent) {
@@ -76,6 +79,7 @@
     } else if (event.key === 'Backspace' && !inputValue && values.length > 0) {
       values = values.slice(0, -1);
       feedback = '';
+      onchange?.();
     }
   }
 
@@ -83,6 +87,7 @@
     if (disabled) return;
     values = values.filter((_, itemIndex) => itemIndex !== index);
     feedback = '';
+    onchange?.();
     void tag;
   }
 </script>

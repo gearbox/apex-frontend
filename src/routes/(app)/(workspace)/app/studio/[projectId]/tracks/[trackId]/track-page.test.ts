@@ -19,7 +19,7 @@ const state = vi.hoisted(() => ({
   goto: vi.fn().mockResolvedValue(undefined),
   setPage: undefined as ((value: unknown) => void) | undefined,
 }));
-vi.mock('$app/navigation', () => ({ goto: state.goto }));
+vi.mock('$app/navigation', () => ({ goto: state.goto, afterNavigate: vi.fn() }));
 vi.mock('$app/stores', async () => {
   const { writable } = await import('svelte/store');
   const initial = pageValue('t');
@@ -39,6 +39,11 @@ function pageValue(trackId: string) {
   };
 }
 function show() {
+  server.use(
+    http.get(`${BASE}/v1/studio/tracks/:trackId/runs`, () =>
+      HttpResponse.json({ items: [], limit: 10, has_more: false, next_cursor: null }),
+    ),
+  );
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -241,6 +246,9 @@ it('switching tracks discards the rename draft', async () => {
   const trackB = makeTrackDetail({ id: 'b', library_project_id: 'p', title: 'Track B' });
   let patches = 0;
   server.use(
+    http.get(`${BASE}/v1/studio/tracks/:trackId/runs`, () =>
+      HttpResponse.json({ items: [], limit: 10, has_more: false, next_cursor: null }),
+    ),
     http.get(`${BASE}/v1/studio/projects/p`, () =>
       HttpResponse.json(makeProjectProfile({ library_project_id: 'p', name: 'Release' })),
     ),
@@ -292,6 +300,9 @@ it('a rename that finishes after a switch only toasts on failure', async () => {
     started = resolve;
   });
   server.use(
+    http.get(`${BASE}/v1/studio/tracks/:trackId/runs`, () =>
+      HttpResponse.json({ items: [], limit: 10, has_more: false, next_cursor: null }),
+    ),
     http.get(`${BASE}/v1/studio/projects/p`, () =>
       HttpResponse.json(makeProjectProfile({ library_project_id: 'p', name: 'Release' })),
     ),

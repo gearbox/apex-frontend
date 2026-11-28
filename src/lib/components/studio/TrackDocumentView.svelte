@@ -8,16 +8,26 @@
   type PlanSection = components['schemas']['PlanSection'];
   type LyricsSection = components['schemas']['LyricsSection'];
   type LyricLine = components['schemas']['LyricLine'];
+  interface LyricsSelection {
+    sections: ReadonlySet<string>;
+    lines: ReadonlyMap<string, ReadonlySet<number>>;
+    toggleSection: (id: string) => void;
+    toggleLine: (id: string, line: number) => void;
+  }
   let {
     plan,
     lyrics,
     emptyPlan = m.studio_no_plan(),
     emptyLyrics = m.studio_no_lyrics(),
+    selection = null,
+    lineNotes,
   }: {
     plan: PlanDocument | null;
     lyrics: LyricsDocument | null;
     emptyPlan?: string;
     emptyLyrics?: string;
+    selection?: LyricsSelection | null;
+    lineNotes?: ReadonlyMap<string, ReadonlyMap<number, string[]>>;
   } = $props();
   const id = $props.id();
   let sections = $derived((plan?.sections ?? []) as PlanSection[]);
@@ -104,20 +114,61 @@
         {#if lyrics}
           {#each sections as section (section.id)}
             {@const lines = linesBySection.get(section.id) ?? []}
+            {@const instrumental = section.instrumental || section.kind === 'instrumental'}
             <article class="mt-5">
-              <h3 class="font-semibold">{sectionDisplayName(section, sections)}</h3>
-              {#if section.instrumental}
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="font-semibold">{sectionDisplayName(section, sections)}</h3>
+                {#if selection && !instrumental}
+                  <button
+                    type="button"
+                    class="rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium hover:bg-surface-hover"
+                    aria-pressed={selection.sections.has(section.id)}
+                    onclick={() => selection?.toggleSection(section.id)}
+                  >
+                    {m.studio_revise_whole_section()}
+                  </button>
+                {/if}
+              </div>
+              {#if instrumental}
                 <span class="rounded-full border border-border px-2 py-1 text-xs"
                   >{m.studio_instrumental()}</span
                 >
               {:else}
                 {#each lines as line, lineIndex (`${section.id}-${lineIndex}`)}
-                  <p class="mt-2 whitespace-pre-wrap">
-                    {line.text}
-                    {#each line.delivery ?? [] as tag, index (`${section.id}-${lineIndex}-${index}`)}
-                      <span class="ml-2 rounded-full bg-surface px-2 py-1 text-xs">{tag}</span>
-                    {/each}
-                  </p>
+                  {@const selected = selection?.lines.get(section.id)?.has(lineIndex) ?? false}
+                  {@const notes = lineNotes?.get(section.id)?.get(lineIndex) ?? []}
+                  {#if selection}
+                    <button
+                      type="button"
+                      class="mt-2 w-full rounded-lg border border-transparent px-2 py-1 text-left hover:border-border hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-60"
+                      aria-label={m.studio_revise_select_line({ line: String(lineIndex + 1) })}
+                      aria-pressed={selected}
+                      disabled={selection.sections.has(section.id)}
+                      onclick={() => selection?.toggleLine(section.id, lineIndex)}
+                    >
+                      <span class="whitespace-pre-wrap">{line.text}</span>
+                      {#each line.delivery ?? [] as tag, index (`${section.id}-${lineIndex}-${index}`)}
+                        <span class="ml-2 rounded-full bg-surface px-2 py-1 text-xs">{tag}</span>
+                      {/each}
+                    </button>
+                  {:else}
+                    <p class="mt-2 whitespace-pre-wrap">
+                      {line.text}
+                      {#each line.delivery ?? [] as tag, index (`${section.id}-${lineIndex}-${index}`)}
+                        <span class="ml-2 rounded-full bg-surface px-2 py-1 text-xs">{tag}</span>
+                      {/each}
+                    </p>
+                  {/if}
+                  {#if notes.length}
+                    <ul
+                      class="mt-1 space-y-1 text-xs text-warning"
+                      aria-label={m.studio_run_warnings()}
+                    >
+                      {#each notes as note, index (`${section.id}-${lineIndex}-note-${index}`)}
+                        <li>{note}</li>
+                      {/each}
+                    </ul>
+                  {/if}
                 {/each}
               {/if}
             </article>

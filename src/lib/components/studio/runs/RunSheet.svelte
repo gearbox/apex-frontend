@@ -1,0 +1,501 @@
+<script lang="ts">
+  import { createMutation, useQueryClient } from '@tanstack/svelte-query';
+  import Sheet from '$lib/components/shared/Sheet.svelte';
+  import TagListInput from '$lib/components/shared/TagListInput.svelte';
+  import MemoryPicker from './MemoryPicker.svelte';
+  import { submitRunMutationOptions } from '$lib/queries/studioRuns';
+  import { studioKeys } from '$lib/queries/studio';
+  import { ApiRequestError } from '$lib/api/errors';
+  import {
+    issueMessage,
+    validationIssues,
+    type StudioValidationIssue,
+  } from '$lib/studio/formErrors';
+  import { studioTrackEdit } from '$lib/studio/paths';
+  import { componentSession } from '$lib/utils/sessionTracker';
+  import { addToast } from '$lib/stores/toasts';
+  import { ROUTES } from '$lib/utils/routes';
+  import { isLanguageTag } from '$lib/studio/language';
+  import {
+    buildRunRequest,
+    RunFormValidationError,
+    studioRunPriceNote,
+    type RunBuildContext,
+    type RunKind,
+    type StudioRun,
+  } from '$lib/studio/runs';
+  import type { RunForms } from '$lib/studio/runForms.svelte';
+  import * as m from '$paraglide/messages';
+
+  let {
+    kind = $bindable(),
+    trackId,
+    trackTitle,
+    projectId,
+    artistId,
+    context,
+    currentLyricsVersionId,
+    selectedPlanVersionNumber,
+    selectedLyricsVersionNumber,
+    forms,
+    onclose,
+    onrevise,
+    onsuccess,
+  }: {
+    kind: RunKind;
+    trackId: string;
+    trackTitle: string;
+    projectId: string;
+    artistId: string | null;
+    context: RunBuildContext;
+    currentLyricsVersionId: string | null;
+    selectedPlanVersionNumber: number | null;
+    selectedLyricsVersionNumber: number | null;
+    forms: RunForms;
+    onclose: () => void;
+    onrevise: () => void;
+    onsuccess: (run: StudioRun) => void;
+  } = $props();
+
+  const queryClient = useQueryClient();
+  const session = componentSession();
+  const submit = createMutation(() => submitRunMutationOptions(queryClient, trackId));
+  let error = $state('');
+  let formError = $state('');
+  let serverIssues = $state<StudioValidationIssue[]>([]);
+  let invalidLyrics = $state(false);
+  let memoryIssues = $derived(
+    serverIssues.flatMap((issue) => {
+      const match = issue.path.match(/^memory_ids\[(\d+)\]$/u);
+      if (match) return [{ index: Number(match[1]), message: runIssueMessage(issue) }];
+      return issue.path === 'memory_ids' ? [{ index: -1, message: runIssueMessage(issue) }] : [];
+    }),
+  );
+
+  function runIssueMessage(issue: StudioValidationIssue): string {
+    if (issue.code === 'memories_over_budget') return m.studio_run_memories_over_budget();
+    if (issue.code === 'no_artist') return m.studio_run_no_artist_memories();
+    if (issue.code === 'plan_has_no_vocal_sections') return m.studio_run_plan_no_vocals();
+    if (issue.code === 'targets_required') return m.studio_run_targets_required();
+    if (issue.code === 'overlapping_targets') return m.studio_run_targets_overlap();
+    if (issue.code === 'duplicate_target') return m.studio_run_targets_duplicate();
+    if (issue.code === 'unknown_section' || issue.code === 'instrumental_section')
+      return m.studio_run_targets_invalid();
+    if (issue.code === 'line_out_of_range') return m.studio_run_target_line_invalid();
+    if (issue.code === 'memory_not_found' || issue.code === 'memory_archived')
+      return m.studio_run_memory_unavailable();
+    if (issue.code === 'duplicate_memory') return m.studio_run_memory_duplicate();
+    return issueMessage(issue);
+  }
+
+  function issueLabel(issue: StudioValidationIssue): string {
+    if (issue.path === 'brief') return m.studio_run_brief_label();
+    if (issue.path === 'instruction') return m.studio_run_instruction_label();
+    if (issue.path === 'language') return m.studio_run_language_label();
+    if (issue.path === 'line_syllables') return m.studio_run_syllable_range();
+    if (/^avoid_words(?:\[|$)/u.test(issue.path)) return m.studio_run_avoid_words();
+    if (/^memory_ids(?:\[|$)/u.test(issue.path)) return m.studio_run_memories();
+    if (issue.path.startsWith('targets')) return m.studio_run_revise_targets();
+    if (issue.path === 'plan_version_id')
+      return m.studio_run_for_plan({ version: String(selectedPlanVersionNumber ?? '?') });
+    if (issue.path.startsWith('lyrics.')) return m.studio_run_lyrics_validity();
+    return issue.path;
+  }
+  let lyricsOutOfDate = $derived(
+    kind === 'revise_lyrics' &&
+      context.lyricsVersionId !== null &&
+      context.lyricsVersionId !== currentLyricsVersionId,
+  );
+
+  function clearError(editedKind: RunKind = kind): void {
+    error = '';
+    formError = '';
+    serverIssues = [];
+    invalidLyrics = false;
+    forms.invalidateRetry(editedKind);
+    if (!submit.isPending) submit.reset();
+  }
+
+  function handleError(cause: unknown): string {
+    if (cause instanceof ApiRequestError) {
+      if (cause.status_code === 402) return m.studio_run_not_enough_tokens();
+      if (cause.status_code === 409 && cause.error === 'run_in_progress')
+        return m.studio_run_already_active();
+      if (cause.status_code === 409 && cause.error === 'run_limit_reached')
+        return m.studio_run_limit_reached();
+      if (cause.status_code === 429) return m.studio_run_rate_limited();
+      if (cause.error === 'plan_required' || cause.error === 'lyrics_required')
+        return m.studio_run_version_unavailable();
+      if (cause.status_code === 404 && cause.error !== 'not_found')
+        return m.studio_run_version_unavailable();
+      if (cause.status_code === 404) return m.studio_run_unavailable();
+      if (cause.status_code === 409 && cause.error === 'idempotency_conflict')
+        return m.studio_run_submit_error();
+    }
+    return m.studio_run_submit_error();
+  }
+
+  async function submitRun(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    error = '';
+    formError = '';
+    const captured = session.capture();
+    try {
+      if (
+        kind === 'plan' &&
+        forms.plan.language.trim() &&
+        !isLanguageTag(forms.plan.language.trim())
+      )
+        throw new RunFormValidationError('language');
+      if (kind === 'lyrics') {
+        if (!forms.lyrics.language.trim() || !isLanguageTag(forms.lyrics.language.trim())) {
+          throw new RunFormValidationError('language');
+        }
+      }
+      // Build from the values and version IDs shown in this sheet before the first await.
+      const body = buildRunRequest(kind, forms.form(kind), context);
+      const snapshot = JSON.stringify(body);
+      const previous = forms.retry(kind, snapshot);
+      const submission = {
+        key: previous?.key ?? crypto.randomUUID(),
+        snapshot,
+        body: previous?.body ?? body,
+      };
+      forms.rememberFailure(kind, submission);
+      const run = await submit.mutateAsync({ key: submission.key, body: submission.body });
+      forms.rememberAccepted(kind, submission.body);
+      forms.clear(kind);
+      if (!captured.active) {
+        addToast({ type: 'success', message: m.studio_run_accepted_late() });
+        return;
+      }
+      onsuccess(run);
+      onclose();
+    } catch (cause) {
+      if (!captured.active) {
+        const message = handleError(cause);
+        if (message) addToast({ type: 'error', message });
+        return;
+      }
+      if (cause instanceof RunFormValidationError) {
+        formError =
+          cause.field === 'language'
+            ? m.studio_run_language_invalid()
+            : cause.field === 'line_syllables'
+              ? m.studio_run_syllables_invalid()
+              : cause.field === 'avoid_words'
+                ? m.studio_run_avoid_words_invalid()
+                : cause.field === 'targets'
+                  ? m.studio_run_targets_required()
+                  : cause.field === 'plan_version_id'
+                    ? m.studio_run_version_unavailable()
+                    : m.studio_run_field_required();
+        return;
+      }
+      if (
+        cause instanceof ApiRequestError &&
+        cause.status_code === 422 &&
+        cause.error === 'document_invalid'
+      ) {
+        serverIssues = validationIssues(cause);
+        invalidLyrics = serverIssues.some((issue) => issue.path.startsWith('lyrics.'));
+        serverIssues = serverIssues.filter((issue) => !issue.path.startsWith('lyrics.'));
+        error = '';
+        return;
+      }
+      if (
+        cause instanceof ApiRequestError &&
+        cause.status_code === 409 &&
+        cause.error === 'run_in_progress'
+      ) {
+        void queryClient.invalidateQueries({ queryKey: studioKeys.runs(trackId) });
+        onclose();
+      }
+      if (
+        cause instanceof ApiRequestError &&
+        cause.status_code === 404 &&
+        cause.error === 'not_found'
+      ) {
+        void queryClient.invalidateQueries({ queryKey: studioKeys.runs(trackId) });
+        onclose();
+      }
+      error = handleError(cause);
+    }
+  }
+</script>
+
+<Sheet ariaLabel={m.studio_run_sheet_title()} {onclose} panelClass="max-w-2xl">
+  <div class="flex items-start justify-between gap-3">
+    <div>
+      <h2 class="font-display text-xl font-semibold">{m.studio_run_sheet_title()}</h2>
+      <p class="mt-1 text-sm text-text-muted">{m.studio_run_for_track({ title: trackTitle })}</p>
+    </div>
+    <button
+      type="button"
+      class="rounded-lg border border-border px-3 py-2 text-sm"
+      onclick={onclose}>{m.common_cancel()}</button
+    >
+  </div>
+
+  <div class="mt-5 grid grid-cols-3 gap-2" role="group" aria-label={m.studio_run_kind_label()}>
+    <button
+      type="button"
+      class="rounded-xl border px-3 py-2 text-sm font-semibold {kind === 'plan'
+        ? 'border-accent bg-accent/10 text-accent'
+        : 'border-border'}"
+      aria-pressed={kind === 'plan'}
+      onclick={() => (kind = 'plan')}>{m.studio_run_kind_plan()}</button
+    >
+    <button
+      type="button"
+      class="rounded-xl border px-3 py-2 text-sm font-semibold disabled:opacity-40 {kind ===
+      'lyrics'
+        ? 'border-accent bg-accent/10 text-accent'
+        : 'border-border'}"
+      aria-pressed={kind === 'lyrics'}
+      disabled={!context.planVersionId}
+      title={!context.planVersionId ? m.studio_run_plan_required() : undefined}
+      onclick={() => (kind = 'lyrics')}>{m.studio_run_kind_lyrics()}</button
+    >
+    <button
+      type="button"
+      class="rounded-xl border border-border px-3 py-2 text-sm font-semibold"
+      onclick={onrevise}>{m.studio_run_kind_revise()}</button
+    >
+  </div>
+
+  {#if lyricsOutOfDate}
+    <p class="mt-4 rounded-lg bg-warning/10 p-3 text-sm text-warning" role="status">
+      {m.studio_run_targets_version_changed({
+        version: String(selectedLyricsVersionNumber ?? '?'),
+      })}
+    </p>
+  {/if}
+
+  <form class="mt-5 space-y-4" onsubmit={submitRun}>
+    {#if kind === 'plan'}
+      <label class="block space-y-1 text-sm font-medium" for="run-plan-brief">
+        <span>{m.studio_run_brief_label()}</span>
+        <textarea
+          id="run-plan-brief"
+          class="min-h-28 w-full rounded-xl border border-border bg-bg p-3 text-sm"
+          maxlength="4000"
+          required
+          bind:value={forms.plan.brief}
+          oninput={() => clearError('plan')}
+          aria-invalid={formError ? 'true' : undefined}></textarea>
+      </label>
+      <label class="block space-y-1 text-sm" for="run-plan-language">
+        <span
+          >{m.studio_run_language_label()}
+          <span class="text-text-muted">({m.common_optional()})</span></span
+        >
+        <input
+          id="run-plan-language"
+          class="w-full rounded-xl border border-border bg-bg px-3 py-2"
+          maxlength="35"
+          placeholder="en"
+          bind:value={forms.plan.language}
+          oninput={() => clearError('plan')}
+        />
+      </label>
+      <details class="rounded-lg border border-border p-3 text-sm">
+        <summary class="cursor-pointer font-medium">{m.studio_run_privacy_summary()}</summary>
+        <p class="mt-2 text-text-muted">{m.studio_run_privacy_plan()}</p>
+      </details>
+      <MemoryPicker
+        {artistId}
+        bind:memoryIds={forms.plan.memoryIds}
+        bind:autoFill={forms.plan.autoFill}
+        issues={memoryIssues}
+        onchange={clearError}
+      />
+    {:else if kind === 'lyrics'}
+      <p class="rounded-lg bg-surface p-3 text-sm">
+        {m.studio_run_for_plan({ version: String(selectedPlanVersionNumber ?? '?') })}
+      </p>
+      <label class="block space-y-1 text-sm font-medium" for="run-lyrics-brief">
+        <span
+          >{m.studio_run_brief_label()}
+          <span class="text-text-muted">({m.common_optional()})</span></span
+        >
+        <textarea
+          id="run-lyrics-brief"
+          class="min-h-24 w-full rounded-xl border border-border bg-bg p-3 text-sm"
+          maxlength="4000"
+          bind:value={forms.lyrics.brief}
+          oninput={() => clearError('lyrics')}></textarea>
+      </label>
+      <label class="block space-y-1 text-sm" for="run-lyrics-language">
+        <span>{m.studio_run_language_label()}</span>
+        <input
+          id="run-lyrics-language"
+          class="w-full rounded-xl border border-border bg-bg px-3 py-2"
+          maxlength="35"
+          placeholder="en"
+          bind:value={forms.lyrics.language}
+          oninput={() => clearError('lyrics')}
+        />
+      </label>
+      <div class="grid grid-cols-2 gap-3">
+        <label class="space-y-1 text-sm" for="run-lyrics-syllables-min"
+          >{m.studio_run_syllable_min()}<input
+            id="run-lyrics-syllables-min"
+            type="number"
+            min="1"
+            max="30"
+            class="mt-1 w-full rounded-xl border border-border bg-bg px-3 py-2"
+            bind:value={forms.lyrics.minSyllables}
+            oninput={() => clearError('lyrics')}
+          /></label
+        >
+        <label class="space-y-1 text-sm" for="run-lyrics-syllables-max"
+          >{m.studio_run_syllable_max()}<input
+            id="run-lyrics-syllables-max"
+            type="number"
+            min="1"
+            max="30"
+            class="mt-1 w-full rounded-xl border border-border bg-bg px-3 py-2"
+            bind:value={forms.lyrics.maxSyllables}
+            oninput={() => clearError('lyrics')}
+          /></label
+        >
+      </div>
+      <TagListInput
+        id="run-lyrics-avoid"
+        label={m.studio_run_avoid_words()}
+        bind:values={forms.lyrics.avoidWords}
+        maxItems={30}
+        maxLength={40}
+        onchange={() => clearError('lyrics')}
+      />
+      <details class="rounded-lg border border-border p-3 text-sm">
+        <summary class="cursor-pointer font-medium">{m.studio_run_privacy_summary()}</summary>
+        <p class="mt-2 text-text-muted">{m.studio_run_privacy_lyrics()}</p>
+      </details>
+      <MemoryPicker
+        {artistId}
+        bind:memoryIds={forms.lyrics.memoryIds}
+        bind:autoFill={forms.lyrics.autoFill}
+        issues={memoryIssues}
+        onchange={() => clearError('lyrics')}
+      />
+    {:else}
+      <div
+        class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface p-3 text-sm"
+      >
+        <div>
+          <p>
+            {m.studio_run_targets_version({ version: String(selectedLyricsVersionNumber ?? '?') })}
+          </p>
+          <p class="mt-1 text-text-muted">
+            {m.studio_revise_selection_count({
+              sections: String(context.targets?.sections.length ?? 0),
+              lines: String(context.targets?.lines.length ?? 0),
+            })}
+          </p>
+        </div>
+        <button
+          type="button"
+          class="rounded-lg border border-border px-3 py-2 text-sm"
+          onclick={onrevise}
+        >
+          {m.studio_run_change_targets()}
+        </button>
+      </div>
+      <label class="block space-y-1 text-sm font-medium" for="run-revise-instruction">
+        <span>{m.studio_run_instruction_label()}</span>
+        <textarea
+          id="run-revise-instruction"
+          class="min-h-28 w-full rounded-xl border border-border bg-bg p-3 text-sm"
+          maxlength="1000"
+          required
+          bind:value={forms.revise_lyrics.instruction}
+          oninput={() => clearError('revise_lyrics')}></textarea>
+      </label>
+      <div class="grid grid-cols-2 gap-3">
+        <label class="space-y-1 text-sm" for="run-revise-syllables-min"
+          >{m.studio_run_syllable_min()}<input
+            id="run-revise-syllables-min"
+            type="number"
+            min="1"
+            max="30"
+            class="mt-1 w-full rounded-xl border border-border bg-bg px-3 py-2"
+            bind:value={forms.revise_lyrics.minSyllables}
+            oninput={() => clearError('revise_lyrics')}
+          /></label
+        >
+        <label class="space-y-1 text-sm" for="run-revise-syllables-max"
+          >{m.studio_run_syllable_max()}<input
+            id="run-revise-syllables-max"
+            type="number"
+            min="1"
+            max="30"
+            class="mt-1 w-full rounded-xl border border-border bg-bg px-3 py-2"
+            bind:value={forms.revise_lyrics.maxSyllables}
+            oninput={() => clearError('revise_lyrics')}
+          /></label
+        >
+      </div>
+      <TagListInput
+        id="run-revise-avoid"
+        label={m.studio_run_avoid_words()}
+        bind:values={forms.revise_lyrics.avoidWords}
+        maxItems={30}
+        maxLength={40}
+        onchange={() => clearError('revise_lyrics')}
+      />
+      <details class="rounded-lg border border-border p-3 text-sm">
+        <summary class="cursor-pointer font-medium">{m.studio_run_privacy_summary()}</summary>
+        <p class="mt-2 text-text-muted">{m.studio_run_privacy_revise()}</p>
+      </details>
+      <MemoryPicker
+        {artistId}
+        bind:memoryIds={forms.revise_lyrics.memoryIds}
+        bind:autoFill={forms.revise_lyrics.autoFill}
+        issues={memoryIssues}
+        onchange={() => clearError('revise_lyrics')}
+      />
+    {/if}
+
+    {#if formError}<p role="alert" class="text-sm text-danger">{formError}</p>{/if}
+    {#if serverIssues.length}
+      <ul role="alert" class="space-y-1 rounded-lg bg-danger/5 p-3 text-sm text-danger">
+        {#each serverIssues as issue, index (`${issue.path}-${index}`)}
+          <li><strong>{issueLabel(issue)}:</strong> {runIssueMessage(issue)}</li>
+        {/each}
+      </ul>
+    {/if}
+    {#if invalidLyrics}
+      <p role="alert" class="text-sm text-danger">
+        {m.studio_run_lyrics_invalid_now()}
+        <a class="ml-1 underline" href={studioTrackEdit(projectId, trackId)}
+          >{m.studio_run_edit_lyrics()}</a
+        >
+      </p>
+    {/if}
+    {#if error}
+      <p role="alert" class="text-sm text-danger">{error}</p>
+      {#if error === m.studio_run_not_enough_tokens()}
+        <a class="text-sm text-accent underline" href={ROUTES.billing}
+          >{m.studio_run_go_to_billing()}</a
+        >
+      {/if}
+    {/if}
+    <div class="border-t border-border pt-4">
+      <button
+        type="submit"
+        class="w-full rounded-xl bg-accent px-4 py-3 font-semibold text-bg disabled:opacity-50"
+        disabled={submit.isPending}
+        >{submit.isPending
+          ? m.studio_run_submitting()
+          : kind === 'plan'
+            ? m.studio_run_submit_plan()
+            : kind === 'lyrics'
+              ? m.studio_run_submit_lyrics()
+              : m.studio_run_submit_revise()}</button
+      >
+      <p class="mt-2 text-center text-xs text-text-muted">{studioRunPriceNote(kind)}</p>
+    </div>
+  </form>
+</Sheet>

@@ -8,7 +8,13 @@ const product = {
   content_rating: 'sfw',
   payment_providers: ['stripe'],
 };
-export async function stubStudio(page: Page, available = true, emptyTrackDocuments = false) {
+export async function stubStudio(
+  page: Page,
+  available = true,
+  emptyTrackDocuments = false,
+  plannerRunsAvailable = true,
+  includeMemories = false,
+) {
   await page.route('**/v1/auth/product-info', jsonRoute(product));
   let project: {
     library_project_id: string;
@@ -64,10 +70,187 @@ export async function stubStudio(page: Page, available = true, emptyTrackDocumen
     kind: 'plan' | 'lyrics';
     content: Plan | Lyrics;
   };
+  type Run = {
+    id: string;
+    track_id: string;
+    kind: 'plan' | 'lyrics' | 'revise_lyrics';
+    status: 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+    stage: 'context' | 'drafting' | 'validating' | 'revising' | 'saving' | null;
+    revision: number;
+    price_tokens: number;
+    model_key: string;
+    result_plan_version_id: string | null;
+    result_lyrics_version_id: string | null;
+    warnings: Array<{ code: string; path?: string | null; count?: number | null }>;
+    memory_ids_used: string[];
+    error_code: string | null;
+    error_detail: Record<string, unknown> | null;
+    llm_calls: number;
+    created_at: string;
+    started_at: string | null;
+    finished_at: string | null;
+  };
   const versions: Version[] = [];
+  const runs: Run[] = [];
+  const idempotentRuns = new Map<string, Run>();
+  const requestByRun = new Map<string, Record<string, unknown>>();
   let importCount = 0;
   const currentRequests: Record<string, unknown>[] = [];
   const now = new Date().toISOString();
+  const fixtureMemory = {
+    id: 'memory-1',
+    artist_id: 'artist-1',
+    title: 'Family memory',
+    body: 'A remembered family gathering',
+    occurred_on: null,
+    themes: ['family'],
+    imagery: [],
+    salience: 3,
+    status: 'active' as 'active' | 'archived',
+    origin: 'user',
+    created_at: now,
+    updated_at: now,
+  };
+
+  function createRunResult(run: Run, body: Record<string, unknown>): void {
+    const track = tracks.find((item) => item.id === run.track_id);
+    if (!track) return;
+    const nextVersionNumber = (versionKind: Version['kind']) =>
+      Math.max(
+        0,
+        ...versions
+          .filter((version) => version.track_id === track.id && version.kind === versionKind)
+          .map((version) => version.version_number),
+      ) + 1;
+    if (run.kind === 'plan') {
+      const versionNumber = nextVersionNumber('plan');
+      const versionId = `plan-${run.id}`;
+      const content: Plan = {
+        title: typeof body.brief === 'string' ? body.brief.slice(0, 80) : track.title,
+        instrumental: false,
+        references: [],
+        global_style: { tags: ['fixture plan'], avoid: [] },
+        sections: [
+          {
+            id: `section-${run.id}`,
+            kind: 'verse',
+            label: 'Verse',
+            delivery: [],
+            instrumental: false,
+          },
+          {
+            id: `chorus-${run.id}`,
+            kind: 'chorus',
+            label: 'Chorus',
+            delivery: [],
+            instrumental: false,
+          },
+        ],
+      };
+      versions.push({
+        id: versionId,
+        track_id: track.id,
+        version_number: versionNumber,
+        parent_version_id: track.current_plan_version_id,
+        origin: 'user',
+        schema_version: 2,
+        content_hash: `plan-hash-${run.id}`,
+        created_at: new Date().toISOString(),
+        is_current: false,
+        kind: 'plan',
+        content,
+      });
+      run.result_plan_version_id = versionId;
+      return;
+    }
+
+    const basedOnPlanId =
+      run.kind === 'lyrics'
+        ? String(body.plan_version_id)
+        : versions.find((version) => version.id === body.lyrics_version_id)
+            ?.based_on_plan_version_id;
+    const basedOnPlan = versions.find(
+      (version) => version.id === basedOnPlanId && version.kind === 'plan',
+    );
+    if (!basedOnPlan) return;
+    const planContent = basedOnPlan.content as Plan;
+    const versionNumber = nextVersionNumber('lyrics');
+    const versionId = `lyrics-${run.id}`;
+    const sourceLyrics =
+      run.kind === 'revise_lyrics'
+        ? (versions.find(
+            (version) => version.id === body.lyrics_version_id && version.kind === 'lyrics',
+          )?.content as Lyrics | undefined)
+        : undefined;
+    const content: Lyrics = sourceLyrics
+      ? structuredClone(sourceLyrics)
+      : {
+          language: String(body.language ?? 'en'),
+          sections: planContent.sections.slice(0, 2).map((section, index) => ({
+            section_id: section.id,
+            lines: [
+              {
+                text:
+                  run.kind === 'revise_lyrics'
+                    ? index === 0
+                      ? 'A revised fixture line'
+                      : 'A revised chorus line'
+                    : index === 0
+                      ? 'A generated fixture line'
+                      : 'A generated chorus line',
+                delivery: [],
+              },
+            ],
+          })),
+        };
+    versions.push({
+      id: versionId,
+      track_id: track.id,
+      version_number: versionNumber,
+      parent_version_id: track.current_lyrics_version_id,
+      based_on_plan_version_id: basedOnPlan.id,
+      origin: 'user',
+      schema_version: 1,
+      content_hash: `lyrics-hash-${run.id}`,
+      created_at: new Date().toISOString(),
+      is_current: false,
+      kind: 'lyrics',
+      content,
+    });
+    run.result_lyrics_version_id = versionId;
+  }
+
+  async function advanceRun(
+    runId: string,
+    to: 'running' | 'succeeded' | 'failed',
+    failure: { error_code?: string; error_detail?: Record<string, unknown> } = {},
+  ): Promise<void> {
+    const run = runs.find((item) => item.id === runId);
+    if (!run) throw new Error(`No fixture run with id ${runId}`);
+    run.revision++;
+    if (to === 'running') {
+      run.status = 'running';
+      run.stage = 'drafting';
+      run.started_at = new Date().toISOString();
+      return;
+    }
+    run.stage = null;
+    run.finished_at = new Date().toISOString();
+    if (to === 'succeeded') {
+      const body = requestByRun.get(runId);
+      if (body) createRunResult(run, body);
+      run.status = 'succeeded';
+      run.warnings =
+        run.kind === 'lyrics' || run.kind === 'revise_lyrics'
+          ? [{ code: 'syllable_range_missed', path: 'sections[0].lines[0]' }]
+          : [];
+    } else {
+      run.status = 'failed';
+      run.error_code = failure.error_code ?? 'internal_error';
+      run.error_detail = failure.error_detail ?? null;
+    }
+  }
+
   await page.route(/\/v1\/library\/projects(?:\?.*)?$/, async (route) => {
     if (route.request().method() === 'POST') {
       name = route.request().postDataJSON().name;
@@ -78,6 +261,121 @@ export async function stubStudio(page: Page, available = true, emptyTrackDocumen
   await page.route('**/v1/studio/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
     const method = route.request().method();
+    const runsPath = path.match(/^\/v1\/studio\/tracks\/(t\d+)\/runs$/);
+    if (runsPath && method === 'GET') {
+      if (!plannerRunsAvailable)
+        return jsonRoute(
+          { error: 'not_found', message: 'Planner runs are unavailable', status_code: 404 },
+          404,
+        )(route);
+      const url = new URL(route.request().url());
+      const offset = Number(url.searchParams.get('cursor') ?? 0) || 0;
+      const limit = Number(url.searchParams.get('limit') ?? 10) || 10;
+      const items = runs
+        .filter((run) => run.track_id === runsPath[1])
+        .sort((left, right) => right.created_at.localeCompare(left.created_at))
+        .slice(offset, offset + limit);
+      const hasMore = offset + limit < runs.filter((run) => run.track_id === runsPath[1]).length;
+      return jsonRoute({
+        items,
+        limit,
+        has_more: hasMore,
+        next_cursor: hasMore ? String(offset + limit) : null,
+      })(route);
+    }
+    if (runsPath && method === 'POST') {
+      const track = tracks.find((item) => item.id === runsPath[1]);
+      if (!track)
+        return jsonRoute(
+          { error: 'not_found', message: 'Track not found', status_code: 404 },
+          404,
+        )(route);
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      const key = `${track.id}:${route.request().headers()['idempotency-key'] ?? ''}`;
+      const replay = idempotentRuns.get(key);
+      if (replay) return jsonRoute(replay)(route);
+      const kind = body.kind as Run['kind'];
+      const id = `run-${runs.length + 1}`;
+      const result: Run = {
+        id,
+        track_id: track.id,
+        kind,
+        status: 'queued',
+        stage: null,
+        revision: 1,
+        price_tokens: 2,
+        model_key: 'fixture-model',
+        result_plan_version_id: null,
+        result_lyrics_version_id: null,
+        warnings: [],
+        memory_ids_used: Array.isArray(body.memory_ids) ? (body.memory_ids as string[]) : [],
+        error_code: null,
+        error_detail: null,
+        llm_calls: 1,
+        created_at: now,
+        started_at: null,
+        finished_at: null,
+      };
+      runs.unshift(result);
+      requestByRun.set(id, body);
+      idempotentRuns.set(key, result);
+      return jsonRoute(result, 202)(route);
+    }
+    const runPath = path.match(/^\/v1\/studio\/runs\/([^/]+)$/);
+    if (runPath && method === 'GET') {
+      const run = runs.find((item) => item.id === runPath[1]);
+      return run
+        ? jsonRoute(run)(route)
+        : jsonRoute({ error: 'not_found', message: 'Run not found', status_code: 404 }, 404)(route);
+    }
+    const cancelPath = path.match(/^\/v1\/studio\/runs\/([^/]+)\/cancel$/);
+    if (cancelPath && method === 'POST') {
+      const run = runs.find((item) => item.id === cancelPath[1]);
+      if (!run)
+        return jsonRoute(
+          { error: 'not_found', message: 'Run not found', status_code: 404 },
+          404,
+        )(route);
+      if (run.status !== 'queued' && run.status !== 'running')
+        return jsonRoute(
+          { error: 'run_not_cancellable', message: 'Run already started', status_code: 409 },
+          409,
+        )(route);
+      run.status = 'cancelled';
+      run.revision++;
+      run.finished_at = new Date().toISOString();
+      return jsonRoute(run)(route);
+    }
+    if (path === '/v1/studio/artists/artist-1' && method === 'GET')
+      return jsonRoute({
+        id: 'artist-1',
+        name: 'Planner artist',
+        persona: null,
+        voice_notes: null,
+        default_language: 'en',
+        aesthetic_references: [],
+        style_tags: [],
+        global_avoid: [],
+        performer_cast_member_id: null,
+        created_at: now,
+        updated_at: now,
+      })(route);
+    if (path === '/v1/studio/artists/artist-1/memories' && method === 'GET')
+      return jsonRoute({
+        items: includeMemories && fixtureMemory.status === 'active' ? [fixtureMemory] : [],
+        limit: 30,
+        has_more: false,
+        next_cursor: null,
+      })(route);
+    if (path === '/v1/studio/memories/memory-1') {
+      if (method === 'GET') return jsonRoute(fixtureMemory)(route);
+      if (method === 'PATCH') {
+        const body = route.request().postDataJSON() as { status?: 'active' | 'archived' };
+        if (body.status) fixtureMemory.status = body.status;
+        fixtureMemory.updated_at = new Date().toISOString();
+        return jsonRoute(fixtureMemory)(route);
+      }
+    }
     if (path === '/v1/studio/artists')
       return available
         ? jsonRoute({ items: [], limit: 50, has_more: false, next_cursor: null })(route)
@@ -94,6 +392,7 @@ export async function stubStudio(page: Page, available = true, emptyTrackDocumen
         library_project_id: 'p1',
         name,
         ...route.request().postDataJSON(),
+        artist_id: includeMemories ? 'artist-1' : null,
         track_count: 0,
         created_at: now,
         updated_at: now,
@@ -583,5 +882,5 @@ export async function stubStudio(page: Page, available = true, emptyTrackDocumen
     }
     return route.continue();
   });
-  return { currentRequests };
+  return { currentRequests, advanceRun };
 }
