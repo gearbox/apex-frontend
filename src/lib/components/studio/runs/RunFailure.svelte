@@ -71,7 +71,7 @@
   }
 
   function unpin(id: string): void {
-    forms.removeMemoryPin(run.kind, id);
+    forms.removeMemoryPin(run.id, run.kind, id);
   }
 </script>
 

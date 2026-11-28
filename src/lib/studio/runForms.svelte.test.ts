@@ -39,33 +39,51 @@ describe('RunForms registry', () => {
     expect(getRunForms('user-b', 'track-1')).toBe(userB);
   });
 
-  it('restores the accepted request on Try again with a fresh idempotency attempt', () => {
+  it('restores the snapshot of the selected run, not the newest of its kind', () => {
     const forms = getRunForms('user-a', 'track-1');
-    const body = {
-      kind: 'lyrics' as const,
-      plan_version_id: 'plan-v2',
-      language: 'en',
-      line_syllables: { min: 5, max: 8 },
-      avoid_words: ['rain'],
-      memory_ids: ['memory-1'],
+    const older = {
+      kind: 'plan' as const,
+      brief: 'brief of run A',
+      memory_ids: ['memory-a'],
       auto_fill: false,
     };
-    forms.lyrics.brief = 'Short chorus';
-    forms.rememberAccepted('lyrics', body);
-    forms.clear('lyrics');
+    const newer = {
+      kind: 'plan' as const,
+      brief: 'brief of run B',
+      memory_ids: ['memory-b'],
+      auto_fill: true,
+    };
+    forms.rememberAccepted('run-a', older);
+    forms.rememberAccepted('run-b', newer);
 
-    expect(forms.lyrics.brief).toBe('');
-    expect(forms.restoreRetryDraft('lyrics')).toEqual(body);
-    expect(forms.lyrics).toMatchObject({
-      brief: '',
-      language: 'en',
-      minSyllables: '5',
-      maxSyllables: '8',
-      avoidWords: ['rain'],
-      memoryIds: ['memory-1'],
-      autoFill: false,
-    });
+    expect(forms.restoreForRun({ id: 'run-a', kind: 'plan' })).toEqual(older);
+    expect(forms.plan).toMatchObject({ brief: 'brief of run A', memoryIds: ['memory-a'] });
     expect(forms.lastAttempt('lyrics')).toBeUndefined();
+  });
+
+  it('evicts the oldest accepted run after retaining 20 snapshots', () => {
+    const forms = getRunForms('user-a', 'track-1');
+    const body = (brief: string) => ({
+      kind: 'plan' as const,
+      brief,
+      memory_ids: [],
+      auto_fill: true,
+    });
+    for (let index = 0; index < 20; index++) {
+      forms.rememberAccepted(`run-${index}`, body(`brief ${index}`));
+    }
+
+    // Updating a replayed id keeps its original acceptance position in the eviction order.
+    forms.rememberAccepted('run-0', body('replayed brief'));
+    forms.rememberAccepted('run-20', body('brief 20'));
+
+    expect(forms.restoreForRun({ id: 'run-0', kind: 'plan' })).toBeNull();
+    expect(forms.restoreForRun({ id: 'run-1', kind: 'plan' })).toMatchObject({
+      brief: 'brief 1',
+    });
+    expect(forms.restoreForRun({ id: 'run-20', kind: 'plan' })).toMatchObject({
+      brief: 'brief 20',
+    });
   });
 
   it('a retried submission can be remembered as accepted', () => {
@@ -75,8 +93,8 @@ describe('RunForms registry', () => {
 
     // The retry re-sends the stored payload, which then becomes the accepted request.
     const retried = forms.retry('plan', 'snapshot')!;
-    expect(() => forms.rememberAccepted('plan', retried.body)).not.toThrow();
-    expect(forms.restoreRetryDraft('plan')).toEqual(body);
+    expect(() => forms.rememberAccepted('run-1', retried.body)).not.toThrow();
+    expect(forms.restoreForRun({ id: 'run-1', kind: 'plan' })).toEqual(body);
   });
 
   it('invalidates a failed idempotency retry as soon as a form edit occurs', () => {

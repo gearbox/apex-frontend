@@ -40,6 +40,7 @@
     selectedPlanVersionNumber,
     selectedLyricsVersionNumber,
     forms,
+    notice = '',
     onclose,
     onrevise,
     onsuccess,
@@ -54,6 +55,7 @@
     selectedPlanVersionNumber: number | null;
     selectedLyricsVersionNumber: number | null;
     forms: RunForms;
+    notice?: string;
     onclose: () => void;
     onrevise: () => void;
     onsuccess: (run: StudioRun) => void;
@@ -223,7 +225,7 @@
       };
       forms.rememberFailure(submittedKind, submission);
       const run = await submit.mutateAsync({ key: submission.key, body: submission.body });
-      forms.rememberAccepted(submittedKind, submission.body);
+      forms.rememberAccepted(run.id, submission.body);
       forms.clear(submittedKind);
       if (!captured.active) {
         addToast({ type: 'success', message: m.studio_run_accepted_late() });
@@ -344,6 +346,12 @@
       {m.studio_run_targets_version_changed({
         version: String(selectedLyricsVersionNumber ?? '?'),
       })}
+    </p>
+  {/if}
+
+  {#if notice}
+    <p class="mt-4 rounded-lg bg-warning/10 p-3 text-sm text-warning" role="status">
+      {notice}
     </p>
   {/if}
 

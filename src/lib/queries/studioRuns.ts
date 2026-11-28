@@ -203,6 +203,7 @@ export function runQueryOptions(
     queryKey: runKeys.run(runId),
     enabled: Boolean(runId),
     staleTime: 0,
+    gcTime: 30 * 60_000,
     retry: (failureCount: number, error: unknown) => !isNotFound(error) && failureCount < 2,
     queryFn: async () => {
       const { data, error, response } = await apiClient.GET('/v1/studio/runs/{run_id}', {
@@ -222,6 +223,7 @@ export function trackRunsInfiniteQueryOptions(queryClient: QueryClient, trackId:
   return {
     queryKey: runKeys.runs(trackId),
     initialPageParam: null as string | null,
+    gcTime: 30 * 60_000,
     retry: (failureCount: number, error: unknown) => !isNotFound(error) && failureCount < 2,
     queryFn: async ({ pageParam }: { pageParam: string | null }) => {
       try {

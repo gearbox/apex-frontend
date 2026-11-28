@@ -181,6 +181,58 @@ describe('a finished result', () => {
 });
 
 describe('adoption', () => {
+  it('the adoption confirmation receives focus and traps Tab', async () => {
+    serve(planRun());
+    mount();
+    const opener = await findButton('Use this plan');
+    opener.focus();
+    await fireEvent.click(opener);
+
+    const dialog = confirmation();
+    const cancel = within(dialog).getByRole('button', { name: 'Cancel' });
+    const confirm = within(dialog).getByRole('button', { name: 'Use result' });
+    await waitFor(() => expect(document.activeElement).toBe(cancel));
+
+    confirm.focus();
+    await fireEvent.keyDown(confirm, { key: 'Tab' });
+    expect(document.activeElement).toBe(cancel);
+  });
+
+  it('Escape closes only the confirmation and returns focus to Use this plan', async () => {
+    serve(planRun());
+    mount();
+    const opener = await findButton('Use this plan');
+    opener.focus();
+    await fireEvent.click(opener);
+    const cancel = within(confirmation()).getByRole('button', { name: 'Cancel' });
+    await waitFor(() => expect(document.activeElement).toBe(cancel));
+
+    await fireEvent.keyDown(cancel, { key: 'Escape' });
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Use this result?' })).toBeNull();
+      expect(screen.getByRole('dialog', { name: 'Run result' })).toBeTruthy();
+      expect(document.activeElement).toBe(opener);
+    });
+  });
+
+  it('Cancel returns focus to the action that opened the confirmation', async () => {
+    serve(planRun());
+    mount();
+    const opener = await findButton('Use this plan');
+    opener.focus();
+    await fireEvent.click(opener);
+    const cancel = within(confirmation()).getByRole('button', { name: 'Cancel' });
+    await waitFor(() => expect(document.activeElement).toBe(cancel));
+
+    await fireEvent.click(cancel);
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Use this result?' })).toBeNull();
+      expect(document.activeElement).toBe(opener);
+    });
+  });
+
   it('Use this plan with lyrics confirms and sends lyrics_version_id null', async () => {
     const writes = serve(planRun());
     mount();

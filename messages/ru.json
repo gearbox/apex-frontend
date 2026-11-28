@@ -1377,6 +1377,7 @@
   "studio_run_in_progress": "Выполняется запуск.",
   "studio_run_cancel": "Отменить запуск",
   "studio_run_try_again": "Повторить",
+  "studio_run_retry_inputs_unavailable": "Параметры этого запуска недоступны на устройстве. Проверьте форму перед отправкой.",
   "studio_run_details": "Подробности",
   "studio_run_view_result": "Посмотреть результат",
   "studio_run_status_queued": "В очереди",

@@ -232,8 +232,10 @@ describe('a submission belongs to the kind it was made for', () => {
     await waitFor(() => expect(view.props.onsuccess).toHaveBeenCalledTimes(1));
     expect(forms.lyrics.brief).toBe('My lyrics draft');
     expect(forms.plan.brief).toBe('');
-    expect(forms.restoreRetryDraft('lyrics')).toBeUndefined();
-    expect(forms.restoreRetryDraft('plan')).toMatchObject({ kind: 'plan' });
+    expect(forms.restoreForRun({ id: 'run_mock_001', kind: 'lyrics' })).toBeNull();
+    expect(forms.restoreForRun({ id: 'run_mock_001', kind: 'plan' })).toMatchObject({
+      kind: 'plan',
+    });
   });
 
   it('the kind tabs are disabled while a submission is pending', async () => {
@@ -269,7 +271,11 @@ describe('a submission belongs to the kind it was made for', () => {
 
 describe('drafts', () => {
   it("Try again opens with the failed run's inputs", async () => {
-    serveSubmissions(accepted);
+    serveSubmissions(() =>
+      HttpResponse.json(makeRun({ track_id: 't1', kind: 'lyrics', status: 'queued' }), {
+        status: 202,
+      }),
+    );
     const first = mount({
       kind: 'lyrics',
       context: { planVersionId: 'plan-1', lyricsVersionId: null },
@@ -286,7 +292,9 @@ describe('drafts', () => {
     expect(first.props.forms.lyrics.brief).toBe('');
 
     // What the track page does when the accepted run later fails and the user picks Try again.
-    first.props.forms.restoreRetryDraft('lyrics');
+    const acceptedRun = (first.props.onsuccess as ReturnType<typeof vi.fn>).mock.calls[0]?.[0];
+    expect(acceptedRun).toBeTruthy();
+    first.props.forms.restoreForRun(acceptedRun);
     mount({ kind: 'lyrics', context: { planVersionId: 'plan-1', lyricsVersionId: null } });
 
     expect(field(/^Brief/u).value).toBe('A hopeful chorus');

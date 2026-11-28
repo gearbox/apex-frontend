@@ -17,7 +17,7 @@ import { makeUserProfile } from '../../../../../../../../mocks/factories/user';
 import { studioRunsAvailable } from '$lib/queries/studioRuns';
 import { resetStudioRunsCapability } from '$lib/queries/studioRunsAvailability';
 import { clearAuth, setAuth } from '$lib/stores/auth';
-import { clearAllRunFormsForTesting } from '$lib/studio/runForms.svelte';
+import { clearAllRunFormsForTesting, getRunForms } from '$lib/studio/runForms.svelte';
 import type { Component } from 'svelte';
 import { studioKeys } from '$lib/queries/studio';
 import { clearToasts, toasts } from '$lib/stores/toasts';
@@ -55,7 +55,7 @@ function show() {
     ),
   );
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    defaultOptions: { queries: { retry: false, retryDelay: 0 }, mutations: { retry: false } },
   });
   render(QueryHarness, {
     props: { component: TrackPage as Component<object>, componentProps: {}, client },
@@ -369,6 +369,267 @@ describe('planner runs on the track page', () => {
     expect(await screen.findByText(/Runs could not refresh/u)).toBeTruthy();
     expect(aiButton()).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'AI runs' })).toBeTruthy();
+    client.clear();
+  });
+
+  it('an initial runs 500 shows the panel error with Retry and no AI button', async () => {
+    const client = show();
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/t/runs`, () =>
+        HttpResponse.json(
+          { error: 'server_error', message: 'failed', status_code: 500 },
+          { status: 500 },
+        ),
+      ),
+    );
+
+    const panelHeading = await screen.findByRole('heading', { name: 'AI runs' });
+    const panel = panelHeading.closest('section')!;
+    expect(await within(panel).findByRole('alert')).toBeTruthy();
+    expect(within(panel).getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(aiButton()).toBeNull();
+    client.clear();
+  });
+
+  it('Retry after an initial failure brings the AI button back', async () => {
+    let failed = true;
+    const client = show();
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/t/runs`, () =>
+        failed
+          ? HttpResponse.json(
+              { error: 'server_error', message: 'failed', status_code: 500 },
+              { status: 500 },
+            )
+          : runsPage([]),
+      ),
+    );
+
+    const panelHeading = await screen.findByRole('heading', { name: 'AI runs' });
+    const panel = panelHeading.closest('section')!;
+    await within(panel).findByRole('alert');
+    failed = false;
+    await fireEvent.click(within(panel).getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByRole('button', { name: 'AI' })).toBeTruthy();
+    expect(within(panel).queryByRole('alert')).toBeNull();
+    client.clear();
+  });
+
+  it('Try again on an older revise run restores its lyrics version and targets', async () => {
+    const currentPlan = makePlanVersion({
+      id: 'plan-current',
+      track_id: 't',
+      content: {
+        title: 'Song',
+        instrumental: false,
+        references: [],
+        sections: [{ id: 'verse', kind: 'verse', label: 'Verse' }],
+      },
+    });
+    const currentLyrics = makeLyricsVersion({
+      id: 'lyrics-current',
+      track_id: 't',
+      based_on_plan_version_id: currentPlan.id,
+      content: { language: 'en', sections: [{ section_id: 'verse', lines: [{ text: 'A line' }] }] },
+    });
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/t`, () =>
+        HttpResponse.json(
+          makeTrackDetail({
+            id: 't',
+            library_project_id: 'p',
+            current_plan: currentPlan,
+            current_lyrics: currentLyrics,
+          }),
+        ),
+      ),
+    );
+    const oldTargets = { sections: ['old-verse'], lines: [{ section_id: 'old-chorus', line: 2 }] };
+    const forms = getRunForms('user-1', 't');
+    forms.revise_lyrics.instruction = 'Unsaved draft';
+    forms.rememberAccepted('run-old', {
+      kind: 'revise_lyrics',
+      lyrics_version_id: 'lyrics-old',
+      targets: oldTargets,
+      instruction: 'Make this older verse brighter',
+      avoid_words: [],
+      memory_ids: [],
+      auto_fill: true,
+    });
+    forms.rememberAccepted('run-new', {
+      kind: 'revise_lyrics',
+      lyrics_version_id: 'lyrics-new',
+      targets: { sections: ['new-verse'], lines: [] },
+      instruction: 'Newer run instruction',
+      avoid_words: [],
+      memory_ids: [],
+      auto_fill: false,
+    });
+    const received: Array<Record<string, unknown>> = [];
+    server.use(
+      http.get(`${BASE}/v1/studio/runs/accepted-new`, () =>
+        HttpResponse.json(
+          makeRun({
+            id: 'accepted-new',
+            track_id: 't',
+            kind: 'revise_lyrics',
+            status: 'queued',
+          }),
+        ),
+      ),
+      http.post(`${BASE}/v1/studio/tracks/t/runs`, async ({ request }) => {
+        received.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json(
+          makeRun({ id: 'accepted-new', track_id: 't', kind: 'revise_lyrics', status: 'queued' }),
+          { status: 202 },
+        );
+      }),
+    );
+    const client = show();
+    // Install the run item after show registers its default empty-list handler.
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/t/runs`, () =>
+        runsPage([
+          makeRun({ id: 'run-old', track_id: 't', kind: 'revise_lyrics', status: 'failed' }),
+        ]),
+      ),
+    );
+
+    const runCard = await waitFor(() => {
+      const element = document.querySelector<HTMLElement>('[data-run-id="run-old"]');
+      expect(element).toBeTruthy();
+      return element!;
+    });
+    await fireEvent.click(within(runCard).getByRole('button', { name: 'Try again' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Plan with AI' });
+    expect(
+      (within(dialog).getByLabelText('Revision instruction') as HTMLTextAreaElement).value,
+    ).toBe('Make this older verse brighter');
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: vi.fn(),
+    });
+    await fireEvent.click(dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!);
+
+    await waitFor(() => expect(received).toHaveLength(1));
+    expect(received[0]).toMatchObject({
+      kind: 'revise_lyrics',
+      lyrics_version_id: 'lyrics-old',
+      targets: oldTargets,
+      instruction: 'Make this older verse brighter',
+    });
+    expect(forms.revise_lyrics.instruction).toBe('');
+    client.clear();
+  });
+
+  it('Try again on a run without a local snapshot opens a fresh form with a notice', async () => {
+    const plan = makePlanVersion({ id: 'plan-current', track_id: 't' });
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/t`, () =>
+        HttpResponse.json(
+          makeTrackDetail({
+            id: 't',
+            library_project_id: 'p',
+            current_plan: plan,
+            current_plan_version_id: plan.id,
+          }),
+        ),
+      ),
+    );
+    const forms = getRunForms('user-1', 't');
+    forms.lyrics.brief = 'Keep my current draft';
+    forms.lyrics.language = 'fr';
+    const client = show();
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/t/runs`, () =>
+        runsPage([
+          makeRun({
+            id: 'run-from-another-device',
+            track_id: 't',
+            kind: 'lyrics',
+            status: 'failed',
+          }),
+        ]),
+      ),
+    );
+
+    const card = await waitFor(() => {
+      const element = document.querySelector<HTMLElement>(
+        '[data-run-id="run-from-another-device"]',
+      );
+      expect(element).toBeTruthy();
+      return element!;
+    });
+    await fireEvent.click(within(card).getByRole('button', { name: 'Try again' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Plan with AI' });
+
+    expect(
+      within(dialog).getByText(
+        "This run's inputs aren't available on this device. Check the form before you submit.",
+      ),
+    ).toBeTruthy();
+    expect(dialog.querySelector<HTMLTextAreaElement>('#run-lyrics-brief')?.value).toBe(
+      'Keep my current draft',
+    );
+    expect(dialog.querySelector<HTMLInputElement>('#run-lyrics-language')?.value).toBe('fr');
+    client.clear();
+  });
+
+  it('Try again on a run without a snapshot enters selection mode instead', async () => {
+    const plan = makePlanVersion({
+      id: 'plan-current',
+      track_id: 't',
+      content: {
+        title: 'Song',
+        instrumental: false,
+        references: [],
+        sections: [{ id: 'verse', kind: 'verse', label: 'Verse' }],
+      },
+    });
+    const lyrics = makeLyricsVersion({
+      id: 'lyrics-current',
+      track_id: 't',
+      based_on_plan_version_id: plan.id,
+      content: { language: 'en', sections: [{ section_id: 'verse', lines: [{ text: 'A line' }] }] },
+    });
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/t`, () =>
+        HttpResponse.json(
+          makeTrackDetail({
+            id: 't',
+            library_project_id: 'p',
+            current_plan: plan,
+            current_lyrics: lyrics,
+          }),
+        ),
+      ),
+    );
+    const forms = getRunForms('user-1', 't');
+    forms.revise_lyrics.instruction = 'Keep my current revision draft';
+    const client = show();
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/t/runs`, () =>
+        runsPage([
+          makeRun({ id: 'remote-revise', track_id: 't', kind: 'revise_lyrics', status: 'failed' }),
+        ]),
+      ),
+    );
+
+    const card = await waitFor(() => {
+      const element = document.querySelector<HTMLElement>('[data-run-id="remote-revise"]');
+      expect(element).toBeTruthy();
+      return element!;
+    });
+    await fireEvent.click(within(card).getByRole('button', { name: 'Try again' }));
+
+    const bar = screen.getByRole('complementary', { name: 'Revision targets' });
+    expect(within(bar).getByRole('status').textContent).toContain(
+      "This run's inputs aren't available on this device.",
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(forms.revise_lyrics.instruction).toBe('Keep my current revision draft');
+    expect(screen.getByRole('button', { name: 'Whole section' })).toBeTruthy();
     client.clear();
   });
 

@@ -6,6 +6,7 @@
     useQueryClient,
   } from '@tanstack/svelte-query';
   import Sheet from '$lib/components/shared/Sheet.svelte';
+  import SheetActions from '$lib/components/shared/SheetActions.svelte';
   import TrackDocumentView from '$lib/components/studio/TrackDocumentView.svelte';
   import RunFailure from './RunFailure.svelte';
   import { eventStreamStatus } from '$lib/stores/eventStream';
@@ -151,6 +152,11 @@
       };
     } else void adoptLyrics(plan.id, resultLyrics.id, false);
   }
+
+  function confirmAdoption(): void {
+    if (confirmation?.kind === 'detach-lyrics') void adoptPlan(confirmation.planId, true);
+    else if (confirmation) void adoptLyrics(confirmation.planId, confirmation.lyricsId, true);
+  }
 </script>
 
 {#if runId}
@@ -272,47 +278,28 @@
       {/if}
       {#if actionError}<p role="alert" class="mt-3 text-sm text-danger">{actionError}</p>{/if}
     {/if}
+    {#if confirmation}
+      <Sheet
+        ariaLabel={m.studio_run_confirm_adoption()}
+        onclose={() => (confirmation = null)}
+        panelClass="max-w-md"
+      >
+        <h2 class="font-display text-lg font-semibold">{m.studio_run_confirm_adoption()}</h2>
+        <p class="mt-2 text-sm text-text-muted">
+          {confirmation.kind === 'detach-lyrics'
+            ? m.studio_run_detach_lyrics_confirm()
+            : m.studio_run_switch_plan_confirm({ version: String(confirmation.planNumber) })}
+        </p>
+        <div class="mt-6">
+          <SheetActions
+            primaryLabel={adopting ? m.studio_run_adopting() : m.studio_run_confirm_use()}
+            pending={adopting}
+            primaryDisabled={adoptBlocked}
+            oncancel={() => (confirmation = null)}
+            onprimary={confirmAdoption}
+          />
+        </div>
+      </Sheet>
+    {/if}
   </Sheet>
-{/if}
-
-{#if confirmation}
-  <div
-    class="fixed inset-0 z-[220] flex items-center justify-center bg-black/60 p-4"
-    role="presentation"
-  >
-    <div
-      class="w-full max-w-md space-y-4 rounded-2xl border border-border bg-bg p-5 shadow-2xl"
-      role="dialog"
-      tabindex="-1"
-      aria-modal="true"
-      aria-labelledby="run-adoption-confirm-title"
-    >
-      <h2 id="run-adoption-confirm-title" class="font-display text-lg font-semibold">
-        {m.studio_run_confirm_adoption()}
-      </h2>
-      <p class="text-sm text-text-muted">
-        {confirmation.kind === 'detach-lyrics'
-          ? m.studio_run_detach_lyrics_confirm()
-          : m.studio_run_switch_plan_confirm({ version: String(confirmation.planNumber) })}
-      </p>
-      <div class="flex justify-end gap-2">
-        <button
-          type="button"
-          class="rounded-lg border border-border px-3 py-2"
-          disabled={adopting}
-          onclick={() => (confirmation = null)}>{m.common_cancel()}</button
-        >
-        <button
-          type="button"
-          class="rounded-lg bg-accent px-3 py-2 font-semibold text-bg disabled:opacity-50"
-          disabled={adoptBlocked}
-          onclick={() => {
-            if (confirmation?.kind === 'detach-lyrics') void adoptPlan(confirmation.planId, true);
-            else if (confirmation)
-              void adoptLyrics(confirmation.planId, confirmation.lyricsId, true);
-          }}>{adopting ? m.studio_run_adopting() : m.studio_run_confirm_use()}</button
-        >
-      </div>
-    </div>
-  </div>
 {/if}

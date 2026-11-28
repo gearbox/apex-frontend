@@ -44,6 +44,7 @@
   import { isActiveRun } from '$lib/studio/runs';
   import { setVisibleTrack, clearVisibleTrack } from '$lib/stores/visibleTrack';
   import type { components } from '$lib/api/types';
+  type RunsState = 'off' | 'loading' | 'ready' | 'error';
   let id = $derived($page.params.trackId ?? '');
   let projectId = $derived($page.params.projectId ?? '');
   let userId = $derived($currentUser?.id ?? '');
@@ -73,11 +74,21 @@
   let forms = $derived(userId && id ? getRunForms(userId, id) : null);
   let runs = $derived(runsProbe.data?.pages.flatMap((page) => page.items) ?? []);
   let activeRun = $derived(runs.find((run) => isActiveRun(run)) ?? null);
-  // Only a 404 turns runs off. A failed refetch keeps the loaded list and its entry points.
-  let runsAvailable = $derived(runsProbe.data !== undefined && $studioRunsAvailable !== false);
+  let runsState = $derived<RunsState>(
+    $studioRunsAvailable === false
+      ? 'off'
+      : runsProbe.data !== undefined
+        ? 'ready'
+        : runsProbe.isLoadingError
+          ? 'error'
+          : 'loading',
+  );
+  let runsAvailable = $derived(runsState === 'ready');
   let aiButton = $state<HTMLButtonElement>();
   let runSheetOpen = $state(false);
   let runKind = $state<RunKind>('plan');
+  let retryNotice = $state('');
+  let reviseSelectionNotice = $state('');
   let runContext = $state<RunBuildContext>({ planVersionId: null, lyricsVersionId: null });
   let selectedPlanVersionNumber = $state<number | null>(null);
   let selectedLyricsVersionNumber = $state<number | null>(null);
@@ -189,9 +200,11 @@
     }
   }
 
-  function openRunSheet(kind: RunKind = 'plan', context?: RunBuildContext): void {
+  function openRunSheet(kind: RunKind = 'plan', context?: RunBuildContext, notice = ''): void {
     if (activeRun) return;
     runKind = kind;
+    retryNotice = notice;
+    reviseSelectionNotice = '';
     runContext = context ?? {
       planVersionId: track.data?.current_plan_version_id ?? null,
       lyricsVersionId: track.data?.current_lyrics_version_id ?? null,
@@ -210,6 +223,7 @@
 
   function startReviseSelection(): void {
     runSheetOpen = false;
+    reviseSelectionNotice = '';
     if (runContext.targets && reviseSnapshot?.plan && reviseSnapshot.lyrics) {
       reviseSelection = {
         lyricsVersionId: runContext.lyricsVersionId ?? '',
@@ -225,8 +239,14 @@
       };
       return;
     }
+    selectCurrentLyricsForRevision();
+  }
+
+  function selectCurrentLyricsForRevision(): boolean {
+    reviseSelection = null;
+    reviseSnapshot = null;
     const currentTrack = track.data;
-    if (!currentTrack?.current_plan || !currentTrack.current_lyrics) return;
+    if (!currentTrack?.current_plan || !currentTrack.current_lyrics) return false;
     reviseSelection = {
       lyricsVersionId: currentTrack.current_lyrics.id,
       lyricsVersionNumber: currentTrack.current_lyrics.version_number,
@@ -238,6 +258,7 @@
       plan: currentTrack.current_plan.content,
       lyrics: currentTrack.current_lyrics.content,
     };
+    return true;
   }
 
   function toggleSection(sectionId: string): void {
@@ -266,6 +287,7 @@
   async function cancelReviseSelection(): Promise<void> {
     reviseSelection = null;
     reviseSnapshot = null;
+    reviseSelectionNotice = '';
     await tick();
     aiButton?.focus();
   }
@@ -293,11 +315,12 @@
     selectedLyricsVersionNumber = reviseSelection.lyricsVersionNumber;
     selectedPlanVersionNumber = track.data?.current_plan?.version_number ?? null;
     reviseSelection = null;
+    reviseSelectionNotice = '';
     openRunSheet('revise_lyrics', context);
   }
 
   function retryRun(kind: RunKind, run: StudioRun): void {
-    const body = forms?.restoreRetryDraft(kind) ?? forms?.lastAttempt(kind)?.body;
+    const body = forms?.restoreForRun(run) ?? null;
     if (body?.kind === 'lyrics') {
       openRunSheet(kind, { planVersionId: body.plan_version_id ?? null, lyricsVersionId: null });
     } else if (body?.kind === 'revise_lyrics') {
@@ -306,10 +329,16 @@
         lyricsVersionId: body.lyrics_version_id ?? null,
         targets: body.targets as RunTargets,
       });
-    } else {
+    } else if (body) {
       openRunSheet(kind);
+    } else if (kind === 'revise_lyrics') {
+      const notice = m.studio_run_retry_inputs_unavailable();
+      retryNotice = '';
+      reviseSelectionNotice = notice;
+      if (!selectCurrentLyricsForRevision()) addToast({ type: 'info', message: notice });
+    } else {
+      openRunSheet(kind, undefined, m.studio_run_retry_inputs_unavailable());
     }
-    void run;
   }
 
   async function openRunResult(run: StudioRun): Promise<void> {
@@ -486,11 +515,12 @@
       <ReviseSelectionBar
         sectionCount={selectedSectionCount}
         lineCount={selectedLineCount}
+        notice={reviseSelectionNotice}
         oncancel={cancelReviseSelection}
         oncontinue={continueReviseSelection}
       />
     {/if}
-    {#if runsAvailable}
+    {#if runsState !== 'off'}
       <RunsPanel trackId={id} onview={openRunResult} onretry={retryRun} />
     {/if}
     {#if exportOpen}
@@ -508,6 +538,7 @@
         {selectedPlanVersionNumber}
         {selectedLyricsVersionNumber}
         {forms}
+        notice={retryNotice}
         onclose={() => (runSheetOpen = false)}
         onrevise={startReviseSelection}
         onsuccess={acceptedRun}

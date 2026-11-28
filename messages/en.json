@@ -1377,6 +1377,7 @@
   "studio_run_in_progress": "A run is in progress.",
   "studio_run_cancel": "Cancel run",
   "studio_run_try_again": "Try again",
+  "studio_run_retry_inputs_unavailable": "This run's inputs aren't available on this device. Check the form before you submit.",
   "studio_run_details": "Details",
   "studio_run_view_result": "View result",
   "studio_run_status_queued": "Queued",

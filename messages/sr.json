@@ -1377,6 +1377,7 @@
   "studio_run_in_progress": "Pokretanje je u toku.",
   "studio_run_cancel": "Otkaži pokretanje",
   "studio_run_try_again": "Pokušaj ponovo",
+  "studio_run_retry_inputs_unavailable": "Podešavanja ovog pokretanja nisu dostupna na ovom uređaju. Proverite obrazac pre slanja.",
   "studio_run_details": "Detalji",
   "studio_run_view_result": "Pogledaj rezultat",
   "studio_run_status_queued": "U redu čekanja",

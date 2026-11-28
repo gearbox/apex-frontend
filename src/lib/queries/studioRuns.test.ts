@@ -11,6 +11,7 @@ import { studioKeys } from './studio';
 import {
   runKeys,
   runQueryOptions,
+  refetchActiveRuns,
   submitRunMutationOptions,
   trackRunsInfiniteQueryOptions,
   upsertRunFromEvent,
@@ -504,5 +505,40 @@ describe('active run polling', () => {
 
     unsubscribe();
     qc.clear();
+  });
+
+  it('an unobserved active run is still reconciled after the default gc window', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const qc = new QueryClient({
+      defaultOptions: { queries: { gcTime: 5 * 60_000, retry: false } },
+    });
+    let reads = 0;
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/track-1/runs`, () =>
+        HttpResponse.json({
+          items: [run()],
+          limit: 10,
+          has_more: false,
+          next_cursor: null,
+        }),
+      ),
+      http.get(`${BASE}/v1/studio/runs/run-1`, () => {
+        reads++;
+        return HttpResponse.json(run({ status: 'succeeded', stage: null, revision: 4 }));
+      }),
+    );
+    try {
+      await qc.fetchInfiniteQuery(trackRunsInfiniteQueryOptions(qc, 'track-1'));
+      await vi.advanceTimersByTimeAsync(6 * 60_000);
+      expect(qc.getQueryData(runKeys.runs('track-1'))).toBeTruthy();
+
+      await refetchActiveRuns(qc);
+
+      expect(reads).toBe(1);
+      expect(qc.getQueryData<Run>(runKeys.run('run-1'))?.status).toBe('succeeded');
+    } finally {
+      qc.clear();
+      vi.useRealTimers();
+    }
   });
 });

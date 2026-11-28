@@ -1,4 +1,4 @@
-import type { RunKind, RunRequest, RunFormValues } from './runs';
+import type { RunKind, RunRequest, RunFormValues, StudioRun } from './runs';
 
 function stringValues(values: unknown[]): string[] {
   return values.filter((value): value is string => typeof value === 'string');
@@ -38,7 +38,10 @@ export class RunForms {
   // Request bookkeeping, never rendered. It stays plain: a `$state` proxy cannot be
   // structured-cloned, and a retried payload is cloned again once the server accepts it.
   private failed: Partial<Record<RunKind, FailedRunSubmission>> = {};
-  private retryDraft: Partial<Record<RunKind, RunRequest>> = {};
+  // This lookup is bookkeeping, not rendered state; keep its insertion order plain and stable.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  private accepted = new Map<string, RunRequest>();
+  private static readonly MAX_ACCEPTED = 20;
 
   form(kind: RunKind): RunFormValues[RunKind] {
     return this[kind];
@@ -57,13 +60,18 @@ export class RunForms {
     return this.failed[kind];
   }
 
-  rememberAccepted(kind: RunKind, body: RunRequest): void {
-    this.retryDraft[kind] = structuredClone(body);
+  rememberAccepted(runId: string, body: RunRequest): void {
+    // Map.set preserves the insertion order of an existing id, which is acceptance order.
+    this.accepted.set(runId, structuredClone(body));
+    if (this.accepted.size > RunForms.MAX_ACCEPTED) {
+      const oldest = this.accepted.keys().next().value;
+      if (oldest !== undefined) this.accepted.delete(oldest);
+    }
   }
 
-  restoreRetryDraft(kind: RunKind): RunRequest | undefined {
-    const body = this.retryDraft[kind];
-    if (!body) return undefined;
+  restoreForRun(run: Pick<StudioRun, 'id' | 'kind'>): RunRequest | null {
+    const body = this.accepted.get(run.id);
+    if (!body || body.kind !== run.kind) return null;
     if (body.kind === 'plan') {
       this.plan = {
         ...this.plan,
@@ -94,15 +102,14 @@ export class RunForms {
         autoFill: body.auto_fill,
       };
     }
-    delete this.retryDraft[kind];
-    delete this.failed[kind];
+    delete this.failed[run.kind];
     return structuredClone(body);
   }
 
-  removeMemoryPin(kind: RunKind, id: string): void {
+  removeMemoryPin(runId: string, kind: RunKind, id: string): void {
     const form = this[kind];
     form.memoryIds = form.memoryIds.filter((memoryId) => memoryId !== id);
-    const body = this.retryDraft[kind];
+    const body = this.accepted.get(runId);
     if (body) body.memory_ids = body.memory_ids.filter((memoryId) => memoryId !== id);
   }
 

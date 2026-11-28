@@ -96,6 +96,37 @@ describe('failure details', () => {
     expect(patches).toEqual([{ status: 'archived' }]);
   });
 
+  it('unpin edits only the accepted snapshot for this run', async () => {
+    server.use(
+      http.get(`${BASE}/v1/studio/memories/memory-1`, () =>
+        HttpResponse.json(memory('memory-1', 'Family memory')),
+      ),
+      http.get(`${BASE}/v1/studio/memories/memory-2`, () =>
+        HttpResponse.json(memory('memory-2', 'Second memory')),
+      ),
+    );
+    const forms = getRunForms('user-1', 't1');
+    forms.rememberAccepted('run-1', {
+      kind: 'plan',
+      brief: 'First request',
+      memory_ids: ['memory-1', 'memory-2'],
+      auto_fill: true,
+    });
+    forms.rememberAccepted('run-2', {
+      kind: 'plan',
+      brief: 'Second request',
+      memory_ids: ['memory-1'],
+      auto_fill: true,
+    });
+    mount(refusal(['memory-1', 'memory-2']));
+    const first = await entry('Family memory');
+
+    await fireEvent.click(action(first, 'Unpin'));
+
+    expect(forms.restoreForRun({ id: 'run-1', kind: 'plan' })?.memory_ids).toEqual(['memory-2']);
+    expect(forms.restoreForRun({ id: 'run-2', kind: 'plan' })?.memory_ids).toEqual(['memory-1']);
+  });
+
   it('a 404 memory shows "A deleted entry"', async () => {
     server.use(
       http.get(`${BASE}/v1/studio/memories/gone`, () => apiError(404, 'memory_not_found')),
