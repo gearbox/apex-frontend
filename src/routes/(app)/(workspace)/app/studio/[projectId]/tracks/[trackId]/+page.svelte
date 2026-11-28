@@ -53,11 +53,11 @@
     ...artistQueryOptions(project.data?.artist_id ?? ''),
     enabled: Boolean(project.data?.artist_id),
   }));
+  const qc = useQueryClient();
   const runsProbe = createInfiniteQuery(() => ({
-    ...trackRunsInfiniteQueryOptions(id),
+    ...trackRunsInfiniteQueryOptions(qc, id),
     enabled: Boolean(track.data?.id),
   }));
-  const qc = useQueryClient();
   const rename = createMutation(() => renameTrackMutationOptions(qc, projectId));
   const pageSession = componentSession();
   let editing = $state(false);
@@ -73,7 +73,8 @@
   let forms = $derived(userId && id ? getRunForms(userId, id) : null);
   let runs = $derived(runsProbe.data?.pages.flatMap((page) => page.items) ?? []);
   let activeRun = $derived(runs.find((run) => isActiveRun(run)) ?? null);
-  let runsAvailable = $derived(runsProbe.isSuccess && $studioRunsAvailable !== false);
+  // Only a 404 turns runs off. A failed refetch keeps the loaded list and its entry points.
+  let runsAvailable = $derived(runsProbe.data !== undefined && $studioRunsAvailable !== false);
   let aiButton = $state<HTMLButtonElement>();
   let runSheetOpen = $state(false);
   let runKind = $state<RunKind>('plan');

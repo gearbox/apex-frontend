@@ -35,7 +35,9 @@ export class RunForms {
     maxSyllables: '',
     avoidWords: [],
   });
-  private failed = $state<Partial<Record<RunKind, FailedRunSubmission>>>({});
+  // Request bookkeeping, never rendered. It stays plain: a `$state` proxy cannot be
+  // structured-cloned, and a retried payload is cloned again once the server accepts it.
+  private failed: Partial<Record<RunKind, FailedRunSubmission>> = {};
   private retryDraft: Partial<Record<RunKind, RunRequest>> = {};
 
   form(kind: RunKind): RunFormValues[RunKind] {

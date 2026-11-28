@@ -1,12 +1,16 @@
 <script lang="ts">
-  import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
+  import {
+    createMutation,
+    createQuery,
+    useIsMutating,
+    useQueryClient,
+  } from '@tanstack/svelte-query';
   import Sheet from '$lib/components/shared/Sheet.svelte';
   import TrackDocumentView from '$lib/components/studio/TrackDocumentView.svelte';
   import RunFailure from './RunFailure.svelte';
-  import { currentUser } from '$lib/stores/auth';
   import { eventStreamStatus } from '$lib/stores/eventStream';
   import { addToast } from '$lib/stores/toasts';
-  import { announceRunForApp } from '$lib/services/runAnnouncer';
+  import { studioScopes } from '$lib/queries/studio';
   import { runQueryOptions } from '$lib/queries/studioRuns';
   import { setCurrentMutationOptions, versionQueryOptions } from '$lib/queries/studioVersions';
   import { studioTrackHistory } from '$lib/studio/paths';
@@ -48,8 +52,6 @@
   const run = createQuery(() => ({
     ...runQueryOptions(queryClient, runId, {
       pollWhenActive: () => $eventStreamStatus !== 'connected',
-      onTerminal: (terminalRun) =>
-        void announceRunForApp(terminalRun, queryClient, $currentUser?.id ?? null),
     }),
     enabled: Boolean(runId),
   }));
@@ -73,8 +75,13 @@
   const setCurrent = createMutation(() =>
     setCurrentMutationOptions(queryClient, projectId, trackId),
   );
+  // Any queued or running write on this track, whichever surface started it.
+  const trackWrites = useIsMutating({
+    predicate: (mutation) => mutation.options.scope?.id === studioScopes.track(trackId),
+  });
   let confirmation = $state<ConfirmAction | null>(null);
   let adopting = $state(false);
+  let adoptBlocked = $derived(adopting || trackWrites.current > 0);
   let adoptedPlanId = $state('');
   let actionError = $state('');
   let warnings = $derived(run.data ? runGlobalWarnings(run.data) : []);
@@ -198,7 +205,7 @@
             <button
               type="button"
               class="rounded-lg bg-accent px-4 py-2 font-semibold text-bg disabled:opacity-50"
-              disabled={adopting}
+              disabled={adoptBlocked}
               onclick={startPlanAdoption}>{m.studio_run_use_plan()}</button
             >
           {/if}
@@ -239,7 +246,7 @@
               <button
                 type="button"
                 class="rounded-lg bg-accent px-4 py-2 font-semibold text-bg disabled:opacity-50"
-                disabled={adopting}
+                disabled={adoptBlocked}
                 onclick={startLyricsAdoption}>{m.studio_run_use_lyrics()}</button
               >
             {/if}
@@ -298,7 +305,7 @@
         <button
           type="button"
           class="rounded-lg bg-accent px-3 py-2 font-semibold text-bg disabled:opacity-50"
-          disabled={adopting}
+          disabled={adoptBlocked}
           onclick={() => {
             if (confirmation?.kind === 'detach-lyrics') void adoptPlan(confirmation.planId, true);
             else if (confirmation)

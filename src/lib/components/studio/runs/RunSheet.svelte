@@ -7,6 +7,8 @@
   import { studioKeys } from '$lib/queries/studio';
   import { ApiRequestError } from '$lib/api/errors';
   import {
+    describedBy,
+    issueId,
     issueMessage,
     validationIssues,
     type StudioValidationIssue,
@@ -62,15 +64,65 @@
   const submit = createMutation(() => submitRunMutationOptions(queryClient, trackId));
   let error = $state('');
   let formError = $state('');
-  let serverIssues = $state<StudioValidationIssue[]>([]);
-  let invalidLyrics = $state(false);
-  let memoryIssues = $derived(
-    serverIssues.flatMap((issue) => {
-      const match = issue.path.match(/^memory_ids\[(\d+)\]$/u);
-      if (match) return [{ index: Number(match[1]), message: runIssueMessage(issue) }];
-      return issue.path === 'memory_ids' ? [{ index: -1, message: runIssueMessage(issue) }] : [];
-    }),
-  );
+  let formErrorField = $state('');
+  // One flag for the whole submission. `submit.isPending` can be reset while a request is in flight.
+  let submitting = $state(false);
+  let rejection = $state<{
+    kind: RunKind;
+    issues: StudioValidationIssue[];
+    invalidLyrics: boolean;
+  } | null>(null);
+  // A server's complaints are about the fields of the kind that was sent, not of another tab.
+  let serverIssues = $derived(rejection?.kind === kind ? rejection.issues : []);
+  let invalidLyrics = $derived(rejection?.kind === kind && rejection.invalidLyrics);
+
+  type IssueField =
+    'brief' | 'instruction' | 'language' | 'line_syllables' | 'avoid_words' | 'targets';
+
+  const FIELDS_BY_KIND: Record<RunKind, readonly IssueField[]> = {
+    plan: ['brief', 'language'],
+    lyrics: ['brief', 'language', 'line_syllables', 'avoid_words'],
+    revise_lyrics: ['instruction', 'line_syllables', 'avoid_words', 'targets'],
+  };
+
+  function issueFieldFor(path: string): IssueField | undefined {
+    if (path === 'brief' || path === 'instruction' || path === 'language') return path;
+    if (/^line_syllables(?:\.|$)/u.test(path)) return 'line_syllables';
+    // Only an indexed word names a tag; a list-wide issue goes to the summary.
+    if (/^avoid_words\[\d+\]/u.test(path)) return 'avoid_words';
+    if (/^targets(?:[.[]|$)/u.test(path)) return 'targets';
+    return undefined;
+  }
+
+  /** Sends each issue to the control it is about; whatever has no control stays in the summary. */
+  function placeIssues(issues: StudioValidationIssue[]) {
+    const fields: Partial<Record<IssueField, StudioValidationIssue[]>> = {};
+    const memories: Array<{ index: number; message: string }> = [];
+    const summary: StudioValidationIssue[] = [];
+    for (const issue of issues) {
+      const memory = issue.path.match(/^memory_ids(?:\[(\d+)\])?$/u);
+      if (memory) {
+        const index = memory[1] === undefined ? -1 : Number(memory[1]);
+        // The picker can show a list-wide issue, or one on a pin it lists.
+        if (index < 0 || (artistId && index < forms.form(kind).memoryIds.length)) {
+          memories.push({ index, message: runIssueMessage(issue) });
+          continue;
+        }
+      }
+      const field = issueFieldFor(issue.path);
+      if (field && FIELDS_BY_KIND[kind].includes(field)) (fields[field] ??= []).push(issue);
+      else summary.push(issue);
+    }
+    return { fields, memories, summary };
+  }
+
+  let placedIssues = $derived(placeIssues(serverIssues));
+
+  const issuesFor = (field: IssueField): StudioValidationIssue[] =>
+    placedIssues.fields[field] ?? [];
+
+  const isInvalid = (field: IssueField): 'true' | undefined =>
+    issuesFor(field).length || formErrorField === field ? 'true' : undefined;
 
   function runIssueMessage(issue: StudioValidationIssue): string {
     if (issue.code === 'memories_over_budget') return m.studio_run_memories_over_budget();
@@ -107,11 +159,15 @@
       context.lyricsVersionId !== currentLyricsVersionId,
   );
 
-  function clearError(editedKind: RunKind = kind): void {
+  function resetMessages(): void {
     error = '';
     formError = '';
-    serverIssues = [];
-    invalidLyrics = false;
+    formErrorField = '';
+    rejection = null;
+  }
+
+  function clearError(editedKind: RunKind = kind): void {
+    resetMessages();
     forms.invalidateRetry(editedKind);
     if (!submit.isPending) submit.reset();
   }
@@ -137,34 +193,38 @@
 
   async function submitRun(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    error = '';
-    formError = '';
+    if (submitting) return;
+    // The kind on screen can change while the request is pending. Everything below, before and
+    // after the await, belongs to the kind that was submitted.
+    const submittedKind = kind;
+    resetMessages();
     const captured = session.capture();
+    submitting = true;
     try {
       if (
-        kind === 'plan' &&
+        submittedKind === 'plan' &&
         forms.plan.language.trim() &&
         !isLanguageTag(forms.plan.language.trim())
       )
         throw new RunFormValidationError('language');
-      if (kind === 'lyrics') {
+      if (submittedKind === 'lyrics') {
         if (!forms.lyrics.language.trim() || !isLanguageTag(forms.lyrics.language.trim())) {
           throw new RunFormValidationError('language');
         }
       }
       // Build from the values and version IDs shown in this sheet before the first await.
-      const body = buildRunRequest(kind, forms.form(kind), context);
+      const body = buildRunRequest(submittedKind, forms.form(submittedKind), context);
       const snapshot = JSON.stringify(body);
-      const previous = forms.retry(kind, snapshot);
+      const previous = forms.retry(submittedKind, snapshot);
       const submission = {
         key: previous?.key ?? crypto.randomUUID(),
         snapshot,
         body: previous?.body ?? body,
       };
-      forms.rememberFailure(kind, submission);
+      forms.rememberFailure(submittedKind, submission);
       const run = await submit.mutateAsync({ key: submission.key, body: submission.body });
-      forms.rememberAccepted(kind, submission.body);
-      forms.clear(kind);
+      forms.rememberAccepted(submittedKind, submission.body);
+      forms.clear(submittedKind);
       if (!captured.active) {
         addToast({ type: 'success', message: m.studio_run_accepted_late() });
         return;
@@ -178,6 +238,7 @@
         return;
       }
       if (cause instanceof RunFormValidationError) {
+        formErrorField = cause.field;
         formError =
           cause.field === 'language'
             ? m.studio_run_language_invalid()
@@ -197,10 +258,12 @@
         cause.status_code === 422 &&
         cause.error === 'document_invalid'
       ) {
-        serverIssues = validationIssues(cause);
-        invalidLyrics = serverIssues.some((issue) => issue.path.startsWith('lyrics.'));
-        serverIssues = serverIssues.filter((issue) => !issue.path.startsWith('lyrics.'));
-        error = '';
+        const issues = validationIssues(cause);
+        rejection = {
+          kind: submittedKind,
+          issues: issues.filter((issue) => !issue.path.startsWith('lyrics.')),
+          invalidLyrics: issues.some((issue) => issue.path.startsWith('lyrics.')),
+        };
         return;
       }
       if (
@@ -220,9 +283,19 @@
         onclose();
       }
       error = handleError(cause);
+    } finally {
+      submitting = false;
     }
   }
 </script>
+
+{#snippet fieldErrors(controlId: string, issues: StudioValidationIssue[])}
+  {#each issues as issue, index (index)}
+    <p id={issueId(controlId, index)} role="alert" class="text-xs text-danger">
+      {runIssueMessage(issue)}
+    </p>
+  {/each}
+{/snippet}
 
 <Sheet ariaLabel={m.studio_run_sheet_title()} {onclose} panelClass="max-w-2xl">
   <div class="flex items-start justify-between gap-3">
@@ -240,10 +313,11 @@
   <div class="mt-5 grid grid-cols-3 gap-2" role="group" aria-label={m.studio_run_kind_label()}>
     <button
       type="button"
-      class="rounded-xl border px-3 py-2 text-sm font-semibold {kind === 'plan'
+      class="rounded-xl border px-3 py-2 text-sm font-semibold disabled:opacity-40 {kind === 'plan'
         ? 'border-accent bg-accent/10 text-accent'
         : 'border-border'}"
       aria-pressed={kind === 'plan'}
+      disabled={submitting}
       onclick={() => (kind = 'plan')}>{m.studio_run_kind_plan()}</button
     >
     <button
@@ -253,13 +327,14 @@
         ? 'border-accent bg-accent/10 text-accent'
         : 'border-border'}"
       aria-pressed={kind === 'lyrics'}
-      disabled={!context.planVersionId}
+      disabled={submitting || !context.planVersionId}
       title={!context.planVersionId ? m.studio_run_plan_required() : undefined}
       onclick={() => (kind = 'lyrics')}>{m.studio_run_kind_lyrics()}</button
     >
     <button
       type="button"
-      class="rounded-xl border border-border px-3 py-2 text-sm font-semibold"
+      class="rounded-xl border border-border px-3 py-2 text-sm font-semibold disabled:opacity-40"
+      disabled={submitting}
       onclick={onrevise}>{m.studio_run_kind_revise()}</button
     >
   </div>
@@ -274,31 +349,40 @@
 
   <form class="mt-5 space-y-4" onsubmit={submitRun}>
     {#if kind === 'plan'}
-      <label class="block space-y-1 text-sm font-medium" for="run-plan-brief">
-        <span>{m.studio_run_brief_label()}</span>
-        <textarea
-          id="run-plan-brief"
-          class="min-h-28 w-full rounded-xl border border-border bg-bg p-3 text-sm"
-          maxlength="4000"
-          required
-          bind:value={forms.plan.brief}
-          oninput={() => clearError('plan')}
-          aria-invalid={formError ? 'true' : undefined}></textarea>
-      </label>
-      <label class="block space-y-1 text-sm" for="run-plan-language">
-        <span
-          >{m.studio_run_language_label()}
-          <span class="text-text-muted">({m.common_optional()})</span></span
-        >
-        <input
-          id="run-plan-language"
-          class="w-full rounded-xl border border-border bg-bg px-3 py-2"
-          maxlength="35"
-          placeholder="en"
-          bind:value={forms.plan.language}
-          oninput={() => clearError('plan')}
-        />
-      </label>
+      <div class="space-y-1">
+        <label class="block space-y-1 text-sm font-medium" for="run-plan-brief">
+          <span>{m.studio_run_brief_label()}</span>
+          <textarea
+            id="run-plan-brief"
+            class="min-h-28 w-full rounded-xl border border-border bg-bg p-3 text-sm"
+            maxlength="4000"
+            required
+            bind:value={forms.plan.brief}
+            oninput={() => clearError('plan')}
+            aria-invalid={isInvalid('brief')}
+            aria-describedby={describedBy('run-plan-brief', issuesFor('brief'))}></textarea>
+        </label>
+        {@render fieldErrors('run-plan-brief', issuesFor('brief'))}
+      </div>
+      <div class="space-y-1">
+        <label class="block space-y-1 text-sm" for="run-plan-language">
+          <span
+            >{m.studio_run_language_label()}
+            <span class="text-text-muted">({m.common_optional()})</span></span
+          >
+          <input
+            id="run-plan-language"
+            class="w-full rounded-xl border border-border bg-bg px-3 py-2"
+            maxlength="35"
+            placeholder="en"
+            bind:value={forms.plan.language}
+            oninput={() => clearError('plan')}
+            aria-invalid={isInvalid('language')}
+            aria-describedby={describedBy('run-plan-language', issuesFor('language'))}
+          />
+        </label>
+        {@render fieldErrors('run-plan-language', issuesFor('language'))}
+      </div>
       <details class="rounded-lg border border-border p-3 text-sm">
         <summary class="cursor-pointer font-medium">{m.studio_run_privacy_summary()}</summary>
         <p class="mt-2 text-text-muted">{m.studio_run_privacy_plan()}</p>
@@ -307,59 +391,76 @@
         {artistId}
         bind:memoryIds={forms.plan.memoryIds}
         bind:autoFill={forms.plan.autoFill}
-        issues={memoryIssues}
+        issues={placedIssues.memories}
         onchange={clearError}
       />
     {:else if kind === 'lyrics'}
       <p class="rounded-lg bg-surface p-3 text-sm">
         {m.studio_run_for_plan({ version: String(selectedPlanVersionNumber ?? '?') })}
       </p>
-      <label class="block space-y-1 text-sm font-medium" for="run-lyrics-brief">
-        <span
-          >{m.studio_run_brief_label()}
-          <span class="text-text-muted">({m.common_optional()})</span></span
-        >
-        <textarea
-          id="run-lyrics-brief"
-          class="min-h-24 w-full rounded-xl border border-border bg-bg p-3 text-sm"
-          maxlength="4000"
-          bind:value={forms.lyrics.brief}
-          oninput={() => clearError('lyrics')}></textarea>
-      </label>
-      <label class="block space-y-1 text-sm" for="run-lyrics-language">
-        <span>{m.studio_run_language_label()}</span>
-        <input
-          id="run-lyrics-language"
-          class="w-full rounded-xl border border-border bg-bg px-3 py-2"
-          maxlength="35"
-          placeholder="en"
-          bind:value={forms.lyrics.language}
-          oninput={() => clearError('lyrics')}
-        />
-      </label>
-      <div class="grid grid-cols-2 gap-3">
-        <label class="space-y-1 text-sm" for="run-lyrics-syllables-min"
-          >{m.studio_run_syllable_min()}<input
-            id="run-lyrics-syllables-min"
-            type="number"
-            min="1"
-            max="30"
-            class="mt-1 w-full rounded-xl border border-border bg-bg px-3 py-2"
-            bind:value={forms.lyrics.minSyllables}
+      <div class="space-y-1">
+        <label class="block space-y-1 text-sm font-medium" for="run-lyrics-brief">
+          <span
+            >{m.studio_run_brief_label()}
+            <span class="text-text-muted">({m.common_optional()})</span></span
+          >
+          <textarea
+            id="run-lyrics-brief"
+            class="min-h-24 w-full rounded-xl border border-border bg-bg p-3 text-sm"
+            maxlength="4000"
+            bind:value={forms.lyrics.brief}
             oninput={() => clearError('lyrics')}
-          /></label
-        >
-        <label class="space-y-1 text-sm" for="run-lyrics-syllables-max"
-          >{m.studio_run_syllable_max()}<input
-            id="run-lyrics-syllables-max"
-            type="number"
-            min="1"
-            max="30"
-            class="mt-1 w-full rounded-xl border border-border bg-bg px-3 py-2"
-            bind:value={forms.lyrics.maxSyllables}
+            aria-invalid={isInvalid('brief')}
+            aria-describedby={describedBy('run-lyrics-brief', issuesFor('brief'))}></textarea>
+        </label>
+        {@render fieldErrors('run-lyrics-brief', issuesFor('brief'))}
+      </div>
+      <div class="space-y-1">
+        <label class="block space-y-1 text-sm" for="run-lyrics-language">
+          <span>{m.studio_run_language_label()}</span>
+          <input
+            id="run-lyrics-language"
+            class="w-full rounded-xl border border-border bg-bg px-3 py-2"
+            maxlength="35"
+            placeholder="en"
+            bind:value={forms.lyrics.language}
             oninput={() => clearError('lyrics')}
-          /></label
-        >
+            aria-invalid={isInvalid('language')}
+            aria-describedby={describedBy('run-lyrics-language', issuesFor('language'))}
+          />
+        </label>
+        {@render fieldErrors('run-lyrics-language', issuesFor('language'))}
+      </div>
+      <div class="space-y-1">
+        <div class="grid grid-cols-2 gap-3">
+          <label class="space-y-1 text-sm" for="run-lyrics-syllables-min"
+            >{m.studio_run_syllable_min()}<input
+              id="run-lyrics-syllables-min"
+              type="number"
+              aria-invalid={isInvalid('line_syllables')}
+              aria-describedby={describedBy('run-lyrics-syllables', issuesFor('line_syllables'))}
+              min="1"
+              max="30"
+              class="mt-1 w-full rounded-xl border border-border bg-bg px-3 py-2"
+              bind:value={forms.lyrics.minSyllables}
+              oninput={() => clearError('lyrics')}
+            /></label
+          >
+          <label class="space-y-1 text-sm" for="run-lyrics-syllables-max"
+            >{m.studio_run_syllable_max()}<input
+              id="run-lyrics-syllables-max"
+              type="number"
+              aria-invalid={isInvalid('line_syllables')}
+              aria-describedby={describedBy('run-lyrics-syllables', issuesFor('line_syllables'))}
+              min="1"
+              max="30"
+              class="mt-1 w-full rounded-xl border border-border bg-bg px-3 py-2"
+              bind:value={forms.lyrics.maxSyllables}
+              oninput={() => clearError('lyrics')}
+            /></label
+          >
+        </div>
+        {@render fieldErrors('run-lyrics-syllables', issuesFor('line_syllables'))}
       </div>
       <TagListInput
         id="run-lyrics-avoid"
@@ -367,6 +468,8 @@
         bind:values={forms.lyrics.avoidWords}
         maxItems={30}
         maxLength={40}
+        field="avoid_words"
+        issues={issuesFor('avoid_words')}
         onchange={() => clearError('lyrics')}
       />
       <details class="rounded-lg border border-border p-3 text-sm">
@@ -377,65 +480,84 @@
         {artistId}
         bind:memoryIds={forms.lyrics.memoryIds}
         bind:autoFill={forms.lyrics.autoFill}
-        issues={memoryIssues}
+        issues={placedIssues.memories}
         onchange={() => clearError('lyrics')}
       />
     {:else}
-      <div
-        class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface p-3 text-sm"
-      >
-        <div>
-          <p>
-            {m.studio_run_targets_version({ version: String(selectedLyricsVersionNumber ?? '?') })}
-          </p>
-          <p class="mt-1 text-text-muted">
-            {m.studio_revise_selection_count({
-              sections: String(context.targets?.sections.length ?? 0),
-              lines: String(context.targets?.lines.length ?? 0),
-            })}
-          </p>
+      <div class="space-y-1" role="group" aria-label={m.studio_run_revise_targets()}>
+        <div
+          class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface p-3 text-sm"
+        >
+          <div>
+            <p>
+              {m.studio_run_targets_version({
+                version: String(selectedLyricsVersionNumber ?? '?'),
+              })}
+            </p>
+            <p class="mt-1 text-text-muted">
+              {m.studio_revise_selection_count({
+                sections: String(context.targets?.sections.length ?? 0),
+                lines: String(context.targets?.lines.length ?? 0),
+              })}
+            </p>
+          </div>
+          <button
+            type="button"
+            class="rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-40"
+            disabled={submitting}
+            onclick={onrevise}
+          >
+            {m.studio_run_change_targets()}
+          </button>
         </div>
-        <button
-          type="button"
-          class="rounded-lg border border-border px-3 py-2 text-sm"
-          onclick={onrevise}
-        >
-          {m.studio_run_change_targets()}
-        </button>
+        {@render fieldErrors('run-revise-targets', issuesFor('targets'))}
       </div>
-      <label class="block space-y-1 text-sm font-medium" for="run-revise-instruction">
-        <span>{m.studio_run_instruction_label()}</span>
-        <textarea
-          id="run-revise-instruction"
-          class="min-h-28 w-full rounded-xl border border-border bg-bg p-3 text-sm"
-          maxlength="1000"
-          required
-          bind:value={forms.revise_lyrics.instruction}
-          oninput={() => clearError('revise_lyrics')}></textarea>
-      </label>
-      <div class="grid grid-cols-2 gap-3">
-        <label class="space-y-1 text-sm" for="run-revise-syllables-min"
-          >{m.studio_run_syllable_min()}<input
-            id="run-revise-syllables-min"
-            type="number"
-            min="1"
-            max="30"
-            class="mt-1 w-full rounded-xl border border-border bg-bg px-3 py-2"
-            bind:value={forms.revise_lyrics.minSyllables}
+      <div class="space-y-1">
+        <label class="block space-y-1 text-sm font-medium" for="run-revise-instruction">
+          <span>{m.studio_run_instruction_label()}</span>
+          <textarea
+            id="run-revise-instruction"
+            class="min-h-28 w-full rounded-xl border border-border bg-bg p-3 text-sm"
+            maxlength="1000"
+            required
+            bind:value={forms.revise_lyrics.instruction}
             oninput={() => clearError('revise_lyrics')}
-          /></label
-        >
-        <label class="space-y-1 text-sm" for="run-revise-syllables-max"
-          >{m.studio_run_syllable_max()}<input
-            id="run-revise-syllables-max"
-            type="number"
-            min="1"
-            max="30"
-            class="mt-1 w-full rounded-xl border border-border bg-bg px-3 py-2"
-            bind:value={forms.revise_lyrics.maxSyllables}
-            oninput={() => clearError('revise_lyrics')}
-          /></label
-        >
+            aria-invalid={isInvalid('instruction')}
+            aria-describedby={describedBy('run-revise-instruction', issuesFor('instruction'))}
+          ></textarea>
+        </label>
+        {@render fieldErrors('run-revise-instruction', issuesFor('instruction'))}
+      </div>
+      <div class="space-y-1">
+        <div class="grid grid-cols-2 gap-3">
+          <label class="space-y-1 text-sm" for="run-revise-syllables-min"
+            >{m.studio_run_syllable_min()}<input
+              id="run-revise-syllables-min"
+              type="number"
+              aria-invalid={isInvalid('line_syllables')}
+              aria-describedby={describedBy('run-revise-syllables', issuesFor('line_syllables'))}
+              min="1"
+              max="30"
+              class="mt-1 w-full rounded-xl border border-border bg-bg px-3 py-2"
+              bind:value={forms.revise_lyrics.minSyllables}
+              oninput={() => clearError('revise_lyrics')}
+            /></label
+          >
+          <label class="space-y-1 text-sm" for="run-revise-syllables-max"
+            >{m.studio_run_syllable_max()}<input
+              id="run-revise-syllables-max"
+              type="number"
+              aria-invalid={isInvalid('line_syllables')}
+              aria-describedby={describedBy('run-revise-syllables', issuesFor('line_syllables'))}
+              min="1"
+              max="30"
+              class="mt-1 w-full rounded-xl border border-border bg-bg px-3 py-2"
+              bind:value={forms.revise_lyrics.maxSyllables}
+              oninput={() => clearError('revise_lyrics')}
+            /></label
+          >
+        </div>
+        {@render fieldErrors('run-revise-syllables', issuesFor('line_syllables'))}
       </div>
       <TagListInput
         id="run-revise-avoid"
@@ -443,6 +565,8 @@
         bind:values={forms.revise_lyrics.avoidWords}
         maxItems={30}
         maxLength={40}
+        field="avoid_words"
+        issues={issuesFor('avoid_words')}
         onchange={() => clearError('revise_lyrics')}
       />
       <details class="rounded-lg border border-border p-3 text-sm">
@@ -453,15 +577,15 @@
         {artistId}
         bind:memoryIds={forms.revise_lyrics.memoryIds}
         bind:autoFill={forms.revise_lyrics.autoFill}
-        issues={memoryIssues}
+        issues={placedIssues.memories}
         onchange={() => clearError('revise_lyrics')}
       />
     {/if}
 
     {#if formError}<p role="alert" class="text-sm text-danger">{formError}</p>{/if}
-    {#if serverIssues.length}
+    {#if placedIssues.summary.length}
       <ul role="alert" class="space-y-1 rounded-lg bg-danger/5 p-3 text-sm text-danger">
-        {#each serverIssues as issue, index (`${issue.path}-${index}`)}
+        {#each placedIssues.summary as issue, index (`${issue.path}-${index}`)}
           <li><strong>{issueLabel(issue)}:</strong> {runIssueMessage(issue)}</li>
         {/each}
       </ul>
@@ -486,8 +610,8 @@
       <button
         type="submit"
         class="w-full rounded-xl bg-accent px-4 py-3 font-semibold text-bg disabled:opacity-50"
-        disabled={submit.isPending}
-        >{submit.isPending
+        disabled={submitting}
+        >{submitting
           ? m.studio_run_submitting()
           : kind === 'plan'
             ? m.studio_run_submit_plan()

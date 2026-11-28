@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { QueryClient } from '@tanstack/svelte-query';
 import { get } from 'svelte/store';
@@ -11,7 +11,13 @@ import {
   makeTrackDetail,
   makePlanVersion,
   makeLyricsVersion,
+  makeRun,
 } from '../../../../../../../../mocks/factories/studio';
+import { makeUserProfile } from '../../../../../../../../mocks/factories/user';
+import { studioRunsAvailable } from '$lib/queries/studioRuns';
+import { resetStudioRunsCapability } from '$lib/queries/studioRunsAvailability';
+import { clearAuth, setAuth } from '$lib/stores/auth';
+import { clearAllRunFormsForTesting } from '$lib/studio/runForms.svelte';
 import type { Component } from 'svelte';
 import { studioKeys } from '$lib/queries/studio';
 import { clearToasts, toasts } from '$lib/stores/toasts';
@@ -19,7 +25,11 @@ const state = vi.hoisted(() => ({
   goto: vi.fn().mockResolvedValue(undefined),
   setPage: undefined as ((value: unknown) => void) | undefined,
 }));
-vi.mock('$app/navigation', () => ({ goto: state.goto, afterNavigate: vi.fn() }));
+vi.mock('$app/navigation', () => ({
+  goto: state.goto,
+  afterNavigate: vi.fn(),
+  replaceState: vi.fn(),
+}));
 vi.mock('$app/stores', async () => {
   const { writable } = await import('svelte/store');
   const initial = pageValue('t');
@@ -288,6 +298,143 @@ it('switching tracks discards the rename draft', async () => {
   expect(screen.getByRole('heading', { name: 'Track B' })).toBeTruthy();
   expect(patches).toBe(0);
   client.clear();
+});
+
+describe('planner runs on the track page', () => {
+  const emptyRuns = { items: [], limit: 10, has_more: false, next_cursor: null };
+  const runsPage = (items: unknown[]) => HttpResponse.json({ ...emptyRuns, items });
+
+  beforeEach(() => {
+    setAuth(
+      {
+        accessToken: 'access',
+        refreshToken: 'refresh',
+        expiresAt: new Date(Date.now() + 900_000).toISOString(),
+        contentCookieExpiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      },
+      makeUserProfile({ id: 'user-1' }),
+    );
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/t`, () =>
+        HttpResponse.json(makeTrackDetail({ id: 't', library_project_id: 'p', title: 'Song' })),
+      ),
+      http.get(`${BASE}/v1/studio/projects/p`, () =>
+        HttpResponse.json(makeProjectProfile({ library_project_id: 'p', name: 'Release' })),
+      ),
+    );
+  });
+
+  afterEach(() => {
+    clearAllRunFormsForTesting();
+    resetStudioRunsCapability();
+    clearAuth();
+  });
+
+  const aiButton = () => screen.queryByRole('button', { name: 'AI' });
+
+  it('a 404 on the runs list hides AI and the panel', async () => {
+    const client = show();
+    // `show` answers the list with a page; the later handler wins before the request is sent.
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/t/runs`, () =>
+        HttpResponse.json(
+          { error: 'not_found', message: 'Unavailable', status_code: 404 },
+          { status: 404 },
+        ),
+      ),
+    );
+    await screen.findByRole('heading', { name: 'Song' });
+    await waitFor(() => expect(get(studioRunsAvailable)).toBe(false));
+
+    expect(aiButton()).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'AI runs' })).toBeNull();
+    client.clear();
+  });
+
+  it('a runs refetch error keeps the AI button', async () => {
+    const client = show();
+    client.setDefaultOptions({ queries: { retry: false, retryDelay: 0 } });
+    await screen.findByRole('button', { name: 'AI' });
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/t/runs`, () =>
+        HttpResponse.json(
+          { error: 'server_error', message: 'failed', status_code: 500 },
+          { status: 500 },
+        ),
+      ),
+    );
+
+    await client.refetchQueries({ queryKey: studioKeys.runs('t') });
+
+    expect(await screen.findByText(/Runs could not refresh/u)).toBeTruthy();
+    expect(aiButton()).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'AI runs' })).toBeTruthy();
+    client.clear();
+  });
+
+  it("switching track shows that track's runs and forms", async () => {
+    const track = (id: string, title: string) =>
+      makeTrackDetail({ id, library_project_id: 'p', title });
+    const finished = (id: string, trackId: string, price: number) =>
+      makeRun({ id, track_id: trackId, status: 'succeeded', stage: null, price_tokens: price });
+    server.use(
+      http.get(`${BASE}/v1/studio/projects/p/tracks`, () =>
+        HttpResponse.json([
+          makeTrack({ id: 'a', library_project_id: 'p', title: 'Track A' }),
+          makeTrack({ id: 'b', library_project_id: 'p', title: 'Track B', position: 1 }),
+        ]),
+      ),
+      http.get(`${BASE}/v1/studio/tracks/a`, () => HttpResponse.json(track('a', 'Track A'))),
+      http.get(`${BASE}/v1/studio/tracks/b`, () => HttpResponse.json(track('b', 'Track B'))),
+      http.get(`${BASE}/v1/studio/tracks/a/runs`, () => runsPage([finished('run-a', 'a', 11)])),
+      http.get(`${BASE}/v1/studio/tracks/b/runs`, () => runsPage([finished('run-b', 'b', 22)])),
+      http.get(`${BASE}/v1/studio/artists`, () => HttpResponse.json(emptyRuns)),
+    );
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    state.setPage?.(pageValue('a'));
+    render(QueryHarness, {
+      props: {
+        component: TrackPageLayoutHarness as Component<object>,
+        componentProps: {},
+        client,
+      },
+    });
+    const runIds = () =>
+      Array.from(document.querySelectorAll<HTMLElement>('[data-run-id]')).map(
+        (card) => card.dataset.runId,
+      );
+    const openPlanBrief = async () => {
+      await fireEvent.click(await screen.findByRole('button', { name: 'AI' }));
+      return (await screen.findByLabelText('Brief')) as HTMLTextAreaElement;
+    };
+    const closeSheet = () =>
+      fireEvent.click(
+        within(screen.getByRole('dialog', { name: 'Plan with AI' })).getByRole('button', {
+          name: 'Cancel',
+        }),
+      );
+    const switchTo = async (id: 'a' | 'b') => {
+      state.setPage?.(pageValue(id));
+      await screen.findByRole('heading', { name: id === 'a' ? 'Track A' : 'Track B' });
+      await waitFor(() => expect(runIds()).toEqual([`run-${id}`]));
+    };
+
+    await waitFor(() => expect(runIds()).toEqual(['run-a']));
+    await fireEvent.input(await openPlanBrief(), { target: { value: 'Brief for A' } });
+    await closeSheet();
+
+    await switchTo('b');
+    const briefB = await openPlanBrief();
+    expect(briefB.value).toBe('');
+    await fireEvent.input(briefB, { target: { value: 'Brief for B' } });
+    await closeSheet();
+
+    await switchTo('a');
+    expect((await openPlanBrief()).value).toBe('Brief for A');
+    client.clear();
+  });
 });
 
 it('a rename that finishes after a switch only toasts on failure', async () => {

@@ -6,10 +6,8 @@
     useQueryClient,
   } from '@tanstack/svelte-query';
   import { ApiRequestError } from '$lib/api/errors';
-  import { currentUser } from '$lib/stores/auth';
   import { eventStreamStatus } from '$lib/stores/eventStream';
   import { addToast } from '$lib/stores/toasts';
-  import { announceRunForApp } from '$lib/services/runAnnouncer';
   import { isActiveRun, type RunKind, type StudioRun } from '$lib/studio/runs';
   import {
     cancelRunMutationOptions,
@@ -31,7 +29,7 @@
   } = $props();
 
   const queryClient = useQueryClient();
-  const runsQuery = createInfiniteQuery(() => trackRunsInfiniteQueryOptions(trackId));
+  const runsQuery = createInfiniteQuery(() => trackRunsInfiniteQueryOptions(queryClient, trackId));
   const cancel = createMutation(() => cancelRunMutationOptions(queryClient, trackId));
   let runs = $derived(runsQuery.data?.pages.flatMap((page) => page.items) ?? []);
   let activeRun = $derived(runs.find((run) => isActiveRun(run)) ?? null);
@@ -39,7 +37,6 @@
   let activeRunQuery = createQuery(() => ({
     ...runQueryOptions(queryClient, activeRun?.id ?? '', {
       pollWhenActive: () => $eventStreamStatus !== 'connected',
-      onTerminal: (run) => void announceRunForApp(run, queryClient, $currentUser?.id ?? null),
     }),
     enabled: Boolean(activeRun?.id),
   }));

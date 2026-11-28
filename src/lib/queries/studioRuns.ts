@@ -3,6 +3,7 @@ import apiClient from '$lib/api/client';
 import { ApiRequestError, parseApiError } from '$lib/api/errors';
 import type { components } from '$lib/api/types';
 import type { StudioRunUpdatedPayload } from '$lib/api/events';
+import { notifyRunFinished } from '$lib/studio/runTransitions';
 import { studioKeys, studioScopes } from './studio';
 import { markRunsAvailable, markRunsUnavailable } from './studioRunsAvailability';
 export { studioRunsAvailable } from './studioRunsAvailability';
@@ -33,56 +34,100 @@ function isActive(status: Run['status']): boolean {
   return status === 'queued' || status === 'running';
 }
 
-function mergeIntoPages(data: RunListData | undefined, incoming: Run): RunListData | undefined {
+/**
+ * An event frame carries only status, stage, revision and error code, so it adds something only
+ * at a strictly newer revision. A REST run is the complete state of its revision, so at the known
+ * revision it replaces an event-patched copy.
+ */
+type RunSource = 'event' | 'rest';
+
+function supersedes(revision: number, known: number, source: RunSource): boolean {
+  return source === 'rest' ? revision >= known : revision > known;
+}
+
+function mergeIntoPages(
+  data: RunListData | undefined,
+  incoming: Pick<Run, 'id' | 'revision'> & Partial<Run>,
+  source: RunSource,
+): RunListData | undefined {
   if (!data) return data;
   return {
     ...data,
     pages: data.pages.map((page) => ({
       ...page,
-      items: page.items.map((item) => {
-        if (item.id !== incoming.id) return item;
-        return incoming.revision > item.revision ? { ...item, ...incoming } : item;
-      }),
+      items: page.items.map((item) =>
+        item.id === incoming.id && supersedes(incoming.revision, item.revision, source)
+          ? { ...item, ...incoming }
+          : item,
+      ),
     })),
   };
 }
 
-function listHasRun(data: RunListData | undefined, runId: string): boolean {
-  return data?.pages.some((page) => page.items.some((item) => item.id === runId)) ?? false;
+/** What this tab knows about a run. A writer reads it before it writes, never after. */
+function knownRun(queryClient: QueryClient, trackId: string, runId: string) {
+  const detail = queryClient.getQueryData<Run>(runKeys.run(runId));
+  const listed = queryClient
+    .getQueryData<RunListData>(runKeys.runs(trackId))
+    ?.pages.flatMap((page) => page.items)
+    .find((run) => run.id === runId);
+  return {
+    detail,
+    listed,
+    revision: Math.max(detail?.revision ?? 0, listed?.revision ?? 0),
+    newest: listed && listed.revision > (detail?.revision ?? 0) ? listed : (detail ?? listed),
+    wasActive: [detail, listed].some((run) => run !== undefined && isActive(run.status)),
+  };
 }
 
-/** Apply a REST snapshot through the same monotonic detail guard used by events. */
-function upsertRunFromRest(queryClient: QueryClient, incoming: Run): Run {
-  const key = runKeys.run(incoming.id);
-  const cached = queryClient.getQueryData<Run>(key);
-  const listKey = runKeys.runs(incoming.track_id);
-  const data = queryClient.getQueryData<RunListData>(listKey);
-  const listRun = data?.pages.flatMap((page) => page.items).find((run) => run.id === incoming.id);
-  const latestRevision = Math.max(cached?.revision ?? 0, listRun?.revision ?? 0);
-  const incomingIsLatest = incoming.revision > latestRevision;
-  const effective = incomingIsLatest
-    ? incoming
-    : listRun && listRun.revision > (cached?.revision ?? 0)
-      ? listRun
-      : (cached ?? incoming);
-  const advanced = !cached || incoming.revision > cached.revision;
-  if (!cached || effective.revision > cached.revision) {
-    queryClient.setQueryData(key, effective);
-  }
+function invalidateResultVersions(
+  queryClient: QueryClient,
+  trackId: string,
+  kind: Run['kind'],
+): void {
+  void queryClient.invalidateQueries({
+    queryKey: studioKeys.versions(trackId, kind === 'plan' ? 'plan' : 'lyrics'),
+  });
+}
 
-  if (data && listHasRun(data, incoming.id)) {
-    queryClient.setQueryData<RunListData>(listKey, (old) => mergeIntoPages(old, effective));
-  } else {
-    void queryClient.invalidateQueries({ queryKey: listKey });
-  }
-  if (advanced && isTerminal(effective.status)) {
-    if (effective.status === 'succeeded') {
-      const kind = effective.result_plan_version_id ? 'plan' : 'lyrics';
-      void queryClient.invalidateQueries({
-        queryKey: studioKeys.versions(incoming.track_id, kind),
-      });
+/**
+ * The single writer for REST runs: a run read, a submit or cancel response, or an item of a runs
+ * page. For a page item the page itself becomes the list cache, so only a cached detail is
+ * written here, and the caller keeps the returned run in the page.
+ */
+function upsertRunFromRest(
+  queryClient: QueryClient,
+  incoming: Run,
+  from: 'run' | 'runs-page' = 'run',
+): Run {
+  const known = knownRun(queryClient, incoming.track_id, incoming.id);
+  const accepted = supersedes(incoming.revision, known.revision, 'rest');
+  const effective = accepted ? incoming : (known.newest ?? incoming);
+  const advanced = !known.detail || incoming.revision > known.detail.revision;
+  const finished = known.wasActive && isTerminal(effective.status);
+
+  const writeDetail = known.detail
+    ? supersedes(incoming.revision, known.detail.revision, 'rest')
+    : from === 'run';
+  if (writeDetail) queryClient.setQueryData(runKeys.run(incoming.id), effective);
+
+  if (from === 'run') {
+    const listKey = runKeys.runs(incoming.track_id);
+    if (known.listed) {
+      // A rejected response may still bring a lagging list item up to the newest cached run.
+      queryClient.setQueryData<RunListData>(listKey, (old) =>
+        mergeIntoPages(old, effective, accepted ? 'rest' : 'event'),
+      );
+    } else {
+      void queryClient.invalidateQueries({ queryKey: listKey });
     }
   }
+
+  if ((finished || (from === 'run' && advanced)) && effective.status === 'succeeded') {
+    invalidateResultVersions(queryClient, effective.track_id, effective.kind);
+  }
+  // Only a run this tab saw working has finished; one first read as terminal is history.
+  if (finished) notifyRunFinished(effective);
   return effective;
 }
 
@@ -92,53 +137,40 @@ export function upsertRunFromEvent(
   payload: StudioRunUpdatedPayload,
 ): 'applied' | 'stale' | 'unknown' {
   const key = runKeys.run(payload.run_id);
-  const cached = queryClient.getQueryData<Run>(key);
   const listKey = runKeys.runs(payload.track_id);
-  const data = queryClient.getQueryData<RunListData>(listKey);
-  const inList = listHasRun(data, payload.run_id);
-  const listRun = data?.pages
-    .flatMap((page) => page.items)
-    .find((run) => run.id === payload.run_id);
-  if (payload.revision <= Math.max(cached?.revision ?? 0, listRun?.revision ?? 0)) return 'stale';
+  const known = knownRun(queryClient, payload.track_id, payload.run_id);
+  if (!supersedes(payload.revision, known.revision, 'event')) return 'stale';
   const patch = {
     status: payload.status,
     stage: payload.stage,
     revision: payload.revision,
     error_code: payload.error_code,
   };
-  if (cached) queryClient.setQueryData(key, { ...cached, ...patch });
-  if (data && inList) {
-    queryClient.setQueryData<RunListData>(listKey, (old) => {
-      if (!old) return old;
-      return {
-        ...old,
-        pages: old.pages.map((page) => ({
-          ...page,
-          items: page.items.map((item) =>
-            item.id === payload.run_id && payload.revision > item.revision
-              ? { ...item, ...patch }
-              : item,
-          ),
-        })),
-      };
-    });
+  if (known.detail) queryClient.setQueryData(key, { ...known.detail, ...patch });
+  if (known.listed) {
+    queryClient.setQueryData<RunListData>(listKey, (old) =>
+      mergeIntoPages(old, { id: payload.run_id, ...patch }, 'event'),
+    );
   }
-  if (!cached && !inList) {
+  const result = known.detail || known.listed ? 'applied' : 'unknown';
+  if (result === 'unknown') {
     void queryClient.invalidateQueries({ queryKey: listKey });
-    return 'unknown';
-  }
-  if (isTerminal(payload.status)) {
+  } else if (isTerminal(payload.status)) {
     void queryClient.invalidateQueries({ queryKey: key, exact: true });
     if (payload.status === 'succeeded') {
-      void queryClient.invalidateQueries({
-        queryKey: studioKeys.versions(
-          payload.track_id,
-          payload.kind === 'plan' ? 'plan' : 'lyrics',
-        ),
-      });
+      invalidateResultVersions(queryClient, payload.track_id, payload.kind);
     }
   }
-  return 'applied';
+  // A terminal frame is a live transition by definition, even for a run this tab never cached.
+  if (isTerminal(payload.status)) {
+    notifyRunFinished({
+      id: payload.run_id,
+      track_id: payload.track_id,
+      kind: payload.kind,
+      status: payload.status,
+    });
+  }
+  return result;
 }
 
 function prependOrMerge(queryClient: QueryClient, run: Run): void {
@@ -151,7 +183,7 @@ function prependOrMerge(queryClient: QueryClient, run: Run): void {
       items: page.items.map((item) => {
         if (item.id !== run.id) return item;
         found = true;
-        return run.revision > item.revision ? { ...item, ...run } : item;
+        return supersedes(run.revision, item.revision, 'rest') ? { ...item, ...run } : item;
       }),
     }));
     if (!found) {
@@ -165,7 +197,7 @@ function prependOrMerge(queryClient: QueryClient, run: Run): void {
 export function runQueryOptions(
   queryClient: QueryClient,
   runId: string,
-  opts: { pollWhenActive: () => boolean; onTerminal?: (run: Run) => void },
+  opts: { pollWhenActive: () => boolean },
 ) {
   return {
     queryKey: runKeys.run(runId),
@@ -177,9 +209,7 @@ export function runQueryOptions(
         params: { path: { run_id: runId } },
       });
       if (error) throw new ApiRequestError(parseApiError(error, response.status));
-      const effective = upsertRunFromRest(queryClient, data);
-      if (isTerminal(effective.status)) opts.onTerminal?.(effective);
-      return effective;
+      return upsertRunFromRest(queryClient, data);
     },
     refetchInterval: (): number | false => {
       const current = queryClient.getQueryData<Run>(runKeys.run(runId));
@@ -188,7 +218,7 @@ export function runQueryOptions(
   };
 }
 
-export function trackRunsInfiniteQueryOptions(trackId: string) {
+export function trackRunsInfiniteQueryOptions(queryClient: QueryClient, trackId: string) {
   return {
     queryKey: runKeys.runs(trackId),
     initialPageParam: null as string | null,
@@ -200,7 +230,12 @@ export function trackRunsInfiniteQueryOptions(trackId: string) {
         });
         if (error) throw new ApiRequestError(parseApiError(error, response.status));
         markRunsAvailable();
-        return data;
+        // Each item goes through the run guard: a late page cannot roll a run back, and a run
+        // that finished since the last read is noticed even when only the list holds it.
+        return {
+          ...data,
+          items: data.items.map((run) => upsertRunFromRest(queryClient, run, 'runs-page')),
+        };
       } catch (error) {
         if (isNotFound(error)) markRunsUnavailable();
         throw error;

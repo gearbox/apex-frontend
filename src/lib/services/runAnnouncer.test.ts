@@ -16,11 +16,48 @@ function dependencies(visibleTrack: string | null, wasCancelledHere?: (id: strin
     userId: 'user-1',
     visibleTrack: () => visibleTrack,
     resolveTrack: vi.fn().mockResolvedValue({ projectId: 'project-1', trackTitle: 'Song' }),
+    isSessionCurrent: () => true,
     wasCancelledHere,
   };
 }
 
 describe('run terminal announcements', () => {
+  it('skips Activity when the session changed during track resolution', async () => {
+    let signedIn = true;
+    let finishLookup!: (value: { projectId: string; trackTitle: string }) => void;
+    const wasCancelledHere = vi.fn(() => false);
+    const deps = {
+      ...dependencies(null, wasCancelledHere),
+      resolveTrack: () =>
+        new Promise<{ projectId: string; trackTitle: string }>((resolve) => {
+          finishLookup = resolve;
+        }),
+      isSessionCurrent: () => signedIn,
+    };
+
+    const announced = announceTerminalRun(run, deps);
+    signedIn = false;
+    finishLookup({ projectId: 'project-1', trackTitle: 'Song' });
+    await announced;
+
+    expect(deps.activity.list('user-1')).toEqual([]);
+    expect(deps.toast).not.toHaveBeenCalled();
+    expect(wasCancelledHere).not.toHaveBeenCalled();
+  });
+
+  it('stamps finished_at', async () => {
+    const deps = dependencies(null);
+
+    await announceTerminalRun({ ...run, finished_at: '2026-11-20T10:00:00Z' }, deps);
+    await announceTerminalRun({ ...run, id: 'run-2', finished_at: null }, deps);
+
+    const entries = deps.activity.list('user-1');
+    expect(entries.find((entry) => entry.runId === 'run-1')?.at).toBe('2026-11-20T10:00:00Z');
+    expect(
+      Date.now() - Date.parse(entries.find((entry) => entry.runId === 'run-2')!.at),
+    ).toBeLessThan(5_000);
+  });
+
   it('records visible completions as read without a toast and deduplicates repeated events', async () => {
     const deps = dependencies('track-1');
     await announceTerminalRun(run, deps);

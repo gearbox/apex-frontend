@@ -1426,6 +1426,8 @@
   "studio_run_refusal_without_memory_ids": "The brief or an entry may have been the cause.",
   "studio_run_deleted_memory": "A deleted entry",
   "studio_run_unpin": "Unpin",
+  "studio_run_memory_load_error": "Couldn't load this entry",
+  "studio_run_memory_archive_error": "Couldn't archive. Try again.",
   "studio_run_warning_syllables": "This line missed the requested syllable range.",
   "studio_run_warning_syllable_check_skipped": "The syllable check was skipped.",
   "studio_run_warning_revision_incomplete": "Some requested lines could not be improved. This is still a valid result.",

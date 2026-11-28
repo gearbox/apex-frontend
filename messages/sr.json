@@ -1426,6 +1426,8 @@
   "studio_run_refusal_without_memory_ids": "Uzrok je možda bio opis ili neko sećanje.",
   "studio_run_deleted_memory": "Obrisano sećanje",
   "studio_run_unpin": "Otkači",
+  "studio_run_memory_load_error": "Nije moguće učitati ovaj zapis",
+  "studio_run_memory_archive_error": "Arhiviranje nije uspelo. Pokušajte ponovo.",
   "studio_run_warning_syllables": "Ovaj stih je van traženog raspona slogova.",
   "studio_run_warning_syllable_check_skipped": "Provera slogova je preskočena.",
   "studio_run_warning_revision_incomplete": "Nije bilo moguće poboljšati sve izabrane stihove. Rezultat je i dalje ispravan.",

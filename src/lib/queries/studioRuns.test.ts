@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { QueryClient } from '@tanstack/svelte-query';
+import { QueryClient, QueryObserver } from '@tanstack/svelte-query';
 import { http, HttpResponse } from 'msw';
 import { get } from 'svelte/store';
 import type { components } from '$lib/api/types';
+import { onRunFinished, type FinishedRun } from '$lib/studio/runTransitions';
 import { server } from '../../mocks/server';
 import { MOCK_BASE_URL as BASE } from '../../mocks/config';
 import { resetStudioRunsCapability, studioRunsAvailable } from './studioRunsAvailability';
@@ -41,10 +42,62 @@ function run(overrides: Partial<Run> = {}): Run {
   };
 }
 
+const unsubscribers: Array<() => void> = [];
+
 afterEach(() => {
   vi.restoreAllMocks();
   resetStudioRunsCapability();
+  for (const unsubscribe of unsubscribers.splice(0)) unsubscribe();
 });
+
+function watchFinishedRuns() {
+  const listener = vi.fn<(finished: FinishedRun) => void>();
+  unsubscribers.push(onRunFinished(listener));
+  return listener;
+}
+
+type Frame = Parameters<typeof upsertRunFromEvent>[1];
+
+function frame(overrides: Partial<Frame> = {}): Frame {
+  return {
+    run_id: 'run-1',
+    track_id: 'track-1',
+    kind: 'plan',
+    status: 'running',
+    stage: 'drafting',
+    revision: 4,
+    error_code: null,
+    ...overrides,
+  };
+}
+
+function serveRun(value: Run): void {
+  server.use(http.get(`${BASE}/v1/studio/runs/${value.id}`, () => HttpResponse.json(value)));
+}
+
+function serveRunsPage(items: Run[]): void {
+  server.use(
+    http.get(`${BASE}/v1/studio/tracks/track-1/runs`, () =>
+      HttpResponse.json({ items, limit: 10, has_more: false, next_cursor: null }),
+    ),
+  );
+}
+
+function fetchRun(qc: QueryClient, id: string) {
+  return qc.fetchQuery(runQueryOptions(qc, id, { pollWhenActive: () => false }));
+}
+
+function seedList(qc: QueryClient, items: Run[]): void {
+  qc.setQueryData(runKeys.runs('track-1'), {
+    pages: [{ items, limit: 10, has_more: false, next_cursor: null }],
+    pageParams: [null],
+  });
+}
+
+function listItems(qc: QueryClient): Run[] | undefined {
+  return qc.getQueryData<{ pages: Array<{ items: Run[] }> }>(runKeys.runs('track-1'))?.pages[0]
+    ?.items;
+}
 
 describe('planner run cache reconciliation', () => {
   it('applies only strictly newer event revisions to details and list pages', () => {
@@ -87,7 +140,7 @@ describe('planner run cache reconciliation', () => {
     qc.clear();
   });
 
-  it('does not replace a cached detail with a REST response at the same revision', async () => {
+  it('hydrates an equal-revision REST snapshot over an event-patched cache', async () => {
     const qc = new QueryClient();
     const cached = run({ revision: 4, status: 'running', stage: 'validating' });
     qc.setQueryData(runKeys.run('run-1'), cached);
@@ -99,14 +152,110 @@ describe('planner run cache reconciliation', () => {
     const options = runQueryOptions(qc, 'run-1', { pollWhenActive: () => false });
     await expect(options.queryFn()).resolves.toMatchObject({
       revision: 4,
-      status: 'running',
-      stage: 'validating',
+      status: 'queued',
+      stage: null,
     });
     expect(qc.getQueryData<Run>(runKeys.run('run-1'))).toMatchObject({
       revision: 4,
-      status: 'running',
-      stage: 'validating',
+      status: 'queued',
+      stage: null,
     });
+    qc.clear();
+  });
+
+  it("hydrates result ids, warnings and error_detail at the event's revision", async () => {
+    const qc = new QueryClient();
+    qc.setQueryData(runKeys.run('run-1'), run());
+    qc.setQueryData(runKeys.run('run-2'), run({ id: 'run-2' }));
+    upsertRunFromEvent(qc, frame({ status: 'succeeded', stage: null, revision: 4 }));
+    upsertRunFromEvent(
+      qc,
+      frame({
+        run_id: 'run-2',
+        status: 'failed',
+        stage: null,
+        revision: 4,
+        error_code: 'content_policy_refused',
+      }),
+    );
+    const succeeded = run({
+      status: 'succeeded',
+      stage: null,
+      revision: 4,
+      result_plan_version_id: 'plan-v9',
+      warnings: [{ code: 'parent_version_replaced', path: null, count: null }],
+    });
+    const failed = run({
+      id: 'run-2',
+      status: 'failed',
+      stage: null,
+      revision: 4,
+      error_code: 'content_policy_refused',
+      error_detail: { memory_ids: ['memory-1'] },
+    });
+    serveRun(succeeded);
+    serveRun(failed);
+
+    await expect(fetchRun(qc, 'run-1')).resolves.toEqual(succeeded);
+    await expect(fetchRun(qc, 'run-2')).resolves.toEqual(failed);
+    expect(qc.getQueryData(runKeys.run('run-1'))).toEqual(succeeded);
+    expect(qc.getQueryData(runKeys.run('run-2'))).toEqual(failed);
+    qc.clear();
+  });
+
+  it('still rejects an older REST snapshot', async () => {
+    const qc = new QueryClient();
+    const cached = run({ revision: 4, status: 'succeeded', stage: null });
+    qc.setQueryData(runKeys.run('run-1'), cached);
+    seedList(qc, [cached]);
+    serveRun(run({ revision: 3, status: 'running' }));
+
+    await expect(fetchRun(qc, 'run-1')).resolves.toEqual(cached);
+    expect(qc.getQueryData(runKeys.run('run-1'))).toEqual(cached);
+    expect(listItems(qc)).toEqual([cached]);
+    qc.clear();
+  });
+
+  it('the list item is hydrated the same way', async () => {
+    const qc = new QueryClient();
+    qc.setQueryData(runKeys.run('run-1'), run());
+    seedList(qc, [run()]);
+    upsertRunFromEvent(qc, frame({ status: 'succeeded', stage: null, revision: 4 }));
+    const complete = run({
+      status: 'succeeded',
+      stage: null,
+      revision: 4,
+      result_plan_version_id: 'plan-v9',
+    });
+    serveRun(complete);
+
+    await fetchRun(qc, 'run-1');
+    expect(listItems(qc)).toEqual([complete]);
+    qc.clear();
+  });
+
+  it('submit and cancel responses hydrate a list item at the same revision', () => {
+    const qc = new QueryClient();
+    seedList(qc, [run({ revision: 4, status: 'cancelled' })]);
+    const complete = run({ revision: 4, status: 'cancelled', finished_at: '2026-11-28T00:01:00Z' });
+
+    submitRunMutationOptions(qc, 'track-1').onSuccess(complete);
+
+    expect(listItems(qc)).toEqual([complete]);
+    qc.clear();
+  });
+
+  it('a runs page older than the cache never rolls a run back', async () => {
+    const qc = new QueryClient();
+    const newest = run({ revision: 5, status: 'succeeded', stage: null });
+    qc.setQueryData(runKeys.run('run-1'), newest);
+    seedList(qc, [newest]);
+    serveRunsPage([run({ revision: 4, status: 'running' })]);
+
+    const page = await trackRunsInfiniteQueryOptions(qc, 'track-1').queryFn({ pageParam: null });
+
+    expect(page.items).toEqual([newest]);
+    expect(qc.getQueryData(runKeys.run('run-1'))).toEqual(newest);
     qc.clear();
   });
 
@@ -188,8 +337,172 @@ describe('planner run cache reconciliation', () => {
         ),
       ),
     );
-    const options = trackRunsInfiniteQueryOptions('t1');
+    const options = trackRunsInfiniteQueryOptions(new QueryClient(), 't1');
     await expect(options.queryFn({ pageParam: null })).rejects.toMatchObject({ status_code: 404 });
     expect(get(studioRunsAvailable)).toBe(false);
+  });
+});
+
+describe('finished-run detection', () => {
+  it('notifies once when a cached active run becomes terminal via REST', async () => {
+    const qc = new QueryClient();
+    const finished = watchFinishedRuns();
+    qc.setQueryData(runKeys.run('run-1'), run());
+    seedList(qc, [run()]);
+    serveRun(
+      run({ status: 'succeeded', stage: null, revision: 4, finished_at: '2026-11-28T00:01:00Z' }),
+    );
+
+    await fetchRun(qc, 'run-1');
+    await fetchRun(qc, 'run-1');
+
+    expect(finished).toHaveBeenCalledTimes(1);
+    expect(finished).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'run-1',
+        status: 'succeeded',
+        finished_at: '2026-11-28T00:01:00Z',
+      }),
+    );
+    qc.clear();
+  });
+
+  it('notifies for a run that was cached as active only in a track list', async () => {
+    const qc = new QueryClient();
+    const finished = watchFinishedRuns();
+    seedList(qc, [run()]);
+    serveRun(run({ status: 'failed', stage: null, revision: 5 }));
+
+    await fetchRun(qc, 'run-1');
+
+    expect(finished).toHaveBeenCalledTimes(1);
+    qc.clear();
+  });
+
+  it('notifies when a runs page shows that a cached active run finished', async () => {
+    const qc = new QueryClient();
+    const finished = watchFinishedRuns();
+    seedList(qc, [run()]);
+    serveRunsPage([run({ status: 'succeeded', stage: null, revision: 4 })]);
+
+    await qc.fetchInfiniteQuery(trackRunsInfiniteQueryOptions(qc, 'track-1'));
+
+    expect(finished).toHaveBeenCalledTimes(1);
+    qc.clear();
+  });
+
+  it('does not notify for a run first seen terminal', async () => {
+    const qc = new QueryClient();
+    const finished = watchFinishedRuns();
+    const old = run({ status: 'succeeded', stage: null, revision: 9 });
+    serveRun(old);
+    serveRunsPage([old, run({ id: 'run-2', status: 'failed', stage: null })]);
+
+    await fetchRun(qc, 'run-1');
+    await qc.fetchInfiniteQuery(trackRunsInfiniteQueryOptions(qc, 'track-1'));
+    await fetchRun(qc, 'run-1');
+    submitRunMutationOptions(qc, 'track-1').onSuccess(old);
+
+    expect(finished).not.toHaveBeenCalled();
+    qc.clear();
+  });
+
+  it('notifies for a terminal event of an unknown run', () => {
+    const qc = new QueryClient();
+    const finished = watchFinishedRuns();
+
+    expect(upsertRunFromEvent(qc, frame({ status: 'running', revision: 2 }))).toBe('unknown');
+    expect(finished).not.toHaveBeenCalled();
+    expect(upsertRunFromEvent(qc, frame({ status: 'succeeded', revision: 3 }))).toBe('unknown');
+
+    expect(finished).toHaveBeenCalledTimes(1);
+    expect(finished).toHaveBeenCalledWith({
+      id: 'run-1',
+      track_id: 'track-1',
+      kind: 'plan',
+      status: 'succeeded',
+    });
+    qc.clear();
+  });
+
+  it('the same-revision event after a REST transition does not notify again', async () => {
+    const qc = new QueryClient();
+    const finished = watchFinishedRuns();
+    seedList(qc, [run({ revision: 4 })]);
+    serveRun(run({ status: 'succeeded', stage: null, revision: 5 }));
+
+    await fetchRun(qc, 'run-1');
+    const result = upsertRunFromEvent(qc, frame({ status: 'succeeded', stage: null, revision: 5 }));
+
+    expect(result).toBe('stale');
+    expect(finished).toHaveBeenCalledTimes(1);
+    qc.clear();
+  });
+
+  it('a throwing listener does not break cache reconciliation', () => {
+    const qc = new QueryClient();
+    unsubscribers.push(
+      onRunFinished(() => {
+        throw new Error('toast failed');
+      }),
+    );
+    const finished = watchFinishedRuns();
+    qc.setQueryData(runKeys.run('run-1'), run());
+
+    expect(upsertRunFromEvent(qc, frame({ status: 'succeeded', revision: 4 }))).toBe('applied');
+    expect(finished).toHaveBeenCalledTimes(1);
+    qc.clear();
+  });
+});
+
+describe('active run polling', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('polls every 3 s when disconnected, stops when terminal or connected', async () => {
+    // Only the interval is faked: MSW and the fetch stack keep their real timeouts.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const qc = new QueryClient();
+    let connected = false;
+    let status: Run['status'] = 'running';
+    let reads = 0;
+    server.use(
+      http.get(`${BASE}/v1/studio/runs/run-1`, () => {
+        reads += 1;
+        return HttpResponse.json(run({ status, revision: 3 + reads }));
+      }),
+    );
+    const options = runQueryOptions(qc, 'run-1', { pollWhenActive: () => !connected });
+    const observer = new QueryObserver(qc, options);
+    const unsubscribe = observer.subscribe(() => undefined);
+    const settled = async (count: number) => {
+      await vi.waitFor(() => {
+        expect(reads).toBe(count);
+        expect(qc.isFetching()).toBe(0);
+      });
+    };
+
+    await settled(1);
+    expect(options.refetchInterval()).toBe(3000);
+    await vi.advanceTimersByTimeAsync(3000);
+    await settled(2);
+
+    connected = true;
+    expect(options.refetchInterval()).toBe(false);
+    // The already scheduled tick runs once; its result is what stops the interval.
+    await vi.advanceTimersByTimeAsync(3000);
+    await settled(3);
+    await vi.advanceTimersByTimeAsync(9000);
+    await settled(3);
+
+    connected = false;
+    status = 'succeeded';
+    await observer.refetch();
+    await settled(4);
+    expect(options.refetchInterval()).toBe(false);
+    await vi.advanceTimersByTimeAsync(9000);
+    await settled(4);
+
+    unsubscribe();
+    qc.clear();
   });
 });

@@ -1426,6 +1426,8 @@
   "studio_run_refusal_without_memory_ids": "Причиной могли быть описание или запись воспоминаний.",
   "studio_run_deleted_memory": "Удалённая запись",
   "studio_run_unpin": "Открепить",
+  "studio_run_memory_load_error": "Не удалось загрузить эту запись",
+  "studio_run_memory_archive_error": "Не удалось архивировать. Попробуйте снова.",
   "studio_run_warning_syllables": "В этой строке число слогов вышло за заданный диапазон.",
   "studio_run_warning_syllable_check_skipped": "Проверка слогов была пропущена.",
   "studio_run_warning_revision_incomplete": "Не все выбранные строки удалось улучшить. Результат всё равно корректен.",

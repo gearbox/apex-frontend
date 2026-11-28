@@ -84,7 +84,8 @@
                 {m.studio_run_memory_pin_number({ number: String(pinIndex + 1) })}
               </span>
             {/if}
-            {#each issues.filter((issue) => issue.index === pinIndex) as issue (issue.index)}
+            <!-- An unpinned row's index is -1, which is also the index of a picker-wide issue. -->
+            {#each issues.filter((issue) => pinIndex >= 0 && issue.index === pinIndex) as issue, index (index)}
               <span class="mt-1 block text-xs text-danger">{issue.message}</span>
             {/each}
           </label>
@@ -112,7 +113,7 @@
             {m.studio_run_memory_unavailable()} · {id} · {m.studio_run_memory_pin_number({
               number: String(pinIndex + 1),
             })}
-            {#each issues.filter((issue) => issue.index === pinIndex) as issue (issue.index)}
+            {#each issues.filter((issue) => issue.index === pinIndex) as issue, index (index)}
               <span class="mt-1 block text-xs text-danger">{issue.message}</span>
             {/each}
           </span>

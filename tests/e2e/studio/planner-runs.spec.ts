@@ -78,7 +78,12 @@ test(
     await expect(wholeSection).toHaveAttribute('aria-pressed', 'true');
     const sectionLines = page.getByRole('button', { name: 'Select line 1' });
     await expect(sectionLines.first()).toBeDisabled();
-    await sectionLines.nth(1).click();
+    // Real keys: a line toggle works without a pointer.
+    await sectionLines.nth(1).press('Enter');
+    await expect(sectionLines.nth(1)).toHaveAttribute('aria-pressed', 'true');
+    await sectionLines.nth(1).press('Space');
+    await expect(sectionLines.nth(1)).toHaveAttribute('aria-pressed', 'false');
+    await sectionLines.nth(1).press('Space');
     await expect(sectionLines.nth(1)).toHaveAttribute('aria-pressed', 'true');
     const selectionBar = page.getByRole('complementary', { name: 'Revision targets' });
     await expect(selectionBar).toContainText('Sections: 1 · Lines: 1');
@@ -131,6 +136,63 @@ test(
       .getByRole('dialog', { name: 'Run result' })
       .getByRole('button', { name: 'Close' })
       .click();
+  },
+);
+
+test(
+  'a run that finishes while you are on another page shows a toast and an unread Activity entry',
+  { tag: '@cross-browser' },
+  async ({ authenticatedPage: page }) => {
+    const { advanceRun } = await stubStudio(page, true, true);
+    await page.goto('/app/studio/new');
+    await page.getByLabel('Project name').fill('Planner away');
+    await page.getByRole('button', { name: 'Create project' }).click();
+    await expect(page).toHaveURL(/\/app\/studio\/p1$/);
+    const newTrack = page.getByPlaceholder('New track').filter({ visible: true });
+    await newTrack.fill('Song');
+    await newTrack.press('Enter');
+    await page.getByRole('link', { name: /Song/ }).filter({ visible: true }).click();
+    await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1$/);
+
+    await page.getByRole('button', { name: 'AI' }).click();
+    await page.getByLabel('Brief').fill('A song that finishes while nobody is watching');
+    await page.getByRole('button', { name: 'Plan with AI', exact: true }).last().click();
+    await expect(page.getByRole('region', { name: 'AI runs' }).getByText(/Queued/u)).toBeVisible();
+
+    // Navigate inside the app: a reload would drop the cached run. Desktop reaches the project
+    // page through Studio home; mobile has a back link.
+    if ((page.viewportSize()?.width ?? 0) < 768) {
+      await page.getByRole('link', { name: 'Back to project' }).click();
+    } else {
+      await page.locator('header').getByRole('link', { name: 'Studio', exact: true }).click();
+      await page
+        .getByRole('link', { name: /Planner away/ })
+        .filter({ visible: true })
+        .click();
+    }
+    await expect(page).toHaveURL(/\/app\/studio\/p1$/);
+    await expect(page.getByRole('region', { name: 'AI runs' })).toHaveCount(0);
+    await advanceRun('run-1', 'succeeded');
+
+    // The stream is unavailable here and no run view is mounted, so only the session's 5 s
+    // watcher can find this out.
+    await expect
+      .poll(async () => page.getByText('Plan ready · Song', { exact: true }).count(), {
+        timeout: 20_000,
+      })
+      .toBeGreaterThan(0);
+    const bell = page.getByRole('button', { name: 'Activity, 1 unread' });
+    await expect.poll(async () => bell.count()).toBe(1);
+
+    await bell.click();
+    await page
+      .getByRole('dialog', { name: 'Activity' })
+      .getByRole('link', { name: /Plan ready · Song/ })
+      .click();
+
+    await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1\?run=run-1$/);
+    const result = page.getByRole('dialog', { name: 'Run result' });
+    await expect(result.getByText('fixture plan')).toBeVisible();
   },
 );
 

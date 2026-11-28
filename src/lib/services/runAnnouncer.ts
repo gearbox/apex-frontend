@@ -9,10 +9,9 @@ import { visibleTrack } from '$lib/stores/visibleTrack';
 import { getCurrentUser } from '$lib/stores/auth';
 import { consumeCancelledHere } from '$lib/queries/studioRuns';
 import { studioTrack } from '$lib/studio/paths';
-import { runKindLabel, type StudioRun } from '$lib/studio/runs';
+import { runKindLabel } from '$lib/studio/runs';
+import type { FinishedRun } from '$lib/studio/runTransitions';
 import * as m from '$paraglide/messages';
-
-type TerminalRun = Pick<StudioRun, 'id' | 'track_id' | 'kind' | 'status'>;
 
 interface RunAnnouncerDependencies {
   activity: ActivityStore;
@@ -20,12 +19,14 @@ interface RunAnnouncerDependencies {
   userId: string | null;
   visibleTrack: () => string | null;
   resolveTrack: (trackId: string) => Promise<{ projectId: string; trackTitle: string } | null>;
+  /** Whether `userId` is still the signed-in user. */
+  isSessionCurrent: () => boolean;
   wasCancelledHere?: (runId: string) => boolean;
 }
 
 /** Announces terminal runs once. The activity store's id dedupe is shared across tabs. */
 export async function announceTerminalRun(
-  run: TerminalRun,
+  run: FinishedRun,
   deps: RunAnnouncerDependencies,
 ): Promise<void> {
   if (run.status !== 'succeeded' && run.status !== 'failed' && run.status !== 'cancelled') return;
@@ -36,12 +37,14 @@ export async function announceTerminalRun(
   } catch {
     // The activity entry remains useful, but cannot safely link without project metadata.
   }
+  // The lookup can outlast a sign-out. Nothing is written or shown for a user who has left.
+  if (!deps.isSessionCurrent()) return;
   const localCancel = run.status === 'cancelled' && (deps.wasCancelledHere?.(run.id) ?? false);
   const isVisible = deps.visibleTrack() === run.track_id;
   const entry = {
     id: `studio_run:${run.id}`,
     kind: 'studio_run' as const,
-    at: new Date().toISOString(),
+    at: run.finished_at ?? new Date().toISOString(),
     read: localCancel || isVisible,
     runId: run.id,
     runKind: run.kind,
@@ -72,9 +75,9 @@ export async function announceTerminalRun(
 }
 
 export function announceRunForApp(
-  run: TerminalRun,
+  run: FinishedRun,
   queryClient: QueryClient,
-  userId = getCurrentUser()?.id ?? null,
+  userId: string | null,
 ): Promise<void> {
   return announceTerminalRun(run, {
     activity: activityStore,
@@ -92,6 +95,7 @@ export function announceRunForApp(
       if (!track) return null;
       return { projectId: track.library_project_id, trackTitle: track.title };
     },
+    isSessionCurrent: () => getCurrentUser()?.id === userId,
     wasCancelledHere: consumeCancelledHere,
   });
 }

@@ -9,7 +9,7 @@ import {
   SSE_FALLBACK_RETRY_MS,
   TERMINAL_JOB_STATUSES,
 } from '$lib/utils/constants';
-import { setEventStreamStatus } from '$lib/stores/eventStream';
+import { eventStreamStatus, setEventStreamStatus } from '$lib/stores/eventStream';
 import { addNotification } from '$lib/stores/notifications';
 import { activeJobStore } from '$lib/stores/jobs';
 import { generationStore } from '$lib/stores/generation';
@@ -54,6 +54,7 @@ import {
 import { operationKeys, upsertOperation } from '$lib/queries/operations';
 import { refetchActiveRuns, upsertRunFromEvent } from '$lib/queries/studioRuns';
 import { announceRunForApp } from '$lib/services/runAnnouncer';
+import { onRunFinished } from '$lib/studio/runTransitions';
 import { get } from 'svelte/store';
 import { getCurrentUser } from '$lib/stores/auth';
 import { getAuthEpoch, isAuthEpochCurrent } from '$lib/stores/authLifecycle';
@@ -78,6 +79,7 @@ interface SessionReconciliationState {
 }
 
 const GPU_RECONCILIATION_DEBOUNCE_MS = 250;
+const ACTIVE_RUN_POLL_MS = 5_000;
 
 export class EventStreamService {
   private queryClient: QueryClient;
@@ -95,6 +97,9 @@ export class EventStreamService {
   private providerReconciliationGeneration = 0;
   private disposed = false;
   private connectionGeneration = 0;
+  private activeRunPoll: ReturnType<typeof setInterval> | null = null;
+  private readonly stopAnnouncingRuns: () => void;
+  private readonly stopWatchingStatus: () => void;
   private readonly userId: string | null;
   private readonly onVisibilityChange = (): void => {
     if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
@@ -108,6 +113,15 @@ export class EventStreamService {
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', this.onVisibilityChange);
     }
+    // The session's one announcement entry point. It lasts as long as the service rather than a
+    // connection, so runs found by polling while the stream is down are announced too.
+    this.stopAnnouncingRuns = onRunFinished((run) => {
+      void announceRunForApp(run, this.queryClient, this.userId).catch(() => undefined);
+    });
+    this.stopWatchingStatus = eventStreamStatus.subscribe((status) => {
+      if (status === 'connected') this.stopActiveRunPoll();
+      else this.startActiveRunPoll();
+    });
   }
 
   /* ─── Public API ─── */
@@ -142,10 +156,35 @@ export class EventStreamService {
 
   dispose(): void {
     this.disposed = true;
+    this.stopAnnouncingRuns();
+    this.stopWatchingStatus();
+    this.stopActiveRunPoll();
     this.disconnect();
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.onVisibilityChange);
     }
+  }
+
+  /* ─── Studio run watcher ─── */
+
+  private startActiveRunPoll(): void {
+    if (this.disposed || this.activeRunPoll !== null) return;
+    this.activeRunPoll = setInterval(() => this.pollActiveRuns(), ACTIVE_RUN_POLL_MS);
+  }
+
+  private stopActiveRunPoll(): void {
+    if (this.activeRunPoll === null) return;
+    clearInterval(this.activeRunPoll);
+    this.activeRunPoll = null;
+  }
+
+  /**
+   * Without the stream and without a mounted run view, nothing else would learn that a run has
+   * finished. A tick with no cached active run sends no request.
+   */
+  private pollActiveRuns(): void {
+    if (this.userId !== null && getCurrentUser()?.id !== this.userId) return;
+    void refetchActiveRuns(this.queryClient);
   }
 
   private beginConnection(): ConnectionIdentity {
@@ -558,17 +597,7 @@ export class EventStreamService {
     try {
       const data: unknown = JSON.parse(e.data);
       if (!isStudioRunUpdatedPayload(data) || !this.isCurrent(connection)) return;
-      const result = upsertRunFromEvent(this.queryClient, data);
-      if (
-        result === 'applied' &&
-        (data.status === 'succeeded' || data.status === 'failed' || data.status === 'cancelled')
-      ) {
-        void announceRunForApp(
-          { id: data.run_id, track_id: data.track_id, kind: data.kind, status: data.status },
-          this.queryClient,
-          this.userId,
-        );
-      }
+      upsertRunFromEvent(this.queryClient, data);
     } catch {
       // Malformed event — ignore
     }

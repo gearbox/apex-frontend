@@ -41,6 +41,8 @@ import { clearRateLimits, getRateLimitState } from '$lib/stores/rateLimit';
 import { STORAGE_KEYS, SESSION_KEYS } from '$lib/utils/constants';
 import { songDraftStore } from '$lib/studio/songDraftStore';
 import { newDraft } from '$lib/studio/songDraft';
+import { activityStore } from '$lib/activity/activityStore';
+import { getRunForms } from '$lib/studio/runForms.svelte';
 import {
   resetPushNotificationStateForTesting,
   storePushRegistration,
@@ -806,6 +808,48 @@ describe('logout()', () => {
     await logout();
 
     expect(songDraftStore.list(profile.id)).toEqual([]);
+  });
+
+  it('logout clears activity and run forms', async () => {
+    const profile = makeUserProfile({ id: 'logout-activity-user' });
+    setAuth(
+      {
+        accessToken: 'logout-access',
+        refreshToken: 'mock-refresh-token',
+        expiresAt: 'later',
+        contentCookieExpiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      },
+      profile,
+    );
+    const recordRun = (runId: string) =>
+      activityStore.add(profile.id, {
+        id: `studio_run:${runId}`,
+        kind: 'studio_run',
+        at: new Date().toISOString(),
+        read: false,
+        runId,
+        runKind: 'plan',
+        status: 'succeeded',
+        trackId: 'track-1',
+        projectId: 'project-1',
+        trackTitle: 'Song',
+      });
+    recordRun('run-1');
+    const forms = getRunForms(profile.id, 'track-1');
+    forms.plan.brief = 'A private brief';
+    server.use(
+      http.post(`${BASE}/v1/auth/logout`, () => {
+        // A run finishes while sign-out is in flight.
+        recordRun('run-2');
+        return HttpResponse.json({ message: 'Logged out successfully' });
+      }),
+    );
+
+    await logout();
+
+    expect(activityStore.list(profile.id)).toEqual([]);
+    expect(getRunForms(profile.id, 'track-1')).not.toBe(forms);
+    expect(getRunForms(profile.id, 'track-1').plan.brief).toBe('');
   });
 
   it('calls /v1/auth/logout and clears store', async () => {

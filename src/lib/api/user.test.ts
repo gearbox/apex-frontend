@@ -17,6 +17,8 @@ import { makeUserProfile } from '../../mocks/factories/user';
 import { setAuth } from '$lib/stores/auth';
 import { songDraftStore } from '$lib/studio/songDraftStore';
 import { newDraft } from '$lib/studio/songDraft';
+import { activityStore } from '$lib/activity/activityStore';
+import { getRunForms } from '$lib/studio/runForms.svelte';
 import { STORAGE_KEYS } from '$lib/utils/constants';
 
 const BASE = 'http://localhost:8000';
@@ -318,6 +320,46 @@ describe('deleteAccount()', () => {
       ),
     );
     await expect(deleteAccount()).rejects.toThrow(ApiRequestError);
+  });
+
+  it('account deletion clears activity', async () => {
+    const user = makeUserProfile({ id: 'deleted-activity-user' });
+    setAuth(
+      {
+        accessToken: 'user-access',
+        refreshToken: 'user-refresh',
+        expiresAt: 'later',
+        contentCookieExpiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      },
+      user,
+    );
+    activityStore.add(user.id, {
+      id: 'studio_run:run-1',
+      kind: 'studio_run',
+      at: new Date().toISOString(),
+      read: false,
+      runId: 'run-1',
+      runKind: 'plan',
+      status: 'succeeded',
+      trackId: 'track-1',
+      projectId: 'project-1',
+      trackTitle: 'Song',
+    });
+    const forms = getRunForms(user.id, 'track-1');
+    forms.plan.brief = 'A private brief';
+    server.use(
+      http.delete(`${BASE}/v1/users/me`, () =>
+        HttpResponse.json({
+          message: 'Account deactivated',
+          deactivated_at: '2026-03-30T12:00:00Z',
+        }),
+      ),
+    );
+
+    await deleteAccount();
+
+    expect(activityStore.list(user.id)).toEqual([]);
+    expect(getRunForms(user.id, 'track-1')).not.toBe(forms);
   });
 
   it('a failed account deletion keeps them', async () => {

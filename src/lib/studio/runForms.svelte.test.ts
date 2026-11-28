@@ -68,6 +68,17 @@ describe('RunForms registry', () => {
     expect(forms.lastAttempt('lyrics')).toBeUndefined();
   });
 
+  it('a retried submission can be remembered as accepted', () => {
+    const forms = getRunForms('user-retry', 'track-retry');
+    const body = { kind: 'plan' as const, brief: 'first', memory_ids: ['m1'], auto_fill: true };
+    forms.rememberFailure('plan', { key: 'same-key', snapshot: 'snapshot', body });
+
+    // The retry re-sends the stored payload, which then becomes the accepted request.
+    const retried = forms.retry('plan', 'snapshot')!;
+    expect(() => forms.rememberAccepted('plan', retried.body)).not.toThrow();
+    expect(forms.restoreRetryDraft('plan')).toEqual(body);
+  });
+
   it('invalidates a failed idempotency retry as soon as a form edit occurs', () => {
     const forms = getRunForms('user-edit', 'track-edit');
     forms.rememberFailure('plan', {

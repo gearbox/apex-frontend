@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { createMutation, useQueryClient } from '@tanstack/svelte-query';
+  import { ApiRequestError } from '$lib/api/errors';
   import { memoryQueryOptions, updateMemoryMutationOptions } from '$lib/queries/studio';
   import type { RunForms } from '$lib/studio/runForms.svelte';
   import { runFailureIssues, runFailureMessage, type StudioRun } from '$lib/studio/runs';
@@ -15,10 +17,13 @@
     forms: RunForms;
   } = $props();
 
+  type MemoryEntry = { state: 'loading' | 'deleted' | 'error' } | { state: 'ready'; title: string };
+
   const queryClient = useQueryClient();
   const archive = createMutation(() => updateMemoryMutationOptions(queryClient));
-  let memories = $state<Record<string, { title: string } | null>>({});
+  let memories = $state<Record<string, MemoryEntry>>({});
   let archivedIds = $state<string[]>([]);
+  let archiveFailedIds = $state<string[]>([]);
   let memoryIds = $derived(memoryIdsFromDetail(run));
   let failureIssues = $derived(runFailureIssues(run));
 
@@ -28,24 +33,40 @@
     return ids.filter((id): id is string => typeof id === 'string');
   }
 
+  async function loadMemory(id: string): Promise<void> {
+    memories[id] = { state: 'loading' };
+    try {
+      const memory = await queryClient.fetchQuery(memoryQueryOptions(id));
+      memories[id] = { state: 'ready', title: memory.title };
+    } catch (cause) {
+      // Only a 404 means the entry is gone. Anything else says nothing about it.
+      const gone = cause instanceof ApiRequestError && cause.status_code === 404;
+      memories[id] = { state: gone ? 'deleted' : 'error' };
+    }
+  }
+
   $effect(() => {
     const ids = memoryIds;
-    for (const id of ids) {
-      if (id in memories) continue;
-      void queryClient.fetchQuery(memoryQueryOptions(id)).then(
-        (memory) => (memories[id] = { title: memory.title }),
-        () => (memories[id] = null),
-      );
-    }
+    untrack(() => {
+      for (const id of ids) if (!(id in memories)) void loadMemory(id);
+    });
   });
+
+  function memoryLabel(entry: MemoryEntry | undefined): string {
+    if (entry?.state === 'ready') return entry.title;
+    if (entry?.state === 'deleted') return m.studio_run_deleted_memory();
+    if (entry?.state === 'error') return m.studio_run_memory_load_error();
+    return m.common_loading();
+  }
 
   async function archiveMemory(id: string): Promise<void> {
     if (!artistId || archivedIds.includes(id)) return;
+    archiveFailedIds = archiveFailedIds.filter((failed) => failed !== id);
     try {
       await archive.mutateAsync({ id, artistId, patch: { status: 'archived' } });
       archivedIds = [...archivedIds, id];
     } catch {
-      // The entry remains listed with a retryable action; no guessed state is shown.
+      archiveFailedIds = [...archiveFailedIds, id];
     }
   }
 
@@ -67,18 +88,22 @@
       <p class="text-sm text-text-muted">{m.studio_run_memory_attribution_caveat()}</p>
       <ul class="space-y-2">
         {#each memoryIds as id (id)}
+          {@const entry = memories[id]}
           <li
             class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-bg p-3 text-sm"
           >
-            <span
-              >{id in memories
-                ? (memories[id]?.title ?? m.studio_run_deleted_memory())
-                : m.common_loading()}</span
-            >
+            <span>{memoryLabel(entry)}</span>
             <div class="flex gap-3">
+              {#if entry?.state === 'error'}
+                <button
+                  type="button"
+                  class="text-accent underline"
+                  onclick={() => void loadMemory(id)}>{m.common_retry()}</button
+                >
+              {/if}
               {#if archivedIds.includes(id)}
                 <span class="text-text-muted">{m.studio_archived_tab()}</span>
-              {:else}
+              {:else if entry?.state !== 'deleted'}
                 <button
                   type="button"
                   class="text-accent underline disabled:opacity-50"
@@ -90,6 +115,11 @@
                 >{m.studio_run_unpin()}</button
               >
             </div>
+            {#if archiveFailedIds.includes(id)}
+              <p role="alert" class="w-full text-xs text-danger">
+                {m.studio_run_memory_archive_error()}
+              </p>
+            {/if}
           </li>
         {/each}
       </ul>
