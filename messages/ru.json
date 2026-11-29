@@ -1374,6 +1374,7 @@
   "studio_run_submit_error": "Не удалось начать запуск. Попробуйте ещё раз.",
   "studio_run_accepted_late": "Запуск принят.",
   "studio_run_cancel_error": "Не удалось отменить запуск.",
+  "studio_run_no_longer_available": "Этот запуск больше недоступен.",
   "studio_run_in_progress": "Выполняется запуск.",
   "studio_run_cancel": "Отменить запуск",
   "studio_run_try_again": "Повторить",

@@ -6,10 +6,15 @@ import type { components } from '$lib/api/types';
 import { onRunFinished, type FinishedRun } from '$lib/studio/runTransitions';
 import { server } from '../../mocks/server';
 import { MOCK_BASE_URL as BASE } from '../../mocks/config';
-import { resetStudioRunsCapability, studioRunsAvailable } from './studioRunsAvailability';
+import {
+  markRunsAvailable,
+  resetStudioRunsCapability,
+  studioRunsAvailable,
+} from './studioRunsAvailability';
 import { studioKeys } from './studio';
 import {
   runKeys,
+  cancelRunMutationOptions,
   runQueryOptions,
   refetchActiveRuns,
   submitRunMutationOptions,
@@ -341,6 +346,145 @@ describe('planner run cache reconciliation', () => {
     const options = trackRunsInfiniteQueryOptions(new QueryClient(), 't1');
     await expect(options.queryFn({ pageParam: null })).rejects.toMatchObject({ status_code: 404 });
     expect(get(studioRunsAvailable)).toBe(false);
+  });
+
+  it('a submit 404 plan_version_not_found keeps runs available', async () => {
+    markRunsAvailable();
+    server.use(
+      http.post(`${BASE}/v1/studio/tracks/t1/runs`, () =>
+        HttpResponse.json(
+          { error: 'plan_version_not_found', message: 'missing', status_code: 404 },
+          { status: 404 },
+        ),
+      ),
+    );
+    const options = submitRunMutationOptions(new QueryClient(), 't1');
+
+    await expect(
+      options.mutationFn({
+        key: 'key',
+        body: {
+          kind: 'lyrics',
+          plan_version_id: 'deleted-plan',
+          brief: 'A song',
+          avoid_words: [],
+          memory_ids: [],
+          auto_fill: false,
+        },
+      }),
+    ).rejects.toMatchObject({ error: 'plan_version_not_found', status_code: 404 });
+    expect(get(studioRunsAvailable)).toBe(true);
+  });
+
+  it('a submit 404 not_found turns runs off', async () => {
+    markRunsAvailable();
+    server.use(
+      http.post(`${BASE}/v1/studio/tracks/t1/runs`, () =>
+        HttpResponse.json(
+          { error: 'not_found', message: 'Unavailable', status_code: 404 },
+          { status: 404 },
+        ),
+      ),
+    );
+    const options = submitRunMutationOptions(new QueryClient(), 't1');
+
+    await expect(
+      options.mutationFn({
+        key: 'key',
+        body: { kind: 'plan', brief: 'A song', memory_ids: [], auto_fill: false },
+      }),
+    ).rejects.toMatchObject({ error: 'not_found', status_code: 404 });
+    expect(get(studioRunsAvailable)).toBe(false);
+  });
+
+  it('a cancel 404 never turns runs off and re-probes the list', async () => {
+    markRunsAvailable();
+    server.use(
+      http.post(`${BASE}/v1/studio/runs/run-1/cancel`, () =>
+        HttpResponse.json(
+          { error: 'not_found', message: 'Run is gone', status_code: 404 },
+          { status: 404 },
+        ),
+      ),
+    );
+    const qc = new QueryClient();
+    const invalidate = vi.spyOn(qc, 'invalidateQueries').mockResolvedValue(undefined);
+    const options = cancelRunMutationOptions(qc, 'track-1');
+
+    await expect(options.mutationFn({ runId: 'run-1' })).rejects.toMatchObject({
+      error: 'not_found',
+      status_code: 404,
+    });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: runKeys.runs('track-1') });
+    expect(get(studioRunsAvailable)).toBe(true);
+    qc.clear();
+  });
+
+  it('a runs-list 404 with another code is an ordinary error', async () => {
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/t1/runs`, () =>
+        HttpResponse.json(
+          { error: 'track_not_found', message: 'missing', status_code: 404 },
+          { status: 404 },
+        ),
+      ),
+    );
+    const options = trackRunsInfiniteQueryOptions(new QueryClient(), 't1');
+
+    await expect(options.queryFn({ pageParam: null })).rejects.toMatchObject({
+      error: 'track_not_found',
+      status_code: 404,
+    });
+    expect(get(studioRunsAvailable)).toBeNull();
+  });
+
+  it("a succeeded event for an uncached run refreshes that kind's version list", () => {
+    const qc = new QueryClient();
+    const key = studioKeys.versions('track-1', 'lyrics');
+    qc.setQueryData(key, { pages: [], pageParams: [] });
+
+    expect(
+      upsertRunFromEvent(
+        qc,
+        frame({ run_id: 'from-another-tab', kind: 'lyrics', status: 'succeeded', revision: 1 }),
+      ),
+    ).toBe('unknown');
+    expect(qc.getQueryState(key)?.isInvalidated).toBe(true);
+    qc.clear();
+  });
+
+  it('a revise_lyrics success refreshes lyrics versions and a plan success refreshes plan versions', () => {
+    const qc = new QueryClient();
+    const planKey = studioKeys.versions('track-1', 'plan');
+    const lyricsKey = studioKeys.versions('track-1', 'lyrics');
+    qc.setQueryData(planKey, { pages: [], pageParams: [] });
+    qc.setQueryData(lyricsKey, { pages: [], pageParams: [] });
+
+    upsertRunFromEvent(
+      qc,
+      frame({ run_id: 'revise', kind: 'revise_lyrics', status: 'succeeded', revision: 1 }),
+    );
+    expect(qc.getQueryState(lyricsKey)?.isInvalidated).toBe(true);
+    expect(qc.getQueryState(planKey)?.isInvalidated).toBe(false);
+    qc.getQueryCache().find({ queryKey: lyricsKey })?.setState({ dataUpdatedAt: Date.now() });
+    upsertRunFromEvent(
+      qc,
+      frame({ run_id: 'plan', kind: 'plan', status: 'succeeded', revision: 1 }),
+    );
+    expect(qc.getQueryState(planKey)?.isInvalidated).toBe(true);
+    qc.clear();
+  });
+
+  it('failed or cancelled events do not touch version lists', () => {
+    const qc = new QueryClient();
+    const key = studioKeys.versions('track-1', 'lyrics');
+    qc.setQueryData(key, { pages: [], pageParams: [] });
+
+    upsertRunFromEvent(qc, frame({ status: 'failed', revision: 1 }));
+    upsertRunFromEvent(qc, frame({ run_id: 'cancelled', status: 'cancelled', revision: 1 }));
+
+    expect(qc.getQueryState(key)?.isInvalidated).toBe(false);
+    qc.clear();
   });
 });
 

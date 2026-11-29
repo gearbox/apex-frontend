@@ -5,7 +5,7 @@ import type { components } from '$lib/api/types';
 import type { StudioRunUpdatedPayload } from '$lib/api/events';
 import { notifyRunFinished } from '$lib/studio/runTransitions';
 import { studioKeys, studioScopes } from './studio';
-import { markRunsAvailable, markRunsUnavailable } from './studioRunsAvailability';
+import { isRunsFeatureOff, markRunsAvailable, markRunsUnavailable } from './studioRunsAvailability';
 export { studioRunsAvailable } from './studioRunsAvailability';
 
 type Run = components['schemas']['RunOut'];
@@ -157,9 +157,9 @@ export function upsertRunFromEvent(
     void queryClient.invalidateQueries({ queryKey: listKey });
   } else if (isTerminal(payload.status)) {
     void queryClient.invalidateQueries({ queryKey: key, exact: true });
-    if (payload.status === 'succeeded') {
-      invalidateResultVersions(queryClient, payload.track_id, payload.kind);
-    }
+  }
+  if (payload.status === 'succeeded') {
+    invalidateResultVersions(queryClient, payload.track_id, payload.kind);
   }
   // A terminal frame is a live transition by definition, even for a run this tab never cached.
   if (isTerminal(payload.status)) {
@@ -239,7 +239,7 @@ export function trackRunsInfiniteQueryOptions(queryClient: QueryClient, trackId:
           items: data.items.map((run) => upsertRunFromRest(queryClient, run, 'runs-page')),
         };
       } catch (error) {
-        if (isNotFound(error)) markRunsUnavailable();
+        if (isRunsFeatureOff(error)) markRunsUnavailable();
         throw error;
       }
     },
@@ -266,7 +266,7 @@ export function submitRunMutationOptions(queryClient: QueryClient, trackId: stri
         markRunsAvailable();
         return data;
       } catch (error) {
-        if (isNotFound(error)) markRunsUnavailable();
+        if (isRunsFeatureOff(error)) markRunsUnavailable();
         throw error;
       }
     },
@@ -298,7 +298,9 @@ export function cancelRunMutationOptions(queryClient: QueryClient, trackId: stri
         return data;
       } catch (error) {
         cancelledHere.delete(runId);
-        if (isNotFound(error)) markRunsUnavailable();
+        if (error instanceof ApiRequestError && error.status_code === 404) {
+          void queryClient.invalidateQueries({ queryKey: runKeys.runs(trackId) });
+        }
         throw error;
       }
     },

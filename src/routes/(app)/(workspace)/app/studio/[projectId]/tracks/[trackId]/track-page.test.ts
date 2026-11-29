@@ -416,6 +416,48 @@ describe('planner runs on the track page', () => {
     client.clear();
   });
 
+  it('after a version-not-found submit the AI action and panel stay', async () => {
+    const plan = makePlanVersion({ id: 'plan-deleted', track_id: 't' });
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/t`, () =>
+        HttpResponse.json(
+          makeTrackDetail({
+            id: 't',
+            library_project_id: 'p',
+            current_plan: plan,
+            current_plan_version_id: plan.id,
+          }),
+        ),
+      ),
+      http.post(`${BASE}/v1/studio/tracks/t/runs`, () =>
+        HttpResponse.json(
+          { error: 'plan_version_not_found', message: 'missing', status_code: 404 },
+          { status: 404 },
+        ),
+      ),
+    );
+    const client = show();
+    const ai = await screen.findByRole('button', { name: 'AI' });
+    await fireEvent.click(ai);
+    const dialog = await screen.findByRole('dialog', { name: 'Plan with AI' });
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Lyrics' }));
+    await fireEvent.input(dialog.querySelector<HTMLTextAreaElement>('#run-lyrics-brief')!, {
+      target: { value: 'A hopeful song' },
+    });
+    await fireEvent.input(within(dialog).getByLabelText('Language tag'), {
+      target: { value: 'en' },
+    });
+    await fireEvent.click(dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!);
+
+    expect(
+      await screen.findByText('This version no longer exists. The track was refreshed.'),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'AI' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'AI runs' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Plan with AI' })).toBeTruthy();
+    client.clear();
+  });
+
   it('Try again on an older revise run restores its lyrics version and targets', async () => {
     const currentPlan = makePlanVersion({
       id: 'plan-current',

@@ -10,6 +10,7 @@ import { MOCK_BASE_URL as BASE } from '../../../../mocks/config';
 import { makeMemory, makeRun } from '../../../../mocks/factories/studio';
 import { clearAllRunFormsForTesting, getRunForms } from '$lib/studio/runForms.svelte';
 import { resetStudioRunsCapability } from '$lib/queries/studioRunsAvailability';
+import { studioKeys } from '$lib/queries/studio';
 import { clearToasts, toasts } from '$lib/stores/toasts';
 import RunSheet from './RunSheet.svelte';
 
@@ -166,6 +167,35 @@ describe('what a submission sends', () => {
     );
     expect(view.props.onsuccess).not.toHaveBeenCalled();
     expect(view.props.onclose).not.toHaveBeenCalled();
+  });
+
+  it('a deleted input version shows the version message and keeps the sheet', async () => {
+    serveSubmissions(() =>
+      HttpResponse.json(
+        { error: 'lyrics_version_not_found', message: 'missing', status_code: 404 },
+        { status: 404 },
+      ),
+    );
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    const view = mount({
+      kind: 'revise_lyrics',
+      context: {
+        planVersionId: 'plan-1',
+        lyricsVersionId: 'lyrics-1',
+        targets: { sections: ['verse'], lines: [] },
+      },
+    });
+    await type('Revision instruction', 'Make this verse brighter');
+    submitForm();
+
+    expect(
+      await screen.findByText('This version no longer exists. The track was refreshed.'),
+    ).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(view.props.onclose).not.toHaveBeenCalled();
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: studioKeys.track('t1'), exact: true });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: studioKeys.versions('t1', 'plan') });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: studioKeys.versions('t1', 'lyrics') });
   });
 });
 

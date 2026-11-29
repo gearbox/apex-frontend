@@ -1374,6 +1374,7 @@
   "studio_run_submit_error": "Nije moguće pokrenuti zadatak. Pokušaj ponovo.",
   "studio_run_accepted_late": "Pokretanje je prihvaćeno.",
   "studio_run_cancel_error": "Nije moguće otkazati pokretanje.",
+  "studio_run_no_longer_available": "Ovo pokretanje više nije dostupno.",
   "studio_run_in_progress": "Pokretanje je u toku.",
   "studio_run_cancel": "Otkaži pokretanje",
   "studio_run_try_again": "Pokušaj ponovo",

@@ -116,4 +116,26 @@ describe('RunsPanel', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel run' })).toBeNull());
     expect(screen.getByText(/Drafting/u)).toBeTruthy();
   });
+
+  it('a cancel 404 says the run is no longer available', async () => {
+    const active = makeRun({ id: 'run-1', track_id: 't1', status: 'queued', stage: null });
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/t1/runs`, () => page([active])),
+      http.post(`${BASE}/v1/studio/runs/run-1/cancel`, () =>
+        HttpResponse.json(
+          { error: 'not_found', message: 'Run is gone', status_code: 404 },
+          { status: 404 },
+        ),
+      ),
+    );
+    mount();
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'Cancel run' }));
+
+    await waitFor(() =>
+      expect(get(toasts)).toContainEqual(
+        expect.objectContaining({ type: 'info', message: 'This run is no longer available.' }),
+      ),
+    );
+  });
 });

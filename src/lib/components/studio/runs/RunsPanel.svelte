@@ -15,6 +15,7 @@
     runQueryOptions,
     trackRunsInfiniteQueryOptions,
   } from '$lib/queries/studioRuns';
+  import { isRunsFeatureOff } from '$lib/queries/studioRunsAvailability';
   import RunCard from './RunCard.svelte';
   import * as m from '$paraglide/messages';
 
@@ -40,9 +41,7 @@
     }),
     enabled: Boolean(activeRun?.id),
   }));
-  let loadingNotFound = $derived(
-    runsQuery.error instanceof ApiRequestError && runsQuery.error.status_code === 404,
-  );
+  let loadingNotFound = $derived(isRunsFeatureOff(runsQuery.error));
 
   async function cancelRun(run: StudioRun): Promise<void> {
     try {
@@ -56,6 +55,8 @@
         void queryClient.refetchQueries({ queryKey: runKeys.run(run.id), exact: true });
         void queryClient.invalidateQueries({ queryKey: runKeys.runs(trackId) });
         addToast({ type: 'info', message: m.studio_run_already_started() });
+      } else if (error instanceof ApiRequestError && error.error === 'not_found') {
+        addToast({ type: 'info', message: m.studio_run_no_longer_available() });
       } else {
         addToast({ type: 'error', message: m.studio_run_cancel_error() });
       }

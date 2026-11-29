@@ -174,6 +174,14 @@
     if (!submit.isPending) submit.reset();
   }
 
+  function isMissingInputVersion(cause: unknown): boolean {
+    return (
+      cause instanceof ApiRequestError &&
+      cause.status_code === 404 &&
+      (cause.error === 'plan_version_not_found' || cause.error === 'lyrics_version_not_found')
+    );
+  }
+
   function handleError(cause: unknown): string {
     if (cause instanceof ApiRequestError) {
       if (cause.status_code === 402) return m.studio_run_not_enough_tokens();
@@ -184,9 +192,9 @@
       if (cause.status_code === 429) return m.studio_run_rate_limited();
       if (cause.error === 'plan_required' || cause.error === 'lyrics_required')
         return m.studio_run_version_unavailable();
-      if (cause.status_code === 404 && cause.error !== 'not_found')
-        return m.studio_run_version_unavailable();
-      if (cause.status_code === 404) return m.studio_run_unavailable();
+      if (isMissingInputVersion(cause)) return m.studio_run_version_unavailable();
+      if (cause.status_code === 404 && cause.error === 'not_found')
+        return m.studio_run_unavailable();
       if (cause.status_code === 409 && cause.error === 'idempotency_conflict')
         return m.studio_run_submit_error();
     }
@@ -283,6 +291,11 @@
       ) {
         void queryClient.invalidateQueries({ queryKey: studioKeys.runs(trackId) });
         onclose();
+      }
+      if (isMissingInputVersion(cause)) {
+        void queryClient.invalidateQueries({ queryKey: studioKeys.track(trackId), exact: true });
+        void queryClient.invalidateQueries({ queryKey: studioKeys.versions(trackId, 'plan') });
+        void queryClient.invalidateQueries({ queryKey: studioKeys.versions(trackId, 'lyrics') });
       }
       error = handleError(cause);
     } finally {
