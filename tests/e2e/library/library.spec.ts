@@ -1,4 +1,5 @@
 import { makeGrokVideoModelInfo } from '../../../src/mocks/factories/providers';
+import AxeBuilder from '@axe-core/playwright';
 import { Buffer } from 'node:buffer';
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from '../fixtures/auth.fixture';
@@ -1247,6 +1248,7 @@ test.describe('Library held audio', () => {
     };
     const assetDetail = {
       ...heldAudio,
+      display_title: 'Held audio',
       prompt: null,
       negative_prompt: null,
       provider: null,
@@ -1302,6 +1304,13 @@ test.describe('Library held audio', () => {
     await page.locator('[class*="grid"] button.absolute.inset-0.z-0').first().click();
     await expect(page.getByText('No expiry while in use')).toBeVisible();
     await expect(page.getByText('Expires soon')).toHaveCount(0);
+    const axe = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze();
+    expect(axe.violations.filter((violation) => violation.id === 'aria-prohibited-attr')).toEqual(
+      [],
+    );
+    await expect(page.locator('[aria-label="Held audio"]')).toHaveAttribute('role', 'group');
     await page.getByRole('button', { name: 'Delete' }).click();
     const confirm = page.getByRole('dialog', { name: /delete/i }).last();
     await confirm.getByRole('button', { name: 'Delete' }).click();

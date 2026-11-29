@@ -64,7 +64,11 @@
   });
 </script>
 
-<div class="flex min-w-0 items-center gap-3 {className}" aria-label={label}>
+<div
+  class="flex min-w-0 items-center gap-3 {className}"
+  role={label ? 'group' : undefined}
+  aria-label={label}
+>
   <MediaAudio
     {media}
     {preload}

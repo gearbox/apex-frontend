@@ -42,11 +42,11 @@ function client(): QueryClient {
   return new QueryClient({ defaultOptions: { queries: { retry: false } } });
 }
 
-function renderPlayer(media: MediaObject, variant: 'full' | 'compact') {
+function renderPlayer(media: MediaObject, variant: 'full' | 'compact', label?: string) {
   return render(QueryHarness, {
     props: {
       component: AudioPlayer as Component<object>,
-      componentProps: { media, variant },
+      componentProps: { media, variant, label },
       client: client(),
     },
   });
@@ -58,6 +58,19 @@ function setDuration(audioElement: HTMLAudioElement, value: number): void {
 }
 
 describe('AudioPlayer', () => {
+  it('a labelled player is a named group', () => {
+    const { container } = renderPlayer(audio('labelled'), 'compact', 'Take A');
+    const wrapper = container.querySelector('[aria-label="Take A"]');
+    expect(wrapper?.getAttribute('role')).toBe('group');
+  });
+
+  it('an unlabeled player has no aria-label', () => {
+    const { container } = renderPlayer(audio('unlabelled'), 'compact');
+    const play = container.querySelector('button[aria-label="Play audio"]');
+    expect(play?.parentElement?.getAttribute('aria-label')).toBeNull();
+    expect(play?.parentElement?.getAttribute('role')).toBeNull();
+  });
+
   it('compact does not fetch peaks and leaves the audio bytes lazy', async () => {
     let peakRequests = 0;
     server.use(
