@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createMutation, useQueryClient } from '@tanstack/svelte-query';
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import Sheet from '$lib/components/shared/Sheet.svelte';
   import UploadAudioTab from './UploadAudioTab.svelte';
   import { uploadMedia } from '$lib/api/upload';
@@ -19,6 +19,7 @@
   import { addToast } from '$lib/stores/toasts';
   import { audioUploadError } from '$lib/studio/audioUpload';
   import { trackAudioError } from '$lib/studio/formErrors';
+  import { invalidateAfterUpload } from '$lib/queries/library';
   import * as m from '$paraglide/messages';
 
   type TrackDetail = components['schemas']['TrackDetail'];
@@ -38,6 +39,10 @@
     onclose: () => void;
     onadded: (audio: TrackAudio) => void;
   } = $props();
+
+  onMount(() => {
+    if (!flow.busy && flow.phase !== 'attach_failed') flow.reset();
+  });
 
   const SOURCES = [
     { id: 'upload', label: m.studio_audio_add(), component: UploadAudioTab },
@@ -67,10 +72,18 @@
 
   function deps(): AddAudioDeps {
     return {
-      upload: (file, signal) => uploadMedia(file, { signal }),
+      upload: async (file, signal) => {
+        const uploaded = await uploadMedia(file, { signal });
+        invalidateAfterUpload(queryClient);
+        return uploaded;
+      },
       attach: (body) => attachMutation.mutateAsync(body),
       setCurrent: (audioId) => currentMutation.mutateAsync(audioId),
     };
+  }
+
+  function acknowledgeDone() {
+    if (flow.phase === 'done') flow.reset();
   }
 
   async function submit(request: AddAudioRequest): Promise<void> {
@@ -83,6 +96,7 @@
           type: 'success',
           message: m.studio_audio_added({ number: String(audio.version_number) }),
         });
+        acknowledgeDone();
       } else {
         const message =
           flow.phase === 'attach_failed'
@@ -99,6 +113,7 @@
       message: m.studio_audio_added({ number: String(audio.version_number) }),
     });
     onadded(audio);
+    acknowledgeDone();
     onclose();
   }
 
@@ -112,6 +127,7 @@
           type: 'success',
           message: m.studio_audio_added({ number: String(audio.version_number) }),
         });
+        acknowledgeDone();
       } else {
         const message = trackAudioError(flow.error);
         if (message) addToast({ type: 'error', message });
@@ -125,6 +141,7 @@
       message: m.studio_audio_added({ number: String(audio.version_number) }),
     });
     onadded(audio);
+    acknowledgeDone();
     onclose();
   }
 </script>

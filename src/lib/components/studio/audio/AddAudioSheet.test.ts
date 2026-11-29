@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { QueryClient } from '@tanstack/svelte-query';
+import type { UploadResponse } from '$lib/api/upload';
 import type { Component } from 'svelte';
 import QueryHarness from '../../../../tests/QueryHarness.svelte';
 import { makeAudioMediaObject } from '../../../../mocks/factories/media';
 import { makeTrackAudio, makeTrackDetail } from '../../../../mocks/factories/studio';
 import { AddAudioFlow } from '$lib/studio/addAudioFlow.svelte';
+import { libraryKeys, projectKeys } from '$lib/queries/library';
+import { storageKeys } from '$lib/queries/storage';
 import * as m from '$paraglide/messages';
 
 const mocks = vi.hoisted(() => ({
@@ -31,6 +34,7 @@ function mount(
   options: {
     onclose?: () => void;
     onadded?: (audio: ReturnType<typeof makeTrackAudio>) => void;
+    flow?: AddAudioFlow;
   } = {},
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -41,7 +45,7 @@ function mount(
         trackId: 'track-a',
         projectId: 'project-a',
         track: makeTrackDetail(),
-        flow: new AddAudioFlow(),
+        flow: options.flow ?? new AddAudioFlow(),
         onclose: options.onclose ?? vi.fn(),
         onadded: options.onadded ?? vi.fn(),
       },
@@ -49,6 +53,22 @@ function mount(
     },
   });
   return { ...view, client };
+}
+
+function uploaded(id = 'upload-a') {
+  return {
+    id,
+    filename: 'take.mp3',
+    created_at: new Date().toISOString(),
+    expires_at: new Date(Date.now() + 86400000).toISOString(),
+    media: makeAudioMediaObject(id),
+  };
+}
+
+async function selectAudioFile(container: HTMLElement) {
+  await fireEvent.change(container.querySelector('input[type="file"]')!, {
+    target: { files: [new File(['bytes'], 'take.mp3', { type: 'audio/mpeg' })] },
+  });
 }
 
 function deferred<T>() {
@@ -88,6 +108,7 @@ describe('AddAudioSheet', () => {
     const onclose = vi.fn();
     const onadded = vi.fn();
     const view = mount({ onclose, onadded });
+    const invalidate = vi.spyOn(view.client, 'invalidateQueries').mockResolvedValue(undefined);
 
     await fireEvent.change(view.container.querySelector('input[type="file"]')!, {
       target: { files: [new File(['bytes'], 'take.mp3', { type: 'audio/mpeg' })] },
@@ -113,6 +134,125 @@ describe('AddAudioSheet', () => {
     expect(mocks.setCurrentAudio).toHaveBeenCalledOnce();
     expect(onadded).not.toHaveBeenCalled();
     expect(mocks.addToast.mock.calls[0][0]).toMatchObject({ type: 'success' });
+    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
+      libraryKeys.all,
+      projectKeys.all,
+      storageKeys.all,
+    ]);
     view.client.clear();
+  });
+
+  it('a successful upload invalidates library, projects and storage', async () => {
+    mocks.uploadMedia.mockResolvedValue(uploaded());
+    mocks.attachAudio.mockResolvedValue(makeTrackAudio({ id: 'audio-uploaded' }));
+    mocks.setCurrentAudio.mockResolvedValue(undefined);
+    const view = mount();
+    const invalidate = vi.spyOn(view.client, 'invalidateQueries').mockResolvedValue(undefined);
+
+    await selectAudioFile(view.container);
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_audio_add() }));
+    await waitFor(() => expect(mocks.addToast).toHaveBeenCalled());
+
+    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
+      libraryKeys.all,
+      projectKeys.all,
+      storageKeys.all,
+    ]);
+    view.client.clear();
+  });
+
+  it('an upload followed by a failed attach still invalidates the library', async () => {
+    mocks.uploadMedia.mockResolvedValue(uploaded());
+    mocks.attachAudio.mockRejectedValue(new Error('temporary attach failure'));
+    const view = mount();
+    const invalidate = vi.spyOn(view.client, 'invalidateQueries').mockResolvedValue(undefined);
+
+    await selectAudioFile(view.container);
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_audio_add() }));
+    await screen.findByRole('button', { name: m.studio_audio_try_attach_again() });
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: libraryKeys.all });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: projectKeys.all });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: storageKeys.all });
+    view.client.clear();
+  });
+
+  it('reopening after a set-current failure shows a clean form', async () => {
+    const flow = new AddAudioFlow();
+    const onclose = vi.fn();
+    mocks.uploadMedia.mockResolvedValue(uploaded());
+    mocks.attachAudio.mockResolvedValue(makeTrackAudio({ id: 'audio-current-failed' }));
+    mocks.setCurrentAudio.mockRejectedValue(new Error('set-current failed'));
+    const first = mount({ flow, onclose });
+
+    await selectAudioFile(first.container);
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_audio_add() }));
+    await waitFor(() => expect(onclose).toHaveBeenCalledOnce());
+    expect(flow.phase).toBe('idle');
+    expect(flow.error).toBeNull();
+    first.unmount();
+
+    const reopened = mount({ flow });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: m.studio_audio_add() })).toBeTruthy();
+    reopened.client.clear();
+  });
+
+  it('reopening after a failed upload shows a clean form', async () => {
+    const flow = new AddAudioFlow();
+    mocks.uploadMedia.mockRejectedValue(new Error('upload failed'));
+    const first = mount({ flow });
+
+    await selectAudioFile(first.container);
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_audio_add() }));
+    await screen.findByRole('alert');
+    expect(flow.phase).toBe('idle');
+    expect(flow.error).toBeInstanceOf(Error);
+    first.unmount();
+
+    const reopened = mount({ flow });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(flow.error).toBeNull();
+    reopened.client.clear();
+  });
+
+  it('reopening during an upload shows its progress', async () => {
+    const flow = new AddAudioFlow();
+    const upload = deferred<UploadResponse>();
+    mocks.uploadMedia.mockReturnValue(upload.promise);
+    mocks.attachAudio.mockResolvedValue(makeTrackAudio({ id: 'audio-late' }));
+    mocks.setCurrentAudio.mockResolvedValue(undefined);
+    const first = mount({ flow });
+
+    await selectAudioFile(first.container);
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_audio_add() }));
+    await waitFor(() => expect(flow.phase).toBe('uploading'));
+    first.unmount();
+
+    const reopened = mount({ flow });
+    expect(screen.getByRole('progressbar', { name: m.studio_audio_uploading() })).toBeTruthy();
+    expect(flow.busy).toBe(true);
+
+    upload.resolve(uploaded('upload-late'));
+    await waitFor(() => expect(flow.phase).toBe('idle'));
+    reopened.client.clear();
+  });
+
+  it('reopening after an attach failure keeps Try again', async () => {
+    const flow = new AddAudioFlow();
+    mocks.uploadMedia.mockResolvedValue(uploaded());
+    mocks.attachAudio.mockRejectedValue(new Error('attach failed'));
+    const first = mount({ flow });
+
+    await selectAudioFile(first.container);
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_audio_add() }));
+    await screen.findByRole('button', { name: m.studio_audio_try_attach_again() });
+    expect(flow.phase).toBe('attach_failed');
+    first.unmount();
+
+    const reopened = mount({ flow });
+    expect(screen.getByRole('button', { name: m.studio_audio_try_attach_again() })).toBeTruthy();
+    expect(flow.phase).toBe('attach_failed');
+    reopened.client.clear();
   });
 });

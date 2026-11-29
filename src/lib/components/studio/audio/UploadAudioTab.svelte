@@ -41,9 +41,10 @@
   const disabledInputs = $derived(flow.busy || flow.phase === 'attach_failed');
   const mappedError = $derived.by(() => {
     if (!flow.error) return '';
-    return flow.phase === 'attach_failed'
-      ? trackAudioError(flow.error)
-      : audioUploadError(flow.error);
+    if (flow.phase === 'attach_failed') return trackAudioError(flow.error);
+    // AddAudioSheet resets every non-busy, non-retry flow on mount, so idle errors come from this form.
+    if (flow.phase === 'idle') return audioUploadError(flow.error);
+    return '';
   });
   const elapsed = $derived(
     flow.startedAt === null ? '00:00' : formatCountdown(now - flow.startedAt),

@@ -119,6 +119,26 @@ describe('AddAudioFlow', () => {
     expect(flow.error).toBeInstanceOf(Error);
   });
 
+  it('reset after done clears phase, error and the asset ref', async () => {
+    const flow = new AddAudioFlow();
+    const deps = dependencies({
+      setCurrent: vi.fn(async () => {
+        throw new Error('set-current failed');
+      }),
+    });
+
+    await expect(flow.submit(request(), deps)).resolves.toMatchObject({ id: 'audio-1' });
+    expect(flow.phase).toBe('done');
+    expect(flow.error).toBeInstanceOf(Error);
+    expect(flow.uploadedAssetRef).toBe('upload:upload-1');
+
+    flow.reset();
+
+    expect(flow.phase).toBe('idle');
+    expect(flow.error).toBeNull();
+    expect(flow.uploadedAssetRef).toBeNull();
+  });
+
   it('clears only the signed-out user’s flow identities', () => {
     const userA = getAddAudioFlow('user-a', 'track-a');
     const userB = getAddAudioFlow('user-b', 'track-a');
