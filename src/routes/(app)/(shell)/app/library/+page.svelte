@@ -31,7 +31,7 @@
   import {
     ACCEPTED_IMAGE_TYPES,
     ACCEPTED_VIDEO_TYPES,
-    MAX_UPLOAD_BYTES,
+    MAX_UPLOAD_BYTES_BY_KIND,
   } from '$lib/utils/constants';
   import { activeProject } from '$lib/stores/activeProject.svelte';
   import { inheritProjectForUpload } from '$lib/services/projectInheritance';
@@ -48,6 +48,7 @@
   import { appDisplayName } from '$lib/stores/product';
   import Spinner from '$lib/components/ui/Spinner.svelte';
   import { mediaFallbackSrc } from '$lib/media/mediaHelpers';
+  import { assetDeleteError } from '$lib/library/deleteErrors';
   import type { components } from '$lib/api/types';
   import * as m from '$paraglide/messages';
 
@@ -70,7 +71,7 @@
 
   function mediaFilterFromUrl(url: URL): LibraryMediaFilter {
     const media = url.searchParams.get('media');
-    return media === 'image' || media === 'video' ? media : 'all';
+    return media === 'image' || media === 'video' || media === 'audio' ? media : 'all';
   }
 
   function sortFromUrl(url: URL): LibrarySort {
@@ -394,8 +395,8 @@
     try {
       await deleteMutation.mutateAsync(deleteTarget.asset_ref);
       addToast({ type: 'success', message: m.library_delete_success() });
-    } catch {
-      addToast({ type: 'error', message: m.library_delete_error() });
+    } catch (error) {
+      addToast({ type: 'error', message: assetDeleteError(error) });
     } finally {
       deleteTarget = null;
     }
@@ -415,7 +416,12 @@
       if (fileInput) fileInput.value = '';
       return;
     }
-    if (file.size > MAX_UPLOAD_BYTES) {
+    if (file.size > MAX_UPLOAD_BYTES_BY_KIND.image && file.type.startsWith('image/')) {
+      addToast({ type: 'error', message: m.library_upload_too_large() });
+      if (fileInput) fileInput.value = '';
+      return;
+    }
+    if (file.size > MAX_UPLOAD_BYTES_BY_KIND.video && file.type.startsWith('video/')) {
       addToast({ type: 'error', message: m.library_upload_too_large() });
       if (fileInput) fileInput.value = '';
       return;

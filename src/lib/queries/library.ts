@@ -518,10 +518,10 @@ function removeAssetFromLists(queryClient: QueryClient, assetRef: string) {
 export function deleteAssetMutationOptions(queryClient: QueryClient) {
   return {
     mutationFn: async (assetRef: string) => {
-      const { error } = await apiClient.DELETE('/v1/library/assets/{asset_ref}', {
+      const { error, response } = await apiClient.DELETE('/v1/library/assets/{asset_ref}', {
         params: { path: { asset_ref: assetRef } },
       });
-      if (error) throw new ApiRequestError(parseApiError(error, 0));
+      if (error) throw new ApiRequestError(parseApiError(error, response.status));
     },
     onSuccess: (_data: void, assetRef: string) => {
       // Remove immediately so the grid doesn't flash the deleted item before
@@ -605,14 +605,16 @@ export function bulkMutationOptions(queryClient: QueryClient) {
       if (error) throw new ApiRequestError(parseApiError(error, response.status));
       const result = data as BulkOperationResult;
       if (result.failed > 0) {
+        const failures = result.results.filter((item) => !item.success);
         throw new ApiRequestError({
           error: 'bulk_partial_failure',
           message: `${result.failed} asset${result.failed === 1 ? '' : 's'} could not be updated.`,
           status_code: response.status,
           extra: {
-            failed_refs: result.results
-              .filter((item) => !item.success)
-              .map((item) => item.asset_ref),
+            failed_refs: failures.map((item) => item.asset_ref),
+            failed_errors: Object.fromEntries(
+              failures.map((item) => [item.asset_ref, item.error ?? 'unknown_error']),
+            ),
           },
         });
       }

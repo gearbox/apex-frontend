@@ -8,6 +8,8 @@
     Layers,
     EllipsisVertical,
     Video,
+    AudioLines,
+    Pin,
   } from '@lucide/svelte';
   import Media from '$lib/media/Media.svelte';
   import ContextMenu from '$lib/components/shared/ContextMenu.svelte';
@@ -75,7 +77,9 @@
   } = $props();
 
   const isVideo = $derived(item.media.media_type === 'video');
+  const isAudio = $derived(item.media.media_type === 'audio');
   const isExpiringSoon = $derived.by(() => {
+    if (item.held) return false;
     const remaining = new Date(item.expires_at).getTime() - Date.now();
     return remaining > 0 && remaining < EXPIRES_SOON_MS;
   });
@@ -249,13 +253,19 @@
         </button>
       {/if}
 
-      <Media
-        media={item.media}
-        alt={assetLabel(item, '')}
-        sizes="(max-width: 768px) 50vw, 25vw"
-        preload="none"
-        class="pointer-events-none h-full w-full object-cover transition-transform group-hover:scale-105"
-      />
+      {#if isAudio}
+        <div class="flex h-full w-full items-center justify-center bg-surface text-text-muted">
+          <AudioLines size={48} strokeWidth={1.5} aria-hidden="true" />
+        </div>
+      {:else}
+        <Media
+          media={item.media}
+          alt={assetLabel(item, '')}
+          sizes="(max-width: 768px) 50vw, 25vw"
+          preload="none"
+          class="pointer-events-none h-full w-full object-cover transition-transform group-hover:scale-105"
+        />
+      {/if}
 
       <!-- Provenance badge -->
       <div class="absolute left-1/2 top-0 z-10 flex h-11 -translate-x-1/2 items-center">
@@ -266,6 +276,14 @@
           {#if isVideo}
             <Video
               data-testid="library-media-icon-video"
+              size={11}
+              strokeWidth={2.25}
+              aria-hidden="true"
+              class="shrink-0"
+            />
+          {:else if isAudio}
+            <AudioLines
+              data-testid="library-media-icon-audio"
               size={11}
               strokeWidth={2.25}
               aria-hidden="true"
@@ -287,6 +305,16 @@
           >
         </div>
       </div>
+
+      {#if item.held}
+        <div
+          data-testid="library-held-badge"
+          class="absolute left-2 top-12 z-10 flex max-w-[calc(100%-1rem)] items-center gap-1 rounded-md bg-black/60 px-1.5 py-1 text-[10px] font-semibold text-white backdrop-blur-sm"
+        >
+          <Pin size={11} aria-hidden="true" />
+          <span class="truncate">{m.library_held_badge()}</span>
+        </div>
+      {/if}
 
       <!-- Favorite toggle -->
       {#if item.available_actions.includes('favorite')}
@@ -312,7 +340,7 @@
       {/if}
 
       <!-- Video duration chip -->
-      {#if isVideo && item.duration_ms}
+      {#if (isVideo || isAudio) && item.duration_ms}
         <div
           class="absolute bottom-7 right-2 rounded-md bg-black/50 px-1.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm"
         >
@@ -348,7 +376,8 @@
             const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
             contextMenu?.openAt(rect.left, rect.bottom, e.currentTarget as HTMLElement);
           }}
-          class="absolute bottom-7 right-2 hidden h-7 w-7 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm transition-colors hover:bg-black/70 md:flex {isVideo &&
+          class="absolute bottom-7 right-2 hidden h-7 w-7 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm transition-colors hover:bg-black/70 md:flex {(isVideo ||
+            isAudio) &&
           item.duration_ms
             ? 'right-11'
             : ''}"

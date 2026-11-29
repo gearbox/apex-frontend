@@ -9,7 +9,12 @@ import {
   makeLibraryOutputItem,
   makeLibraryGroupLineage,
 } from '../factories/library';
-import { makeVideoMediaObject, makeStandardImageMedia, makeMediaObject } from '../factories/media';
+import {
+  makeVideoMediaObject,
+  makeStandardImageMedia,
+  makeMediaObject,
+  makeAudioMediaObject,
+} from '../factories/media';
 
 const mockProjects = [
   {
@@ -83,6 +88,7 @@ type MockLibraryProject = Omit<(typeof mockProjects)[number], 'description'> & {
 };
 let libraryProjects: MockLibraryProject[] = [];
 let nextProjectId = 1;
+const HELD_AUDIO_REF = 'upload:held_audio_mock_001';
 export function resetLibraryMockStore(): void {
   libraryProjects = mockProjects.map((project) => ({ ...project }));
   nextProjectId = 1;
@@ -108,6 +114,29 @@ export const libraryHandlers = [
           source: 'output',
           duration_ms: 4500,
         }),
+      );
+    }
+
+    if (mediaType === 'audio') {
+      return HttpResponse.json(
+        makeLibraryCursorPage(
+          1,
+          {
+            asset_ref: HELD_AUDIO_REF,
+            source: 'upload',
+            media: makeAudioMediaObject('held_audio_mock_001', 92_000),
+            duration_ms: 92_000,
+            held: true,
+            expires_at: '2025-06-01T12:00:00Z',
+            original_filename: 'held-audio.mp3',
+            display_filename: 'held-audio.mp3',
+            job_id: null,
+            output_count: null,
+            model: null,
+            generation_type: null,
+          },
+          false,
+        ),
       );
     }
 
@@ -234,20 +263,55 @@ export const libraryHandlers = [
   // Bulk selection actions
   http.post(`${BASE}/v1/library/assets/bulk`, async ({ request }) => {
     const body = (await request.json()) as { type: string; asset_refs: string[] };
+    const results = body.asset_refs.map((asset_ref) =>
+      body.type === 'delete' && asset_ref === HELD_AUDIO_REF
+        ? { asset_ref, success: false, error: 'asset_held' }
+        : { asset_ref, success: true },
+    );
+    const failed = results.filter((result) => !result.success).length;
     return HttpResponse.json(
       {
         op: body.type,
-        results: body.asset_refs.map((asset_ref) => ({ asset_ref, success: true })),
-        succeeded: body.asset_refs.length,
-        failed: 0,
+        results,
+        succeeded: results.length - failed,
+        failed,
       },
       { status: 201 },
     );
   }),
 
+  // Deterministic audio overview used by the full player and waveform tests.
+  http.get(`${BASE}/v1/library/assets/:asset_ref/peaks`, () =>
+    HttpResponse.json({
+      version: 1,
+      buckets: 1024,
+      level: 'overview',
+      peaks: Array.from({ length: 2048 }, (_, index) =>
+        index % 2 === 0 ? -Math.round((index % 18) * 4) : Math.round((index % 26) * 3),
+      ),
+    }),
+  ),
+
   // Asset detail
   http.get(`${BASE}/v1/library/assets/:asset_ref`, ({ params }) => {
     const assetRef = params.asset_ref as string;
+    if (assetRef === HELD_AUDIO_REF)
+      return HttpResponse.json(
+        makeLibraryAssetDetail({
+          asset_ref: assetRef,
+          source: 'upload',
+          media: makeAudioMediaObject('held_audio_mock_001', 92_000),
+          duration_ms: 92_000,
+          held: true,
+          expires_at: '2025-06-01T12:00:00Z',
+          original_filename: 'held-audio.mp3',
+          display_filename: 'held-audio.mp3',
+          job_id: null,
+          output_count: null,
+          model: null,
+          generation_type: null,
+        }),
+      );
     return HttpResponse.json(
       makeLibraryAssetDetail({
         asset_ref: assetRef,
@@ -347,8 +411,17 @@ export const libraryHandlers = [
   }),
 
   // Delete
-  http.delete(
-    `${BASE}/v1/library/assets/:asset_ref`,
-    () => new HttpResponse(null, { status: 204 }),
+  http.delete(`${BASE}/v1/library/assets/:asset_ref`, ({ params }) =>
+    params.asset_ref === HELD_AUDIO_REF
+      ? HttpResponse.json(
+          {
+            error: 'asset_held',
+            message: 'This asset is in use by a studio track.',
+            status_code: 409,
+            detail: { holders: [{ kind: 'studio.track_audio', count: 1 }] },
+          },
+          { status: 409 },
+        )
+      : new HttpResponse(null, { status: 204 }),
   ),
 ];

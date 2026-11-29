@@ -5,6 +5,8 @@ import { server } from '../../mocks/server';
 import { makeLibraryCursorPage, makeLibraryAssetDetail } from '../../mocks/factories/library';
 import { storageKeys } from './storage';
 import { ApiRequestError } from '$lib/api/errors';
+import { assetDeleteError, bulkHeldCount } from '$lib/library/deleteErrors';
+import * as m from '$paraglide/messages';
 import {
   libraryKeys,
   tagKeys,
@@ -316,7 +318,7 @@ describe('bulkMutationOptions()', () => {
           op: 'delete',
           results: [
             { asset_ref: 'output:out_mock_001', success: true },
-            { asset_ref: 'output:out_mock_002', success: false },
+            { asset_ref: 'output:out_mock_002', success: false, error: 'asset_held' },
           ],
           succeeded: 1,
           failed: 1,
@@ -346,12 +348,41 @@ describe('bulkMutationOptions()', () => {
 
     expect(partialError).toMatchObject({ error: 'bulk_partial_failure' });
     expect(bulkOffenderRefs(partialError)).toEqual(['output:out_mock_002']);
+    expect(partialError).toMatchObject({
+      extra: { failed_errors: { 'output:out_mock_002': 'asset_held' } },
+    });
+    expect(bulkHeldCount(partialError)).toBe(1);
     options.onError(partialError, variables, context);
     expect(
       (
         queryClient.getQueryData(listKey) as { pages: { items: { asset_ref: string }[] }[] }
       ).pages[0].items.map((item) => item.asset_ref),
     ).toEqual(['output:out_mock_002']);
+  });
+
+  it('preserves the 409 status for single held-asset deletion and maps the holder count', async () => {
+    server.use(
+      http.delete(`${BASE}/v1/library/assets/:asset_ref`, () =>
+        HttpResponse.json(
+          {
+            error: 'asset_held',
+            message: 'held',
+            status_code: 409,
+            detail: { holders: [{ kind: 'studio.track_audio', count: 2 }] },
+          },
+          { status: 409 },
+        ),
+      ),
+    );
+    const options = deleteAssetMutationOptions(new QueryClient());
+    await expect(options.mutationFn('upload:held')).rejects.toMatchObject({ status_code: 409 });
+    const error = new ApiRequestError({
+      error: 'asset_held',
+      message: 'held',
+      status_code: 409,
+      detail: { holders: [{ kind: 'studio.track_audio', count: 2 }] },
+    });
+    expect(assetDeleteError(error)).toBe(m.library_asset_held({ count: '2' }));
   });
 });
 

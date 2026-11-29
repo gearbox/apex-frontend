@@ -2,7 +2,12 @@ import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vites
 import { render, screen, fireEvent } from '@testing-library/svelte';
 import type { components } from '$lib/api/types';
 import { makeLibraryAssetItem } from '../../../mocks/factories/library';
-import { makeMediaObject, makeVideoMediaObject } from '../../../mocks/factories/media';
+import {
+  makeMediaObject,
+  makeVideoMediaObject,
+  makeAudioMediaObject,
+} from '../../../mocks/factories/media';
+import * as m from '$paraglide/messages';
 import type { GenerationMode } from '$lib/utils/generationModes';
 import type { LibraryActionDeps } from './actions';
 
@@ -108,6 +113,21 @@ describe('AssetCard', () => {
     renderCard({ source: 'upload', media: makeVideoMediaObject() });
     expect(screen.getByText('Uploaded')).toBeTruthy();
     expect(screen.getByTestId('library-media-icon-video').getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('renders an audio icon and held pin without the soon-to-expire chip', () => {
+    renderCard({
+      source: 'upload',
+      media: makeAudioMediaObject('held', 92_000),
+      duration_ms: 92_000,
+      held: true,
+      expires_at: new Date(Date.now() + 5_000).toISOString(),
+    });
+
+    expect(screen.getByTestId('library-media-icon-audio')).toBeTruthy();
+    expect(screen.getByTestId('library-held-badge').textContent).toContain(m.library_held_badge());
+    expect(screen.queryByText(m.library_expires_soon())).toBeNull();
+    expect(document.querySelector('audio')).toBeNull();
   });
 
   it('uses poster-only video markup and isolates offscreen card rendering work', () => {

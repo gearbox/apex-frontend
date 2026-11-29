@@ -8,15 +8,24 @@ import {
   makeLibraryLineage,
   makeLibraryOutputItem,
 } from '../../../mocks/factories/library';
-import { makeMediaObject, makeVideoMediaObject } from '../../../mocks/factories/media';
+import {
+  makeMediaObject,
+  makeVideoMediaObject,
+  makeAudioMediaObject,
+} from '../../../mocks/factories/media';
 import { makeGrokImageModelInfo, generationModes } from '../../../mocks/factories/providers';
 import type { SaveOutcome } from '$lib/media/save';
 import { feedbackDialog } from '$lib/stores/feedbackDialog.svelte';
+import { installMediaElementStubs } from '$lib/media/testing/mediaElementStubs';
+import * as m from '$paraglide/messages';
 
 type LibraryAssetDetail = components['schemas']['LibraryAssetDetail'];
 type LibraryGroupDetail = components['schemas']['LibraryGroupDetail'];
 
+let restoreMediaStubs: () => void;
+
 beforeAll(() => {
+  restoreMediaStubs = installMediaElementStubs();
   vi.stubGlobal(
     'matchMedia',
     vi.fn().mockReturnValue({
@@ -28,6 +37,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
+  restoreMediaStubs();
   vi.unstubAllGlobals();
 });
 
@@ -358,6 +368,27 @@ describe('AssetDetailsSheet — video stage', () => {
 
     await vi.waitFor(() => expect(prewarmMediaWithSignalMock).toHaveBeenCalledTimes(2));
     expect(firstSignal.aborted).toBe(true);
+  });
+});
+
+describe('AssetDetailsSheet — audio and held assets', () => {
+  it('uses the full audio player and suppresses expiry for a held asset', () => {
+    detailData = makeLibraryAssetDetail({
+      asset_ref: 'upload:held-audio',
+      source: 'upload',
+      media: makeAudioMediaObject('held-audio', 92_000),
+      duration_ms: 92_000,
+      held: true,
+      expires_at: new Date(Date.now() + 5_000).toISOString(),
+    });
+
+    const { container } = renderSheet({ assetRef: 'upload:held-audio' });
+
+    expect(container.querySelector('audio')).not.toBeNull();
+    expect(container.querySelector('video')).toBeNull();
+    expect(screen.getByTestId('library-held-badge').textContent).toContain(m.library_held_badge());
+    expect(screen.getByText(m.library_held_no_expiry())).toBeTruthy();
+    expect(screen.queryByText(m.library_expires_soon())).toBeNull();
   });
 });
 

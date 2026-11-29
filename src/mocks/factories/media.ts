@@ -69,3 +69,24 @@ export function makeVideoMediaObject(overrides: Partial<MediaObject> = {}): Medi
     ...overrides,
   };
 }
+
+export function makeAudioMediaObject(
+  uploadId = 'audio_mock_001',
+  durationMs = 180_000,
+  overrides: Partial<MediaObject> = {},
+): MediaObject {
+  return {
+    media_type: 'audio',
+    original: {
+      url: `/v1/content/uploads/${uploadId}`,
+      width: null,
+      height: null,
+      content_type: 'audio/mpeg',
+      size_bytes: 4_000_000,
+      duration_ms: durationMs,
+    },
+    variants: [],
+    asset_ref: `upload:${uploadId}`,
+    ...overrides,
+  };
+}

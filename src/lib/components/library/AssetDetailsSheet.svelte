@@ -11,6 +11,7 @@
     Download,
     Share,
     Video,
+    Pin,
     Maximize2,
     Minimize2,
     MessageSquareWarning,
@@ -46,6 +47,7 @@
   import MediaImage from '$lib/media/MediaImage.svelte';
   import ProgressiveImage from '$lib/media/ProgressiveImage.svelte';
   import VideoStage from '$lib/media/VideoStage.svelte';
+  import AudioPlayer from '$lib/components/media/AudioPlayer.svelte';
   import { posterSrc } from '$lib/media';
   import ConfirmDeleteModal from '$lib/components/shared/ConfirmDeleteModal.svelte';
   import FrameExtractModal from '$lib/components/frames/FrameExtractModal.svelte';
@@ -56,6 +58,7 @@
   import * as m from '$paraglide/messages';
   import type { components } from '$lib/api/types';
   import { feedbackDialog, openFeedbackDialog } from '$lib/stores/feedbackDialog.svelte';
+  import { assetDeleteError } from '$lib/library/deleteErrors';
 
   type LibraryGroupDetail = components['schemas']['LibraryGroupDetail'];
   type LibraryOutputItem = components['schemas']['LibraryOutputItem'];
@@ -240,7 +243,7 @@
   });
 
   const isExpiringSoon = $derived.by(() => {
-    if (!currentDetail) return false;
+    if (!currentDetail || currentDetail.held) return false;
     const remaining = new Date(currentDetail.expires_at).getTime() - Date.now();
     return remaining > 0 && remaining < EXPIRES_SOON_MS;
   });
@@ -299,8 +302,8 @@
         resetAssetUi();
         queryClient.removeQueries({ queryKey: libraryKeys.asset(deletingAssetRef), exact: true });
       }
-    } catch {
-      addToast({ type: 'error', message: m.library_delete_error() });
+    } catch (error) {
+      addToast({ type: 'error', message: assetDeleteError(error) });
     } finally {
       showDeleteConfirm = false;
     }
@@ -533,6 +536,16 @@
         </div>
       {/if}
 
+      {#if detail.held}
+        <div
+          data-testid="library-held-badge"
+          class="flex w-fit items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-1 text-xs text-text-muted"
+        >
+          <Pin size={13} aria-hidden="true" />
+          {m.library_held_badge()}
+        </div>
+      {/if}
+
       <!-- Action buttons -->
       {#if providersReady}
         <div class="flex flex-wrap gap-2">
@@ -643,9 +656,13 @@
         </div>
         <div class="flex justify-between">
           <span class="text-text-dim">{m.library_meta_expires()}</span>
-          <span class="font-medium {isExpiringSoon ? 'text-warning' : 'text-text'}"
-            >{timeUntil(detail.expires_at)}</span
-          >
+          {#if detail.held}
+            <span class="font-medium text-text">{m.library_held_no_expiry()}</span>
+          {:else}
+            <span class="font-medium {isExpiringSoon ? 'text-warning' : 'text-text'}"
+              >{timeUntil(detail.expires_at)}</span
+            >
+          {/if}
         </div>
         {#if detail.media.original.width && detail.media.original.height}
           <div class="flex justify-between">
@@ -810,6 +827,14 @@
             reserveTrailingSpace
             class="max-h-[60vh] w-full md:max-h-full"
           />
+        {:else if stageMedia.media_type === 'audio'}
+          <div class="w-full max-w-2xl rounded-xl border border-border bg-surface p-4">
+            <AudioPlayer
+              media={stageMedia}
+              variant="full"
+              label={currentDetail?.display_title ?? undefined}
+            />
+          </div>
         {:else}
           <ProgressiveImage
             media={stageMedia}
@@ -819,13 +844,15 @@
             class="max-h-[60vh] w-full object-contain md:max-h-full"
           />
         {/if}
-        <button
-          onclick={() => onfullscreenchange(true)}
-          class="absolute bottom-3 right-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white backdrop-blur-sm transition-colors hover:bg-white/20"
-          aria-label={m.library_fullscreen_open()}
-        >
-          <Maximize2 size={16} />
-        </button>
+        {#if stageMedia.media_type !== 'audio'}
+          <button
+            onclick={() => onfullscreenchange(true)}
+            class="absolute bottom-3 right-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white backdrop-blur-sm transition-colors hover:bg-white/20"
+            aria-label={m.library_fullscreen_open()}
+          >
+            <Maximize2 size={16} />
+          </button>
+        {/if}
       {:else if detailQuery.isLoading || groupQuery.isLoading}
         <Spinner size="3xl" label={m.common_loading()} />
       {:else if detailQuery.isError}
@@ -875,6 +902,13 @@
         active={true}
         reserveTrailingSpace={false}
         class="h-full w-full"
+      />
+    {:else if stageMedia.media_type === 'audio'}
+      <AudioPlayer
+        media={stageMedia}
+        variant="full"
+        label={currentDetail?.display_title ?? undefined}
+        class="h-full w-full max-w-2xl p-5"
       />
     {:else}
       <ProgressiveImage

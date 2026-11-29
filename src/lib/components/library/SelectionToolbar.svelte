@@ -10,6 +10,7 @@
   import ConfirmDeleteModal from '$lib/components/shared/ConfirmDeleteModal.svelte';
   import TagPickerSheet from '$lib/components/library/TagPickerSheet.svelte';
   import { addToast } from '$lib/stores/toasts';
+  import { bulkHeldCount } from '$lib/library/deleteErrors';
   import * as m from '$paraglide/messages';
 
   type LibraryAssetItem = components['schemas']['LibraryAssetItem'];
@@ -64,10 +65,16 @@
       return true;
     } catch (error) {
       const offenders = bulkOffenderRefs(error);
+      const heldCount = bulkHeldCount(error);
       if (offenders.length > 0) onoffenders(offenders);
       addToast({
         type: 'error',
-        message: offenders.length > 0 ? m.library_bulk_error() : m.error_generic(),
+        message:
+          heldCount > 0
+            ? m.library_bulk_held({ count: String(heldCount) })
+            : offenders.length > 0
+              ? m.library_bulk_error()
+              : m.error_generic(),
       });
       return false;
     }

@@ -19,6 +19,7 @@
   import ConfirmDeleteModal from '$lib/components/shared/ConfirmDeleteModal.svelte';
   import Spinner from '$lib/components/ui/Spinner.svelte';
   import * as m from '$paraglide/messages';
+  import { assetDeleteError } from '$lib/library/deleteErrors';
 
   type LibraryAssetItem = components['schemas']['LibraryAssetItem'];
   type MediaKind = components['schemas']['MediaKind'];
@@ -66,8 +67,14 @@
   // Both queries always enabled when the modal is open so tab-switching never
   // triggers a loading skeleton flash — data is already in cache.
 
+  const availableMediaTypes = $derived(
+    mediaTypes.filter((type): type is 'image' | 'video' => type === 'image' || type === 'video'),
+  );
+
   $effect(() => {
-    if (!mediaTypes.includes(activeMediaType)) activeMediaType = mediaTypes[0] ?? 'image';
+    if (!availableMediaTypes.includes(activeMediaType as 'image' | 'video')) {
+      activeMediaType = availableMediaTypes[0] ?? 'image';
+    }
   });
 
   const uploadsQuery = createInfiniteQuery(() => ({
@@ -88,11 +95,14 @@
 
   const uploadItems = $derived((uploadsQuery.data?.pages ?? []).flatMap((p) => p.items));
   const generatedItems = $derived((generatedQuery.data?.pages ?? []).flatMap((p) => p.items));
-  const isImageOnly = $derived(mediaTypes.length === 1 && mediaTypes[0] === 'image');
+  const isImageOnly = $derived(
+    availableMediaTypes.length === 1 && availableMediaTypes[0] === 'image',
+  );
 
   /* ─── Confirm ─── */
 
   function violationFor(item: LibraryAssetItem): string | null {
+    if (item.media.media_type === 'audio') return m.create_source_media_type_unsupported();
     const source = {
       assetRef: item.asset_ref,
       mediaType: item.media.media_type,
@@ -109,7 +119,13 @@
   }
 
   async function handleConfirm() {
-    if (!selectedItem || confirming || violationFor(selectedItem)) return;
+    if (
+      !selectedItem ||
+      selectedItem.media.media_type === 'audio' ||
+      confirming ||
+      violationFor(selectedItem)
+    )
+      return;
     const item = selectedItem;
     const previewUrl = mediaFallbackSrc(item.media, 512);
 
@@ -157,8 +173,8 @@
       if (selectedItem?.asset_ref === target.asset_ref) {
         selectedItem = null;
       }
-    } catch {
-      addToast({ type: 'error', message: m.upload_delete_error() });
+    } catch (error) {
+      addToast({ type: 'error', message: assetDeleteError(error, m.upload_delete_error()) });
     } finally {
       uploadDeleteTarget = null;
     }
@@ -257,9 +273,9 @@
       {/each}
     </div>
 
-    {#if mediaTypes.length > 1}
+    {#if availableMediaTypes.length > 1}
       <div class="flex shrink-0 gap-1 border-b border-border px-5 py-2">
-        {#each mediaTypes as mediaType (mediaType)}
+        {#each availableMediaTypes as mediaType (mediaType)}
           <button
             onclick={() => {
               activeMediaType = mediaType;

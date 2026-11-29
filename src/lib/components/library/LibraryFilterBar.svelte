@@ -1,5 +1,5 @@
 <script module lang="ts">
-  export type LibraryMediaFilter = 'all' | 'image' | 'video';
+  export type LibraryMediaFilter = 'all' | 'image' | 'video' | 'audio';
 </script>
 
 <script lang="ts">
@@ -34,6 +34,7 @@
     { key: 'all', label: () => m.library_filter_all() },
     { key: 'image', label: () => m.library_filter_images() },
     { key: 'video', label: () => m.library_filter_videos() },
+    { key: 'audio', label: () => m.library_filter_audio() },
   ];
 </script>
 
