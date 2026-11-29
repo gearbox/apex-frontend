@@ -1207,3 +1207,104 @@ test.describe('Library media rendering', () => {
     expect(srcset).toMatch(/512w/);
   });
 });
+
+test.describe('Library held audio', () => {
+  test('Audio filter shows the held pin without expiry and delete reports its holder', async ({
+    authenticatedPage: page,
+  }) => {
+    const assetRef = 'upload:held-audio-e2e';
+    const media = {
+      media_type: 'audio',
+      original: {
+        url: '/v1/content/uploads/held-audio-e2e',
+        width: null,
+        height: null,
+        content_type: 'audio/mpeg',
+        size_bytes: 2_000_000,
+        duration_ms: 92_000,
+      },
+      variants: [],
+      asset_ref: assetRef,
+    };
+    const heldAudio = {
+      asset_ref: assetRef,
+      source: 'upload',
+      media,
+      created_at: '2025-01-04T00:00:00Z',
+      expires_at: new Date(Date.now() + 30 * 60_000).toISOString(),
+      display_title: null,
+      original_filename: 'held-audio.mp3',
+      display_filename: 'held-audio.mp3',
+      is_favorite: false,
+      duration_ms: 92_000,
+      job_id: null,
+      output_count: null,
+      model: null,
+      generation_type: null,
+      held: true,
+      available_actions: ['download', 'delete'],
+      tags: [],
+    };
+    const assetDetail = {
+      ...heldAudio,
+      prompt: null,
+      negative_prompt: null,
+      provider: null,
+      aspect_ratio: null,
+      token_cost: null,
+      completed_at: null,
+      lineage: null,
+      descendants: { job_count: 0, frame_count: 0 },
+    };
+
+    await page.route('**/v1/providers', jsonRoute({ providers: [], user_context: null }));
+    await page.route(
+      (url) => url.pathname === '/v1/library',
+      (route) => {
+        const requestedMedia = new URL(route.request().url()).searchParams.get('media_type');
+        return jsonRoute({
+          items: requestedMedia === 'audio' ? [heldAudio] : [],
+          limit: 20,
+          has_more: false,
+          next_cursor: null,
+        })(route);
+      },
+    );
+    await page.route('**/v1/library/assets/**', (route) => {
+      const pathname = new URL(route.request().url()).pathname;
+      if (route.request().method() === 'DELETE') {
+        return jsonRoute(
+          {
+            error: 'asset_held',
+            message: 'Asset is held by a studio track.',
+            status_code: 409,
+            detail: { holders: [{ kind: 'studio.track_audio', count: 1 }] },
+          },
+          409,
+        )(route);
+      }
+      if (pathname.endsWith('/peaks')) {
+        return jsonRoute({
+          version: 1,
+          buckets: 1024,
+          level: 'overview',
+          peaks: Array.from({ length: 2048 }, (_, index) => (index % 2 ? 64 : -64)),
+        })(route);
+      }
+      return jsonRoute(assetDetail)(route);
+    });
+
+    await page.goto('/app/library?media=audio');
+    await expect(page.getByText(/1\s*loaded/i)).toBeVisible({ timeout: 5000 });
+    await expect(page.getByTestId('library-held-badge')).toBeVisible();
+    await expect(page.getByText('Expires soon')).toHaveCount(0);
+
+    await page.locator('[class*="grid"] button.absolute.inset-0.z-0').first().click();
+    await expect(page.getByText('No expiry while in use')).toBeVisible();
+    await expect(page.getByText('Expires soon')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Delete' }).click();
+    const confirm = page.getByRole('dialog', { name: /delete/i }).last();
+    await confirm.getByRole('button', { name: 'Delete' }).click();
+    await expect(page.getByText('Studio audio versions using this asset: 1.')).toBeVisible();
+  });
+});
