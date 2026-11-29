@@ -2238,6 +2238,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/studio/audio/{audio_id}/timelines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** ListTimelines */
+        get: operations["V1StudioAudioAudioIdTimelinesListTimelines"];
+        put?: never;
+        /** CreateTimeline */
+        post: operations["V1StudioAudioAudioIdTimelinesCreateTimeline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/studio/timelines/{timeline_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GetTimeline */
+        get: operations["V1StudioTimelinesTimelineIdGetTimeline"];
+        put?: never;
+        post?: never;
+        /** DeleteTimeline */
+        delete: operations["V1StudioTimelinesTimelineIdDeleteTimeline"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/studio/timelines/{timeline_id}/exports/{format}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** ExportTimeline */
+        get: operations["V1StudioTimelinesTimelineIdExportsFormatExportTimeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/studio/audio/{audio_id}/current-timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** PutCurrentTimeline */
+        put: operations["V1StudioAudioAudioIdCurrentTimelinePutCurrentTimeline"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/studio/tracks/{track_id}/audio": {
         parameters: {
             query?: never;
@@ -2375,6 +2445,109 @@ export interface paths {
         /** PutCurrent */
         put: operations["V1StudioTracksTrackIdCurrentPutCurrent"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/integrations/suno/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Authorize */
+        post: operations["V1IntegrationsSunoAuthorizeAuthorize"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/integrations/suno/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Callback */
+        get: operations["V1IntegrationsSunoCallbackCallback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/integrations/suno": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GetConnection */
+        get: operations["V1IntegrationsSunoGetConnection"];
+        put?: never;
+        post?: never;
+        /** Disconnect */
+        delete: operations["V1IntegrationsSunoDisconnect"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/integrations/suno/songs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** ListSongs */
+        get: operations["V1IntegrationsSunoSongsListSongs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/studio/tracks/{track_id}/imports/suno-song": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** ImportSong */
+        post: operations["V1StudioTracksTrackIdImportsSunoSongImportSong"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/studio/audio/{audio_id}/timelines/imports/suno": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** ImportTimeline */
+        post: operations["V1StudioAudioAudioIdTimelinesImportsSunoImportTimeline"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2713,11 +2886,23 @@ export interface components {
         AttachDeploymentRequest: {
             model: components["schemas"]["ModelType"];
         };
+        /** AudioDetailPeaksResponse */
+        AudioDetailPeaksResponse: {
+            version: number;
+            bucket_ms: number;
+            total_buckets: number;
+            from_bucket: number;
+            peaks: number[];
+            /** @constant */
+            level: "detail";
+        };
         /** AudioPeaksResponse */
         AudioPeaksResponse: {
             version: number;
             buckets: number;
             peaks: number[];
+            /** @constant */
+            level: "overview";
         };
         /** AuditLogEntry */
         AuditLogEntry: {
@@ -2956,6 +3141,10 @@ export interface components {
             lyrics_version_id?: string | null;
             audio_version_id?: string | null;
         };
+        /** CurrentTimelinePut */
+        CurrentTimelinePut: {
+            timeline_id: string | null;
+        };
         /** CursorPage[AdminOrgResponse] */
         "CursorPage_src.api.schemas.admin.AdminOrgResponse_": {
             items: components["schemas"]["AdminOrgResponse"][];
@@ -3050,6 +3239,13 @@ export interface components {
         /** CursorPage[ProjectProfileOut] */
         "CursorPage_src.api.schemas.studio.ProjectProfileOut_": {
             items: components["schemas"]["ProjectProfileOut"][];
+            limit: number;
+            has_more: boolean;
+            next_cursor?: string | null;
+        };
+        /** CursorPage[TimelineSummaryOut] */
+        "CursorPage_src.api.schemas.studio.TimelineSummaryOut_": {
+            items: components["schemas"]["TimelineSummaryOut"][];
             limit: number;
             has_more: boolean;
             next_cursor?: string | null;
@@ -3165,6 +3361,21 @@ export interface components {
             code: string;
             section_id?: string | null;
         };
+        /**
+         * ExternalLinkStatus
+         * @description Whether a connected account's tokens still work (CHECK on ``external_account_links``).
+         * @enum {string}
+         */
+        ExternalLinkStatus: "active" | "reauth_required";
+        /**
+         * ExternalProvider
+         * @description A third-party service a user can connect their own account of.
+         *
+         *     The CHECK on ``external_account_links.provider`` is generated from this enum; the value also
+         *     prefixes the provider's error codes (``suno_not_connected``).
+         * @enum {string}
+         */
+        ExternalProvider: "suno";
         /** FeedbackAdminPatch */
         FeedbackAdminPatch: {
             status?: components["schemas"]["FeedbackStatus"];
@@ -3657,6 +3868,16 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+        };
+        /** LineSpan */
+        LineSpan: {
+            /** Format: uuid */
+            section_id: string;
+            line_index: number;
+            start_ms: number;
+            end_ms: number;
+            /** @default [] */
+            words: (components["schemas"]["WordSpan"] | unknown)[];
         };
         /** LineTarget */
         LineTarget: {
@@ -4443,6 +4664,13 @@ export interface components {
          * @enum {string}
          */
         Scheduler: "normal" | "karras" | "exponential" | "sgm_uniform" | "simple" | "ddim_uniform" | "beta" | "linear_quadratic" | "kl_optimal";
+        /** SectionSpan */
+        SectionSpan: {
+            /** Format: uuid */
+            section_id: string;
+            start_ms: number;
+            end_ms: number;
+        };
         /** SeedRangeInfo */
         SeedRangeInfo: {
             min: number;
@@ -4596,14 +4824,29 @@ export interface components {
          */
         StudioSectionKind: "intro" | "verse" | "pre_chorus" | "chorus" | "post_chorus" | "hook" | "bridge" | "build" | "drop" | "breakdown" | "instrumental" | "interlude" | "outro";
         /**
+         * StudioTimedLyricsFormat
+         * @description A lyric file a realized timeline can be exported as.
+         * @enum {string}
+         */
+        StudioTimedLyricsFormat: "lrc" | "srt";
+        /**
+         * StudioTimelineOrigin
+         * @description Who produced a realized timeline version of an audio version (S3a).
+         *
+         *     ``aligner`` is declared for S3b (automatic alignment); nothing writes it yet. There is no
+         *     ``import`` origin: nothing produces one.
+         * @enum {string}
+         */
+        StudioTimelineOrigin: "user" | "aligner";
+        /**
          * StudioTrackAudioOrigin
          * @description Where a track's audio version came from.
          *
-         *     ``generated`` joins in S2b (a new CHECK member then); until a generator exists the column
-         *     admits only ``upload``.
+         *     ``suno``: imported from the user's own Suno library (the version then names the song).
+         *     ``generated`` joins in S2b (a new CHECK member then).
          * @enum {string}
          */
-        StudioTrackAudioOrigin: "upload";
+        StudioTrackAudioOrigin: "upload" | "suno";
         /**
          * StyleSpec
          * @default {
@@ -4623,6 +4866,17 @@ export interface components {
          * @enum {string}
          */
         SubscriptionTier: "free" | "basic" | "pro" | "enterprise";
+        /** SunoAuthorizeRequest */
+        SunoAuthorizeRequest: {
+            return_to?: string | null;
+        };
+        /** SunoConnectionOut */
+        SunoConnectionOut: {
+            connected: boolean;
+            status: components["schemas"]["ExternalLinkStatus"] | null;
+            scopes: string | null;
+            connected_at: string | null;
+        };
         /** SunoExportOut */
         SunoExportOut: {
             target: components["schemas"]["StudioExportTarget"];
@@ -4667,6 +4921,47 @@ export interface components {
             /** @default false */
             dry_run: boolean;
         };
+        /** SunoSongImportRequest */
+        SunoSongImportRequest: {
+            song_id: string;
+            /**
+             * @default import
+             * @enum {string}
+             */
+            documents: "import" | "current" | "none";
+            /** @default true */
+            timing: boolean;
+            /** @default false */
+            confirm_download_credit: boolean;
+        };
+        /** SunoSongOut */
+        SunoSongOut: {
+            id: string;
+            title: string;
+            duration_ms: number | null;
+            /** Format: date-time */
+            created_at: string;
+            has_lyrics: boolean;
+            image_url: string | null;
+        };
+        /** SunoSongPageOut */
+        SunoSongPageOut: {
+            items: components["schemas"]["SunoSongOut"][];
+            next_cursor: string | null;
+        };
+        /** SunoTimelineImportOut */
+        SunoTimelineImportOut: {
+            timeline: components["schemas"]["TimelineSummaryOut"];
+            timing_counts: components["schemas"]["SunoTimingCounts"];
+        };
+        /** SunoTimelineImportRequest */
+        SunoTimelineImportRequest: Record<string, never>;
+        /** SunoTimingCounts */
+        SunoTimingCounts: {
+            lines_timed: number;
+            lines_untimed: number;
+            words_dropped: number;
+        };
         /**
          * SupportedLocale
          * @description Supported UI/email locales.
@@ -4704,6 +4999,65 @@ export interface components {
             linked: boolean;
             linked_at?: string | null;
             chat_id_last4?: string | null;
+        };
+        /** TimelineCreate */
+        TimelineCreate: {
+            content: components["schemas"]["TimelineDocument"];
+            parent_id?: string | null;
+            /** @default false */
+            make_current: boolean;
+        };
+        /** TimelineDocument */
+        TimelineDocument: {
+            sections: (components["schemas"]["SectionSpan"] | unknown)[];
+            /** @default [] */
+            lines: (components["schemas"]["LineSpan"] | unknown)[];
+        };
+        /** TimelineExportOut */
+        TimelineExportOut: {
+            /** Format: uuid */
+            timeline_id: string;
+            format: components["schemas"]["StudioTimedLyricsFormat"];
+            text: string;
+            warnings: components["schemas"]["TimelineExportWarningOut"][];
+        };
+        /** TimelineExportWarningOut */
+        TimelineExportWarningOut: {
+            code: string;
+            count?: number | null;
+        };
+        /** TimelineOut */
+        TimelineOut: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            audio_version_id: string;
+            /** Format: uuid */
+            track_id: string;
+            version_number: number;
+            parent_id: string | null;
+            origin: components["schemas"]["StudioTimelineOrigin"];
+            is_complete: boolean;
+            is_current: boolean;
+            /** Format: date-time */
+            created_at: string;
+            content: components["schemas"]["TimelineDocument"];
+        };
+        /** TimelineSummaryOut */
+        TimelineSummaryOut: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            audio_version_id: string;
+            /** Format: uuid */
+            track_id: string;
+            version_number: number;
+            parent_id: string | null;
+            origin: components["schemas"]["StudioTimelineOrigin"];
+            is_complete: boolean;
+            is_current: boolean;
+            /** Format: date-time */
+            created_at: string;
         };
         /** TokenResponse */
         TokenResponse: {
@@ -4745,6 +5099,11 @@ export interface components {
             plan_version_id?: string | null;
             lyrics_version_id?: string | null;
         };
+        /** TrackAudioExternalOut */
+        TrackAudioExternalOut: {
+            provider: components["schemas"]["ExternalProvider"];
+            ref: string;
+        };
         /** TrackAudioOut */
         TrackAudioOut: {
             /** Format: uuid */
@@ -4754,11 +5113,15 @@ export interface components {
             version_number: number;
             label: string | null;
             origin: components["schemas"]["StudioTrackAudioOrigin"];
+            external: components["schemas"]["TrackAudioExternalOut"] | null;
             asset: components["schemas"]["MediaObject"];
             duration_ms: number;
             plan_version_id: string | null;
             lyrics_version_id: string | null;
             is_current: boolean;
+            current_timeline_id: string | null;
+            timeline_count: number;
+            timeline_complete: boolean | null;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -4998,6 +5361,14 @@ export interface components {
          * @enum {string}
          */
         VideoResolution: "480p" | "720p" | "1080p";
+        /** WordSpan */
+        WordSpan: {
+            text: string;
+            start_ms: number;
+            end_ms: number;
+            /** @default false */
+            inferred: boolean;
+        };
         /**
          * WorkUnit
          * @description Units used by Aisha operation telemetry work counters.
@@ -8935,7 +9306,11 @@ export interface operations {
     };
     V1LibraryAssetsAssetRefPeaksGetAudioPeaks: {
         parameters: {
-            query?: never;
+            query?: {
+                level?: "overview" | "detail";
+                from_ms?: number | null;
+                to_ms?: number | null;
+            };
             header?: never;
             path: {
                 asset_ref: string;
@@ -8950,7 +9325,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AudioPeaksResponse"] | components["schemas"]["ErrorEnvelope"];
+                    "application/json": components["schemas"]["AudioPeaksResponse"] | components["schemas"]["AudioDetailPeaksResponse"] | components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Bad request syntax or unsupported method */
@@ -12503,6 +12878,364 @@ export interface operations {
             };
         };
     };
+    V1StudioAudioAudioIdTimelinesListTimelines: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                audio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPage_src.api.schemas.studio.TimelineSummaryOut_"];
+                };
+            };
+            /** @description invalid_cursor. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description audio_version_not_found, timeline_not_found or not_found (an unknown export format, or studio disabled). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description audio_has_no_plan, timeline_unchanged, timeline_limit_reached, timeline_is_current or timeline_has_children. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description document_invalid — every issue is listed in detail.issues. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1StudioAudioAudioIdTimelinesCreateTimeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                audio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimelineCreate"];
+            };
+        };
+        responses: {
+            /** @description Document created, URL follows */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineOut"];
+                };
+            };
+            /** @description invalid_cursor. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description audio_version_not_found, timeline_not_found or not_found (an unknown export format, or studio disabled). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description audio_has_no_plan, timeline_unchanged, timeline_limit_reached, timeline_is_current or timeline_has_children. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description document_invalid — every issue is listed in detail.issues. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1StudioTimelinesTimelineIdGetTimeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                timeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineOut"];
+                };
+            };
+            /** @description invalid_cursor. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description audio_version_not_found, timeline_not_found or not_found (an unknown export format, or studio disabled). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description audio_has_no_plan, timeline_unchanged, timeline_limit_reached, timeline_is_current or timeline_has_children. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description document_invalid — every issue is listed in detail.issues. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1StudioTimelinesTimelineIdDeleteTimeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                timeline_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request fulfilled, nothing follows */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invalid_cursor. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description audio_version_not_found, timeline_not_found or not_found (an unknown export format, or studio disabled). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description audio_has_no_plan, timeline_unchanged, timeline_limit_reached, timeline_is_current or timeline_has_children. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description document_invalid — every issue is listed in detail.issues. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1StudioTimelinesTimelineIdExportsFormatExportTimeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                timeline_id: string;
+                format: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineExportOut"];
+                };
+            };
+            /** @description invalid_cursor. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description audio_version_not_found, timeline_not_found or not_found (an unknown export format, or studio disabled). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description audio_has_no_plan, timeline_unchanged, timeline_limit_reached, timeline_is_current or timeline_has_children. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description document_invalid — every issue is listed in detail.issues. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1StudioAudioAudioIdCurrentTimelinePutCurrentTimeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                audio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CurrentTimelinePut"];
+            };
+        };
+        responses: {
+            /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackAudioOut"];
+                };
+            };
+            /** @description invalid_cursor. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description audio_version_not_found, timeline_not_found or not_found (an unknown export format, or studio disabled). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description audio_has_no_plan, timeline_unchanged, timeline_limit_reached, timeline_is_current or timeline_has_children. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description document_invalid — every issue is listed in detail.issues. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     V1StudioTracksTrackIdAudioListAudio: {
         parameters: {
             query?: {
@@ -13461,6 +14194,340 @@ export interface operations {
             };
         };
     };
+    V1IntegrationsSunoAuthorizeAuthorize: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SunoAuthorizeRequest"];
+            };
+        };
+        responses: {
+            /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description invalid_return_to. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1IntegrationsSunoCallbackCallback: {
+        parameters: {
+            query?: {
+                code?: string | null;
+                state?: string | null;
+                error?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                apex_oauth_tx?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect Response */
+            302: {
+                headers: {
+                    /** @description target path for the redirect */
+                    location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad request syntax or unsupported method */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        status_code: number;
+                        detail: string;
+                        extra?: null | {
+                            [key: string]: unknown;
+                        } | unknown[];
+                    };
+                };
+            };
+        };
+    };
+    V1IntegrationsSunoGetConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SunoConnectionOut"];
+                };
+            };
+        };
+    };
+    V1IntegrationsSunoDisconnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request fulfilled, nothing follows */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    V1IntegrationsSunoSongsListSongs: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SunoSongPageOut"];
+                };
+            };
+            /** @description invalid_cursor. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_not_connected, suno_reauth_required, suno_access_not_enabled, suno_song_not_found, suno_rate_limited or suno_unavailable */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1StudioTracksTrackIdImportsSunoSongImportSong: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SunoSongImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Document created, URL follows */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Bad request syntax or unsupported method */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        status_code: number;
+                        detail: string;
+                        extra?: null | {
+                            [key: string]: unknown;
+                        } | unknown[];
+                    };
+                };
+            };
+            /** @description suno_insufficient_credits. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_download_not_allowed or suno_access_not_enabled. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description not_found (the track) or suno_song_not_found (or the link is off). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_not_connected, suno_reauth_required, suno_song_not_ready, suno_processing (Retry-After), suno_download_requires_credit or audio_version_limit_reached. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_song_has_no_lyrics, import_invalid, or one of the upload's audio errors (audio_format_not_supported, invalid_audio, audio_duration_out_of_range…). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_import_limit or suno_rate_limited (Retry-After). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_unavailable or service_unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1StudioAudioAudioIdTimelinesImportsSunoImportTimeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                audio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SunoTimelineImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Document created, URL follows */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SunoTimelineImportOut"];
+                };
+            };
+            /** @description Bad request syntax or unsupported method */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        status_code: number;
+                        detail: string;
+                        extra?: null | {
+                            [key: string]: unknown;
+                        } | unknown[];
+                    };
+                };
+            };
+            /** @description audio_version_not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_timing_processing (Retry-After), audio_not_from_suno, audio_has_no_lyrics, timeline_limit_reached, suno_not_connected or suno_reauth_required. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_timing_unavailable or suno_timing_unmatched. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     V1ContentFeedbackReportIdProxyFeedbackAsset: {
         parameters: {
             query?: never;
@@ -13812,7 +14879,7 @@ export interface operations {
                     "application/json": components["schemas"]["FeedbackCreated"] | components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Invalid message (too short or too long after trimming, or NUL) or malformed asset_ref. */
+            /** @description Invalid message (too short or too long after trimming) or malformed asset_ref; invalid_character when the request holds U+0000. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -13850,10 +14917,13 @@ type ReadonlyArray<T> = [
 ] extends [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
+export const pathsV1LibraryAssetsAsset_refPeaksGetParametersQueryLevelValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/library/assets/{asset_ref}/peaks"]["get"]["parameters"]["query"]["level"]> = ["overview", "detail"];
 export const accountTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AccountType"]> = ["personal", "enterprise"];
 export const adminPermissionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPermission"]> = ["billing_adjust"];
 export const aspectRatioValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AspectRatio"]> = ["2:3", "3:2", "1:1", "9:16", "16:9", "3:4", "4:3"];
 export const deploymentStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DeploymentStatus"]> = ["deploying", "active", "removing", "removed", "failed"];
+export const externalLinkStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ExternalLinkStatus"]> = ["active", "reauth_required"];
+export const externalProviderValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ExternalProvider"]> = ["suno"];
 export const feedbackCategoryValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FeedbackCategory"]> = ["bug", "generation", "billing", "account", "content", "other"];
 export const feedbackStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FeedbackStatus"]> = ["open", "in_progress", "resolved", "dismissed"];
 export const generationTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["GenerationType"]> = ["t2i", "i2i", "t2v", "i2v", "v2v", "flf2v", "r2v"];
@@ -13894,8 +14964,11 @@ export const studioRunKindValues: ReadonlyArray<FlattenedDeepRequired<components
 export const studioRunStageValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioRunStage"]> = ["context", "drafting", "validating", "revising", "saving"];
 export const studioRunStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioRunStatus"]> = ["queued", "running", "succeeded", "failed", "cancelled"];
 export const studioSectionKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioSectionKind"]> = ["intro", "verse", "pre_chorus", "chorus", "post_chorus", "hook", "bridge", "build", "drop", "breakdown", "instrumental", "interlude", "outro"];
-export const studioTrackAudioOriginValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioTrackAudioOrigin"]> = ["upload"];
+export const studioTimedLyricsFormatValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioTimedLyricsFormat"]> = ["lrc", "srt"];
+export const studioTimelineOriginValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioTimelineOrigin"]> = ["user", "aligner"];
+export const studioTrackAudioOriginValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioTrackAudioOrigin"]> = ["upload", "suno"];
 export const subscriptionTierValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SubscriptionTier"]> = ["free", "basic", "pro", "enterprise"];
+export const sunoSongImportRequestDocumentsValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SunoSongImportRequest"]["documents"]> = ["import", "current", "none"];
 export const supportedLocaleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SupportedLocale"]> = ["en", "ru", "sr"];
 export const userRoleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["UserRole"]> = ["system", "superadmin", "admin", "user"];
 export const videoResolutionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["VideoResolution"]> = ["480p", "720p", "1080p"];
