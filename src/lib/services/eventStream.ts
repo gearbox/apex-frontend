@@ -9,7 +9,7 @@ import {
   SSE_FALLBACK_RETRY_MS,
   TERMINAL_JOB_STATUSES,
 } from '$lib/utils/constants';
-import { setEventStreamStatus } from '$lib/stores/eventStream';
+import { eventStreamStatus, setEventStreamStatus } from '$lib/stores/eventStream';
 import { addNotification } from '$lib/stores/notifications';
 import { activeJobStore } from '$lib/stores/jobs';
 import { generationStore } from '$lib/stores/generation';
@@ -32,6 +32,7 @@ import {
   isGpuDeploymentStatusPayload,
   isOperationResponse,
   isGpuSessionCreditWarningPayload,
+  isStudioRunUpdatedPayload,
   type JobStatusPayload,
   type JobProgressPayload,
   type BalanceUpdatedPayload,
@@ -51,6 +52,9 @@ import {
   type ProvidersResponse,
 } from '$lib/queries/providers';
 import { operationKeys, upsertOperation } from '$lib/queries/operations';
+import { refetchActiveRuns, upsertRunFromEvent } from '$lib/queries/studioRuns';
+import { announceRunForApp } from '$lib/services/runAnnouncer';
+import { onRunFinished } from '$lib/studio/runTransitions';
 import { get } from 'svelte/store';
 import { getCurrentUser } from '$lib/stores/auth';
 import { getAuthEpoch, isAuthEpochCurrent } from '$lib/stores/authLifecycle';
@@ -75,6 +79,7 @@ interface SessionReconciliationState {
 }
 
 const GPU_RECONCILIATION_DEBOUNCE_MS = 250;
+const ACTIVE_RUN_POLL_MS = 5_000;
 
 export class EventStreamService {
   private queryClient: QueryClient;
@@ -92,11 +97,31 @@ export class EventStreamService {
   private providerReconciliationGeneration = 0;
   private disposed = false;
   private connectionGeneration = 0;
+  private activeRunPoll: ReturnType<typeof setInterval> | null = null;
+  private readonly stopAnnouncingRuns: () => void;
+  private readonly stopWatchingStatus: () => void;
   private readonly userId: string | null;
+  private readonly onVisibilityChange = (): void => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      void refetchActiveRuns(this.queryClient);
+    }
+  };
 
   constructor(options: EventStreamServiceOptions) {
     this.queryClient = options.queryClient;
     this.userId = options.userId ?? getCurrentUser()?.id ?? null;
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.onVisibilityChange);
+    }
+    // The session's one announcement entry point. It lasts as long as the service rather than a
+    // connection, so runs found by polling while the stream is down are announced too.
+    this.stopAnnouncingRuns = onRunFinished((run) => {
+      void announceRunForApp(run, this.queryClient, this.userId).catch(() => undefined);
+    });
+    this.stopWatchingStatus = eventStreamStatus.subscribe((status) => {
+      if (status === 'connected') this.stopActiveRunPoll();
+      else this.startActiveRunPoll();
+    });
   }
 
   /* ─── Public API ─── */
@@ -131,7 +156,35 @@ export class EventStreamService {
 
   dispose(): void {
     this.disposed = true;
+    this.stopAnnouncingRuns();
+    this.stopWatchingStatus();
+    this.stopActiveRunPoll();
     this.disconnect();
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    }
+  }
+
+  /* ─── Studio run watcher ─── */
+
+  private startActiveRunPoll(): void {
+    if (this.disposed || this.activeRunPoll !== null) return;
+    this.activeRunPoll = setInterval(() => this.pollActiveRuns(), ACTIVE_RUN_POLL_MS);
+  }
+
+  private stopActiveRunPoll(): void {
+    if (this.activeRunPoll === null) return;
+    clearInterval(this.activeRunPoll);
+    this.activeRunPoll = null;
+  }
+
+  /**
+   * Without the stream and without a mounted run view, nothing else would learn that a run has
+   * finished. A tick with no cached active run sends no request.
+   */
+  private pollActiveRuns(): void {
+    if (this.userId !== null && getCurrentUser()?.id !== this.userId) return;
+    void refetchActiveRuns(this.queryClient);
   }
 
   private beginConnection(): ConnectionIdentity {
@@ -196,6 +249,7 @@ export class EventStreamService {
       this.consecutiveFailures = 0;
       setEventStreamStatus('connected');
       this.reconcileKnownGpuSessions(connection);
+      void refetchActiveRuns(this.queryClient);
     };
 
     es.onerror = () => {
@@ -239,6 +293,10 @@ export class EventStreamService {
 
     es.addEventListener(SSE_EVENTS.GPU_SESSION_CREDIT_WARNING, (e: MessageEvent) => {
       if (this.isCurrent(connection)) this.handleCreditWarning(e, connection);
+    });
+
+    es.addEventListener(SSE_EVENTS.STUDIO_RUN_UPDATED, (e: MessageEvent) => {
+      if (this.isCurrent(connection)) this.handleStudioRunUpdated(e, connection);
     });
 
     this.eventSource = es;
@@ -530,6 +588,16 @@ export class EventStreamService {
       const data = JSON.parse(e.data);
       if (!isGpuSessionCreditWarningPayload(data)) return;
       this.processCreditWarning(data, connection);
+    } catch {
+      // Malformed event — ignore
+    }
+  }
+
+  private handleStudioRunUpdated(e: MessageEvent, connection: ConnectionIdentity): void {
+    try {
+      const data: unknown = JSON.parse(e.data);
+      if (!isStudioRunUpdatedPayload(data) || !this.isCurrent(connection)) return;
+      upsertRunFromEvent(this.queryClient, data);
     } catch {
       // Malformed event — ignore
     }

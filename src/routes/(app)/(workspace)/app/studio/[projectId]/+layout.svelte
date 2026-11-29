@@ -8,6 +8,7 @@
   import { ROUTES } from '$lib/utils/routes';
   import { studioProjectSettings, workspaceBack } from '$lib/studio/paths';
   import WorkspaceTopBar from '$lib/components/layout/WorkspaceTopBar.svelte';
+  import ActivityButton from '$lib/activity/ActivityButton.svelte';
   import TrackColumn from '$lib/components/studio/TrackColumn.svelte';
   import Spinner from '$lib/components/ui/Spinner.svelte';
   import * as m from '$paraglide/messages';
@@ -61,8 +62,12 @@
       >{project.data.name}</strong
     >{#if artist}<a class="ml-4 text-text-muted" href={`${ROUTES.artists}/${artist.id}`}
         >{artist.name}</a
-      >{/if}<a class="ml-auto text-accent" href={studioProjectSettings(id)}>{m.studio_settings()}</a
-    >
+      >{/if}
+    <div class="ml-auto flex items-center gap-3">
+      <ActivityButton /><a class="text-accent" href={studioProjectSettings(id)}
+        >{m.studio_settings()}</a
+      >
+    </div>
   </header>
   {#if project.isRefetchError}<p role="status" class="px-4 py-2 text-warning">
       {m.studio_refresh_error()}

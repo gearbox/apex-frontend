@@ -136,6 +136,32 @@ export function makeLyricsVersion(overrides: Partial<MockLyricsVersion> = {}): M
   };
 }
 
+export function makeRun(
+  overrides: Partial<components['schemas']['RunOut']> = {},
+): components['schemas']['RunOut'] {
+  return {
+    id: 'run_mock_001',
+    track_id: 'track_mock_001',
+    kind: 'plan',
+    status: 'running',
+    stage: 'drafting',
+    revision: 1,
+    price_tokens: 2,
+    model_key: 'model_mock',
+    result_plan_version_id: null,
+    result_lyrics_version_id: null,
+    warnings: [],
+    memory_ids_used: [],
+    error_code: null,
+    error_detail: null,
+    llm_calls: 1,
+    created_at: new Date().toISOString(),
+    started_at: null,
+    finished_at: null,
+    ...overrides,
+  };
+}
+
 export function makeVersionSummary(
   overrides: Partial<MockVersionSummary> = {},
 ): MockVersionSummary {

@@ -10,6 +10,8 @@ import { setEventStreamStatus } from '$lib/stores/eventStream';
 import { clearPersistedPushState } from '$lib/services/pushNotifications';
 import { resetLegalState } from '$lib/stores/legal';
 import { feedbackDialog } from '$lib/stores/feedbackDialog.svelte';
+import { resetStudioRunsCapability } from '$lib/queries/studioRunsAvailability';
+import { setVisibleTrack } from '$lib/stores/visibleTrack';
 
 /**
  * Clears every module-level cache/store that could otherwise carry one account's data into the
@@ -38,6 +40,8 @@ export function resetAppState(): void {
     clearPersistedPushState,
     resetLegalState,
     () => feedbackDialog.reset(),
+    resetStudioRunsCapability,
+    () => setVisibleTrack(null),
   ];
 
   for (const step of steps) {

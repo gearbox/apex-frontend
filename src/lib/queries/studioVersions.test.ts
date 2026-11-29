@@ -3,10 +3,17 @@ import { QueryClient } from '@tanstack/svelte-query';
 import { http, HttpResponse } from 'msw';
 import { server } from '../../mocks/server';
 import { MOCK_BASE_URL as BASE } from '../../mocks/config';
-import { makeSunoImportResult, makeVersionSummary } from '../../mocks/factories/studio';
+import {
+  makePlanVersion,
+  makeRun,
+  makeSunoImportResult,
+  makeVersionSummary,
+} from '../../mocks/factories/studio';
 import { studioKeys, studioScopes } from './studio';
+import { runKeys } from './studioRuns';
 import {
   deleteVersionMutationOptions,
+  inputVersionQueryOptions,
   setCurrentMutationOptions,
   sunoExportQueryOptions,
   sunoImportPreview,
@@ -14,6 +21,16 @@ import {
 } from './studioVersions';
 
 afterEach(() => vi.restoreAllMocks());
+
+it('inputVersionQueryOptions seeds from a known detail, is disabled without an id or when not needed', () => {
+  const plan = makePlanVersion({ id: 'v1', version_number: 3 });
+  const seeded = inputVersionQueryOptions('v1', [plan], true);
+  expect(seeded.enabled).toBe(true);
+  expect(seeded.initialData).toBe(plan);
+  expect(inputVersionQueryOptions(null, [plan], true).enabled).toBe(false);
+  expect(inputVersionQueryOptions('v1', [plan], false).enabled).toBe(false);
+  expect(inputVersionQueryOptions('other', [plan], true).initialData).toBeUndefined();
+});
 
 it('keys exports by the exact plan and lyrics pair', () => {
   const current = sunoExportQueryOptions('t1');
@@ -148,5 +165,49 @@ it('removes a deleted version from every cached page without replacing pages', (
       { ...original.pages[1], items: [kept] },
     ],
   });
+  qc.clear();
+});
+
+it("deleting a version invalidates the track's runs list and only the run details that name it", async () => {
+  const qc = new QueryClient();
+  const matching = makeRun({
+    id: 'run-matching',
+    track_id: 't1',
+    status: 'succeeded',
+    result_plan_version_id: 'deleted',
+  });
+  const otherResult = makeRun({
+    id: 'run-other-result',
+    track_id: 't1',
+    status: 'succeeded',
+    result_plan_version_id: 'kept',
+  });
+  const otherTrack = makeRun({
+    id: 'run-other-track',
+    track_id: 't2',
+    status: 'succeeded',
+    result_plan_version_id: 'deleted',
+  });
+  qc.setQueryData(runKeys.runs('t1'), {
+    pages: [{ items: [matching, otherResult], limit: 10, has_more: false, next_cursor: null }],
+    pageParams: [null],
+  });
+  qc.setQueryData(runKeys.run(matching.id), matching);
+  qc.setQueryData(runKeys.run(otherResult.id), otherResult);
+  qc.setQueryData(runKeys.run(otherTrack.id), otherTrack);
+  server.use(
+    http.delete(
+      `${BASE}/v1/studio/versions/deleted`,
+      () => new HttpResponse(null, { status: 204 }),
+    ),
+  );
+  const remove = qc.getMutationCache().build(qc, deleteVersionMutationOptions(qc, 'p1', 't1'));
+
+  await remove.execute({ id: 'deleted' });
+
+  expect(qc.getQueryState(runKeys.runs('t1'))?.isInvalidated).toBe(true);
+  expect(qc.getQueryState(runKeys.run(matching.id))?.isInvalidated).toBe(true);
+  expect(qc.getQueryState(runKeys.run(otherResult.id))?.isInvalidated).toBe(false);
+  expect(qc.getQueryState(runKeys.run(otherTrack.id))?.isInvalidated).toBe(false);
   qc.clear();
 });

@@ -18,6 +18,39 @@ import {
 import { studioKeys } from '$lib/queries/studio';
 import { clearToasts, toasts } from '$lib/stores/toasts';
 import { get } from 'svelte/store';
+import { EventStreamService } from '$lib/services/eventStream';
+
+class TestEventSource {
+  static instances: TestEventSource[] = [];
+  readonly listeners = new Map<string, Array<(event: MessageEvent) => void>>();
+  onopen: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  readyState = 0;
+
+  constructor(readonly url: string) {
+    TestEventSource.instances.push(this);
+    queueMicrotask(() => {
+      if (this.readyState === 2) return;
+      this.readyState = 1;
+      this.onopen?.();
+    });
+  }
+
+  addEventListener(type: string, listener: (event: MessageEvent) => void): void {
+    const listeners = this.listeners.get(type) ?? [];
+    listeners.push(listener);
+    this.listeners.set(type, listeners);
+  }
+
+  close(): void {
+    this.readyState = 2;
+  }
+
+  emit(type: string, payload: unknown): void {
+    const event = new MessageEvent(type, { data: JSON.stringify(payload) });
+    for (const listener of this.listeners.get(type) ?? []) listener(event);
+  }
+}
 
 vi.mock('$app/stores', () => ({
   page: {
@@ -58,11 +91,16 @@ const lyricsContent = {
 };
 
 afterEach(() => {
+  service?.dispose();
+  service = undefined;
+  vi.unstubAllGlobals();
   cleanup();
   desktop.set(true);
   clearToasts();
   vi.clearAllMocks();
 });
+
+let service: EventStreamService | undefined;
 
 function setup(
   options: {
@@ -189,7 +227,7 @@ function setup(
   render(QueryHarness<ComponentProps<typeof HistoryPage>>, {
     props: { component: HistoryPage, componentProps: {}, client },
   });
-  return { client, currentBodies, currentTrack, getPlanListReads: () => planListReads };
+  return { client, currentBodies, currentTrack, plans, getPlanListReads: () => planListReads };
 }
 
 it('renders current badges and shows which plan a lyrics version uses', async () => {
@@ -198,6 +236,46 @@ it('renders current badges and shows which plan a lyrics version uses', async ()
   expect(screen.getAllByText('Current')).toHaveLength(2);
   expect(screen.getByRole('heading', { name: 'Plan' })).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Lyrics' })).toBeTruthy();
+  client.clear();
+});
+
+it('a run finished elsewhere appears in History after its event', async () => {
+  const plan = makeVersionSummary({
+    id: 'plan-1',
+    kind: 'plan',
+    version_number: 1,
+    is_current: true,
+    created_at: now,
+  });
+  const { client, plans } = setup({ planVersions: [plan] });
+  const planList = (await screen.findByRole('heading', { name: 'Plan' })).closest('section')!;
+  await within(planList).findByRole('button', { name: /v1/ });
+  plans.unshift(
+    makeVersionSummary({
+      id: 'plan-from-other-tab',
+      kind: 'plan',
+      version_number: 2,
+      is_current: false,
+      created_at: now,
+    }),
+  );
+  vi.stubGlobal('EventSource', TestEventSource);
+  TestEventSource.instances = [];
+  service = new EventStreamService({ queryClient: client });
+  await service.connect();
+  await waitFor(() => expect(TestEventSource.instances).toHaveLength(1));
+
+  TestEventSource.instances[0]?.emit('studio.run.updated', {
+    run_id: 'run-from-other-tab',
+    track_id: 't1',
+    kind: 'plan',
+    status: 'succeeded',
+    stage: null,
+    revision: 1,
+    error_code: null,
+  });
+
+  expect(await screen.findByRole('button', { name: /v2/ })).toBeTruthy();
   client.clear();
 });
 

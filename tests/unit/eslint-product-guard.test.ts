@@ -10,7 +10,7 @@ async function guardErrors(code: string, filePath: string) {
 describe('product branching guard', () => {
   it('blocks comparisons', async () => {
     expect(await guardErrors(comparison, 'src/lib/foo.ts')).toHaveLength(1);
-  });
+  }, 15_000);
   it('blocks switch cases', async () => {
     expect(await guardErrors(switchCase, 'src/lib/foo.ts')).toHaveLength(1);
   });

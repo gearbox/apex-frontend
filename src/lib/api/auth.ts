@@ -27,6 +27,8 @@ import {
 } from '$lib/stores/authLifecycle';
 import { parseApiError, AuthError } from '$lib/api/errors';
 import { songDraftStore } from '$lib/studio/songDraftStore';
+import { activityStore } from '$lib/activity/activityStore';
+import { clearRunFormsForUser } from '$lib/studio/runForms.svelte';
 import { parseRateLimitHeaders, endpointKey } from '$lib/api/rateLimit';
 import { updateRateLimit } from '$lib/stores/rateLimit';
 import type { AcceptedDocument } from '$lib/api/legal';
@@ -388,7 +390,11 @@ export async function remintContentCookie(): Promise<ContentCookieRemintResult> 
 
 export async function logout(): Promise<void> {
   const userId = getCurrentUser()?.id;
-  if (userId) songDraftStore.clearUser(userId);
+  if (userId) {
+    songDraftStore.clearUser(userId);
+    activityStore.clear(userId);
+    clearRunFormsForUser(userId);
+  }
   // Local async work dies before the slower push/logout best-effort operations begin.
   beginAuthTransition();
   const logoutEpoch = getAuthEpoch();
@@ -415,7 +421,11 @@ export async function logout(): Promise<void> {
   if (isAuthEpochCurrent(logoutEpoch)) clearAuth();
   // An open editor can write its draft again while sign-out is in flight, e.g. when the app is
   // hidden. A user who has signed back in meanwhile keeps theirs.
-  if (userId && getCurrentUser()?.id !== userId) songDraftStore.clearUser(userId);
+  if (userId && getCurrentUser()?.id !== userId) {
+    songDraftStore.clearUser(userId);
+    activityStore.clear(userId);
+    clearRunFormsForUser(userId);
+  }
 }
 
 /** Sends the supplied credentials to end their server-side session. */

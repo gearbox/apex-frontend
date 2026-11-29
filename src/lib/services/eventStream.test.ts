@@ -23,6 +23,11 @@ import { pushNudge } from '$lib/stores/pushNudge.svelte';
 import { fetchPendingPaymentTransactions } from './pendingPaymentReconciliation';
 import { clearAuth, setAuth } from '$lib/stores/auth';
 import { makeUserProfile } from '../../mocks/factories/user';
+import { makeRun, makeTrackDetail } from '../../mocks/factories/studio';
+import { activityStore } from '$lib/activity/activityStore';
+import { studioKeys } from '$lib/queries/studio';
+import { runKeys } from '$lib/queries/studioRuns';
+import { notifyRunFinished } from '$lib/studio/runTransitions';
 import type { components } from '$lib/api/types';
 
 type OperationResponse = components['schemas']['OperationResponse'];
@@ -1456,5 +1461,190 @@ describe('EventStreamService — gpu_session.status_changed dismissal on termina
     expect(allToasts[0].type).toBe('warning');
 
     svc.dispose();
+  });
+});
+
+describe('EventStreamService — finished studio runs', () => {
+  const frame = {
+    run_id: 'run-1',
+    track_id: 'track-1',
+    kind: 'plan',
+    status: 'succeeded',
+    stage: null,
+    revision: 5,
+    error_code: null,
+  };
+  let client: QueryClient;
+  let service: EventStreamService | null = null;
+
+  beforeEach(() => {
+    // Earlier blocks in this file leave fake timers installed.
+    vi.useRealTimers();
+    localStorage.clear();
+    authenticate('user-a');
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(
+      studioKeys.track('track-1'),
+      makeTrackDetail({ id: 'track-1', library_project_id: 'project-1', title: 'Song' }),
+    );
+  });
+
+  afterEach(() => {
+    service?.dispose();
+    service = null;
+    client.clear();
+    vi.useRealTimers();
+    clearAuth();
+    localStorage.clear();
+  });
+
+  const activeRun = (id: string, revision: number) =>
+    makeRun({ id, track_id: 'track-1', status: 'running', revision });
+
+  const finishedRun = (id: string, revision: number) =>
+    makeRun({
+      id,
+      track_id: 'track-1',
+      status: 'succeeded',
+      stage: null,
+      revision,
+      finished_at: '2026-11-28T10:00:00Z',
+    });
+
+  /** A run cached only in its track's list: no panel or result sheet is mounted. */
+  function cacheInTrackList(run: components['schemas']['RunOut']): void {
+    client.setQueryData(runKeys.runs('track-1'), {
+      pages: [{ items: [run], limit: 10, has_more: false, next_cursor: null }],
+      pageParams: [null],
+    });
+  }
+
+  const recorded = () => activityStore.list('user-a').map((entry) => entry.runId);
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+  it('reconciliation after reconnect announces runs that finished while away', async () => {
+    cacheInTrackList(activeRun('run-1', 4));
+    server.use(
+      http.get('http://localhost:8000/v1/studio/runs/run-1', () =>
+        HttpResponse.json(finishedRun('run-1', 5)),
+      ),
+    );
+    service = new EventStreamService({ queryClient: client, userId: 'user-a' });
+
+    await service.connect();
+
+    await vi.waitFor(() => expect(recorded()).toEqual(['run-1']));
+    expect(activityStore.list('user-a')[0]).toMatchObject({
+      status: 'succeeded',
+      read: false,
+      at: '2026-11-28T10:00:00Z',
+      projectId: 'project-1',
+    });
+    expect(get(toasts)).toHaveLength(1);
+    expect(get(toasts)[0]?.action?.href).toBe('/app/studio/project-1/tracks/track-1?run=run-1');
+
+    // The frame the outage delayed arrives afterwards and adds nothing.
+    MockEventSource.instances[0]._emit('studio.run.updated', frame);
+    await flush();
+    expect(recorded()).toEqual(['run-1']);
+    expect(get(toasts)).toHaveLength(1);
+  });
+
+  it('a terminal frame is announced once, including for a run this tab never cached', async () => {
+    server.use(
+      http.get('http://localhost:8000/v1/studio/runs/run-1', () =>
+        HttpResponse.json(finishedRun('run-1', 5)),
+      ),
+    );
+    service = new EventStreamService({ queryClient: client, userId: 'user-a' });
+    await service.connect();
+
+    MockEventSource.instances[0]._emit('studio.run.updated', frame);
+    MockEventSource.instances[0]._emit('studio.run.updated', frame);
+
+    await vi.waitFor(() => expect(recorded()).toEqual(['run-1']));
+    await flush();
+    expect(get(toasts)).toHaveLength(1);
+  });
+
+  it('while disconnected, active runs are refetched every 5 s without any mounted panel and stop when none are active', async () => {
+    // Only the interval is faked: MSW and the fetch stack keep their real timeouts.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    let reads = 0;
+    server.use(
+      http.get('http://localhost:8000/v1/studio/runs/:runId', ({ params }) => {
+        reads += 1;
+        const id = String(params.runId);
+        return HttpResponse.json(
+          reads === 1 ? activeRun(id, 2) : finishedRun(id, reads === 2 ? 3 : 9),
+        );
+      }),
+    );
+    cacheInTrackList(activeRun('run-1', 1));
+    service = new EventStreamService({ queryClient: client, userId: 'user-a' });
+    const settled = async (count: number) => {
+      await vi.waitFor(() => {
+        expect(reads).toBe(count);
+        expect(client.isFetching()).toBe(0);
+      });
+    };
+
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(reads).toBe(0);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await settled(1);
+    expect(recorded()).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    await settled(2);
+    await vi.waitFor(() => expect(recorded()).toEqual(['run-1']));
+
+    // Nothing is active any more, so there is nothing to ask for.
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(reads).toBe(2);
+
+    // A connected stream delivers updates itself.
+    setEventStreamStatus('connected');
+    client.setQueryData(runKeys.run('run-2'), activeRun('run-2', 1));
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(reads).toBe(2);
+
+    // The watcher resumes when the stream drops again.
+    setEventStreamStatus('fallback');
+    await vi.advanceTimersByTimeAsync(5_000);
+    await settled(3);
+    await vi.waitFor(() => expect(recorded()).toContain('run-2'));
+
+    // A destroyed service never polls again.
+    client.setQueryData(runKeys.run('run-3'), activeRun('run-3', 1));
+    service.dispose();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(reads).toBe(3);
+  });
+
+  it('stops polling once the owning session has ended', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    cacheInTrackList(activeRun('run-1', 1));
+    service = new EventStreamService({ queryClient: client, userId: 'user-a' });
+    const fetchQuery = vi.spyOn(client, 'fetchQuery');
+
+    authenticate('user-b');
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    expect(fetchQuery).not.toHaveBeenCalled();
+  });
+
+  it('the finished-run listener is removed on destroy', async () => {
+    service = new EventStreamService({ queryClient: client, userId: 'user-a' });
+    // The subscription outlives connections: polling must still announce while disconnected.
+    service.disconnect();
+    notifyRunFinished({ id: 'run-1', track_id: 'track-1', kind: 'plan', status: 'succeeded' });
+    await vi.waitFor(() => expect(recorded()).toEqual(['run-1']));
+
+    service.dispose();
+    notifyRunFinished({ id: 'run-2', track_id: 'track-1', kind: 'plan', status: 'succeeded' });
+    await flush();
+
+    expect(recorded()).toEqual(['run-1']);
   });
 });

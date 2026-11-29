@@ -5,6 +5,9 @@ type GpuSessionStatus = components['schemas']['GpuSessionStatus'];
 type DeploymentStatus = components['schemas']['DeploymentStatus'];
 type ModelType = components['schemas']['ModelType'];
 type OperationResponse = components['schemas']['OperationResponse'];
+type StudioRunKind = components['schemas']['StudioRunKind'];
+type StudioRunStatus = components['schemas']['StudioRunStatus'];
+type StudioRunStage = components['schemas']['StudioRunStage'];
 
 /* ─── SSE Event Names ─── */
 export const SSE_EVENTS = {
@@ -16,6 +19,7 @@ export const SSE_EVENTS = {
   GPU_SESSION_DEPLOYMENT_STATUS: 'gpu_session.deployment_status_changed',
   GPU_SESSION_OPERATION_UPDATED: 'gpu_session.operation_updated',
   GPU_SESSION_CREDIT_WARNING: 'gpu_session.credit_warning',
+  STUDIO_RUN_UPDATED: 'studio.run.updated',
 } as const;
 
 /* ─── Payload Interfaces ─── */
@@ -89,6 +93,16 @@ export interface GpuSessionCreditWarningPayload {
   minutes_remaining: number;
   terminate_at: string | null;
   balance: number;
+}
+
+export interface StudioRunUpdatedPayload {
+  run_id: string;
+  track_id: string;
+  kind: StudioRunKind;
+  status: StudioRunStatus;
+  stage: StudioRunStage | null;
+  revision: number;
+  error_code: string | null;
 }
 
 /* ─── Type Guards ─── */
@@ -182,6 +196,28 @@ export function isGpuSessionCreditWarningPayload(d: unknown): d is GpuSessionCre
     'level' in d &&
     'minutes_remaining' in d &&
     'balance' in d
+  );
+}
+
+export function isStudioRunUpdatedPayload(data: unknown): data is StudioRunUpdatedPayload {
+  if (!isRecord(data)) return false;
+  const kinds: readonly string[] = ['plan', 'lyrics', 'revise_lyrics'];
+  const statuses: readonly string[] = ['queued', 'running', 'succeeded', 'failed', 'cancelled'];
+  const stages: readonly string[] = ['context', 'drafting', 'validating', 'revising', 'saving'];
+  return (
+    typeof data.run_id === 'string' &&
+    data.run_id.length > 0 &&
+    typeof data.track_id === 'string' &&
+    data.track_id.length > 0 &&
+    typeof data.kind === 'string' &&
+    kinds.includes(data.kind) &&
+    typeof data.status === 'string' &&
+    statuses.includes(data.status) &&
+    (data.stage === null || (typeof data.stage === 'string' && stages.includes(data.stage))) &&
+    typeof data.revision === 'number' &&
+    Number.isInteger(data.revision) &&
+    data.revision > 0 &&
+    isNullableString(data.error_code)
   );
 }
 
