@@ -146,7 +146,7 @@ describe('what a submission sends', () => {
     expect(received[0]?.body).toMatchObject({ lyrics_version_id: 'lyrics-1', targets });
   });
 
-  it('a submit that resolves after the sheet closed only toasts', async () => {
+  it('a late acceptance after the sheet closed clears an unchanged draft and toasts', async () => {
     const gate = deferred<void>();
     const received = serveSubmissions(async () => {
       await gate.promise;
@@ -156,6 +156,7 @@ describe('what a submission sends', () => {
     await type('Brief', 'A plan brief');
     submitForm();
     await waitFor(() => expect(received).toHaveLength(1));
+    const forms = view.props.forms;
 
     view.unmount();
     gate.resolve(undefined);
@@ -167,6 +168,8 @@ describe('what a submission sends', () => {
     );
     expect(view.props.onsuccess).not.toHaveBeenCalled();
     expect(view.props.onclose).not.toHaveBeenCalled();
+    expect(forms.plan.brief).toBe('');
+    expect(forms.pending).toBeNull();
   });
 
   it('a deleted input version shows the version message and keeps the sheet', async () => {
@@ -200,12 +203,13 @@ describe('what a submission sends', () => {
 });
 
 describe('idempotency', () => {
-  it('retry after a network error reuses the Idempotency-Key', async () => {
+  it('pending is released after a failed submission and the retry keeps the same key', async () => {
     const received = serveSubmissions(() => HttpResponse.error(), accepted);
     const view = mount();
     await type('Brief', 'A plan brief');
     submitForm();
     await screen.findByRole('alert');
+    expect(view.props.forms.pending).toBeNull();
 
     submitForm();
 
@@ -214,6 +218,7 @@ describe('idempotency', () => {
     expect(received[1]).toEqual(received[0]);
     expect(view.props.onclose).toHaveBeenCalledTimes(1);
     expect(view.props.forms.plan.brief).toBe('');
+    expect(view.props.forms.pending).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -268,21 +273,95 @@ describe('a submission belongs to the kind it was made for', () => {
     });
   });
 
-  it('the kind tabs are disabled while a submission is pending', async () => {
-    const { received, release } = pendingSubmission(serverError);
-    await type('Brief', 'A plan brief');
-    expect(tab('Lyrics').disabled).toBe(false);
+  it('locks every control and the kind tabs while a submission is pending', async () => {
+    const gate = deferred<void>();
+    const received = serveSubmissions(async () => {
+      await gate.promise;
+      return accepted();
+    });
+    server.use(
+      http.get(`${BASE}/v1/studio/artists/artist-1/memories`, () =>
+        HttpResponse.json({
+          items: [makeMemory({ id: 'memory-1', artist_id: 'artist-1', title: 'Pinned memory' })],
+          limit: 30,
+          has_more: false,
+          next_cursor: null,
+        }),
+      ),
+    );
+    const forms = getRunForms('user-1', 't1');
+    forms.lyrics.language = 'en';
+    const view = mount({ kind: 'lyrics', artistId: 'artist-1', forms });
+    await screen.findByText('Pinned memory');
+    await type(/Brief/u, 'A lyrics brief');
     submitForm();
     await waitFor(() => expect(received).toHaveLength(1));
 
+    const form = screen.getByRole('dialog').querySelector('form')!;
+    expect(form.getAttribute('aria-busy')).toBe('true');
+    expect(form.querySelector('fieldset')?.disabled).toBe(true);
+    for (const control of form.querySelectorAll('input, textarea, button')) {
+      expect(control.matches(':disabled')).toBe(true);
+    }
     for (const name of ['Plan', 'Lyrics', 'Revise'] as const) expect(tab(name).disabled).toBe(true);
+
+    gate.resolve(undefined);
+    await waitFor(() => expect(view.props.forms.pending).toBeNull());
+  });
+
+  it('a sheet mounted during a pending submission is locked and shows Submitting', async () => {
+    const gate = deferred<void>();
+    const received = serveSubmissions(async () => {
+      await gate.promise;
+      return accepted();
+    });
+    const first = mount();
+    const forms = first.props.forms;
+    await type('Brief', 'A plan brief');
     submitForm();
-    release();
+    await waitFor(() => expect(received).toHaveLength(1));
+    first.unmount();
+
+    const second = mount({ forms });
+    const submitButton = screen.getByRole('button', { name: 'Submitting…' }) as HTMLButtonElement;
+    expect(submitButton.disabled).toBe(true);
+    expect((screen.getByLabelText('Brief') as HTMLTextAreaElement).matches(':disabled')).toBe(true);
+    expect(forms.pending).not.toBeNull();
+
+    gate.resolve(undefined);
+    await waitFor(() => expect(forms.pending).toBeNull());
+    second.unmount();
+  });
+
+  it('an edit made outside the sheet during a pending submission survives acceptance', async () => {
+    const gate = deferred<void>();
+    const received = serveSubmissions(async () => {
+      await gate.promise;
+      return accepted();
+    });
+    const view = mount();
+    const forms = view.props.forms;
+    await type('Brief', 'Submitted brief');
+    submitForm();
+    await waitFor(() => expect(received).toHaveLength(1));
+    forms.plan.brief = 'Edit from another entry point';
+
+    gate.resolve(undefined);
+
+    await waitFor(() => expect(view.props.onsuccess).toHaveBeenCalledTimes(1));
+    expect(forms.plan.brief).toBe('Edit from another entry point');
+    expect(forms.pending).toBeNull();
+  });
+
+  it('a validation error does not leave the form locked', async () => {
+    const forms = getRunForms('user-validation', 't1');
+    const view = mount({ kind: 'lyrics', forms });
+    submitForm();
 
     await screen.findByRole('alert');
-    for (const name of ['Plan', 'Lyrics', 'Revise'] as const)
-      expect(tab(name).disabled).toBe(false);
-    expect(received).toHaveLength(1);
+    expect(forms.pending).toBeNull();
+    expect(screen.getByRole('button', { name: 'Write lyrics' }).matches(':disabled')).toBe(false);
+    expect(view.props.onclose).not.toHaveBeenCalled();
   });
 
   it('a failed submission is remembered under the submitted kind', async () => {

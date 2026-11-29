@@ -21,10 +21,12 @@
 
   let {
     trackId,
+    startBlocked,
     onview,
     onretry,
   }: {
     trackId: string;
+    startBlocked: boolean;
     onview: (run: StudioRun) => void;
     onretry: (kind: RunKind, run: StudioRun) => void;
   } = $props();
@@ -108,6 +110,7 @@
             oncancel={cancelRun}
             {onview}
             onretry={retry}
+            {startBlocked}
           />
         </div>
       {/if}
@@ -117,7 +120,7 @@
             {m.studio_runs_recent()}
           </h3>
           {#each recentRuns as run (run.id)}
-            <RunCard {run} oncancel={cancelRun} {onview} onretry={retry} />
+            <RunCard {run} oncancel={cancelRun} {onview} onretry={retry} {startBlocked} />
           {/each}
         </div>
       {:else if !activeRun}

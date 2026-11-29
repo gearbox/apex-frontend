@@ -7,6 +7,7 @@
   } from '@tanstack/svelte-query';
   import Sheet from '$lib/components/shared/Sheet.svelte';
   import SheetActions from '$lib/components/shared/SheetActions.svelte';
+  import { ApiRequestError } from '$lib/api/errors';
   import TrackDocumentView from '$lib/components/studio/TrackDocumentView.svelte';
   import RunFailure from './RunFailure.svelte';
   import { eventStreamStatus } from '$lib/stores/eventStream';
@@ -30,6 +31,7 @@
     trackId,
     artistId,
     forms,
+    startBlocked,
     currentPlanVersionId,
     currentLyricsVersionId,
     onclose,
@@ -41,6 +43,7 @@
     trackId: string;
     artistId: string | null;
     forms: RunForms;
+    startBlocked: boolean;
     currentPlanVersionId: string | null;
     currentLyricsVersionId: string | null;
     onclose: () => void;
@@ -63,9 +66,12 @@
         : run.data.result_lyrics_version_id
       : null,
   );
+  const isNotFound = (error: unknown) =>
+    error instanceof ApiRequestError && error.status_code === 404;
   const resultVersion = createQuery(() => ({
     ...versionQueryOptions(resultVersionId ?? ''),
     enabled: Boolean(resultVersionId),
+    retry: (count: number, error: unknown) => !isNotFound(error) && count < 1,
   }));
   const resultLyrics = $derived(resultVersion.data?.kind === 'lyrics' ? resultVersion.data : null);
   const resultPlan = $derived(resultVersion.data?.kind === 'plan' ? resultVersion.data : null);
@@ -73,6 +79,21 @@
     ...versionQueryOptions(resultLyrics?.based_on_plan_version_id ?? ''),
     enabled: Boolean(resultLyrics),
   }));
+  let resultRemoved = $derived(
+    run.data?.status === 'succeeded' &&
+      ((resultVersionId === null && !run.isFetching) || isNotFound(resultVersion.error)),
+  );
+  let resultConfirming = $derived(
+    run.data?.status === 'succeeded' && resultVersionId === null && run.isFetching,
+  );
+  let resultLoadError = $derived(
+    resultVersion.isLoadingError ||
+      basedOnPlan.isLoadingError ||
+      (run.data?.status === 'succeeded' &&
+        resultVersionId !== null &&
+        !resultVersion.isPending &&
+        !resultVersion.data),
+  );
   const setCurrent = createMutation(() =>
     setCurrentMutationOptions(queryClient, projectId, trackId),
   );
@@ -92,6 +113,11 @@
   let revisionUnchanged = $derived(
     run.data?.warnings.some((warning) => warning.code === 'revision_unchanged') ?? false,
   );
+
+  function retryResult(): void {
+    if (resultVersion.isLoadingError) void resultVersion.refetch();
+    if (basedOnPlan.isLoadingError) void basedOnPlan.refetch();
+  }
 
   async function adoptPlan(planId: string, detach: boolean): Promise<void> {
     const captured = session.capture();
@@ -175,11 +201,11 @@
       <div class="flex items-start justify-between gap-4">
         <div>
           <h2 class="font-display text-xl font-semibold">{m.studio_run_result_title()}</h2>
-          <p class="mt-1 text-sm text-text-muted">
-            {m.studio_run_version_label({
-              version: String(resultVersion.data?.version_number ?? ''),
-            })}
-          </p>
+          {#if resultVersion.data}
+            <p class="mt-1 text-sm text-text-muted">
+              {m.studio_run_version_label({ version: String(resultVersion.data.version_number) })}
+            </p>
+          {/if}
         </div>
         <div class="flex shrink-0 items-center gap-3">
           <a class="text-sm text-accent underline" href={studioTrackHistory(projectId, trackId)}
@@ -198,6 +224,15 @@
         <RunFailure run={run.data} {artistId} {forms} />
       {:else if run.data.status === 'cancelled'}
         <p class="mt-4 text-sm">{m.studio_run_status_cancelled()} · {m.studio_run_refunded()}</p>
+      {:else if resultConfirming}
+        <p role="status" class="mt-4 text-sm text-text-muted">{m.common_loading()}</p>
+      {:else if run.data.status === 'succeeded' && resultVersionId !== null && resultVersion.isPending}
+        <p role="status" class="mt-4 text-sm text-text-muted">{m.common_loading()}</p>
+      {:else if resultRemoved}
+        <div class="mt-4 rounded-lg bg-surface p-4" role="status">
+          <h3 class="font-semibold">{m.studio_run_result_removed_title()}</h3>
+          <p class="mt-1 text-sm text-text-muted">{m.studio_run_result_removed()}</p>
+        </div>
       {:else if resultPlan}
         <div class="mt-5">
           <TrackDocumentView plan={resultPlan.content} lyrics={null} emptyLyrics="" />
@@ -219,6 +254,7 @@
             <button
               type="button"
               class="rounded-lg border border-border px-4 py-2"
+              disabled={startBlocked}
               onclick={() => onwriteLyrics(resultPlan.id)}
               >{m.studio_run_write_lyrics_with_ai()}</button
             >
@@ -259,13 +295,13 @@
           </div>
         {/if}
       {/if}
-      {#if run.data.status === 'succeeded' && run.data.warnings.some((warning) => warning.code === 'parent_version_replaced')}
+      {#if !resultRemoved && run.data.status === 'succeeded' && run.data.warnings.some((warning) => warning.code === 'parent_version_replaced')}
         <p class="mt-4 text-sm text-text-muted">{m.studio_run_warning_parent_replaced()}</p>
       {/if}
-      {#if run.data.status === 'succeeded' && run.data.warnings.some((warning) => warning.code === 'revision_incomplete')}
+      {#if !resultRemoved && run.data.status === 'succeeded' && run.data.warnings.some((warning) => warning.code === 'revision_incomplete')}
         <p class="mt-2 text-sm text-text-muted">{m.studio_run_warning_revision_incomplete()}</p>
       {/if}
-      {#if run.data.status === 'succeeded' && run.data.warnings.some((warning) => warning.code === 'pinned_memory_unavailable')}
+      {#if !resultRemoved && run.data.status === 'succeeded' && run.data.warnings.some((warning) => warning.code === 'pinned_memory_unavailable')}
         {@const warning = run.data.warnings.find(
           (item) => item.code === 'pinned_memory_unavailable',
         )}
@@ -273,8 +309,11 @@
           {m.studio_run_warning_pinned_memory({ count: String(warning?.count ?? 0) })}
         </p>
       {/if}
-      {#if resultVersion.isLoadingError || (run.data.status === 'succeeded' && resultVersionId && !resultVersion.data)}
+      {#if !resultRemoved && resultLoadError}
         <p role="alert" class="mt-4 text-sm text-danger">{m.studio_run_result_load_error()}</p>
+        <button type="button" class="mt-2 text-sm text-accent underline" onclick={retryResult}
+          >{m.studio_retry()}</button
+        >
       {/if}
       {#if actionError}<p role="alert" class="mt-3 text-sm text-danger">{actionError}</p>{/if}
     {/if}

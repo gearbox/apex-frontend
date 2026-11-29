@@ -90,6 +90,25 @@ function invalidateResultVersions(
   });
 }
 
+/** The server keeps the run and clears its result id; re-read every cached run that names it. */
+export function invalidateRunsForDeletedVersion(
+  queryClient: QueryClient,
+  trackId: string,
+  versionId: string,
+): void {
+  void queryClient.invalidateQueries({ queryKey: runKeys.runs(trackId) });
+  void queryClient.invalidateQueries({
+    predicate: (query) => {
+      if (query.queryKey[0] !== studioKeys.all[0] || query.queryKey[1] !== 'run') return false;
+      const run = query.state.data as Run | undefined;
+      return (
+        run?.track_id === trackId &&
+        (run.result_plan_version_id === versionId || run.result_lyrics_version_id === versionId)
+      );
+    },
+  });
+}
+
 /**
  * The single writer for REST runs: a run read, a submit or cancel response, or an item of a runs
  * page. For a page item the page itself becomes the list cache, so only a cached detail is

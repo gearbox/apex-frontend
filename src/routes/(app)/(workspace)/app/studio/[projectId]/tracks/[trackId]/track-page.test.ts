@@ -416,6 +416,253 @@ describe('planner runs on the track page', () => {
     client.clear();
   });
 
+  it('Try again is disabled while another run is active and the draft is untouched', async () => {
+    const forms = getRunForms('user-1', 't');
+    forms.plan.brief = 'my unsent draft';
+    server.use(
+      http.get(`${BASE}/v1/studio/runs/run-active`, () =>
+        HttpResponse.json(makeRun({ id: 'run-active', track_id: 't', status: 'running' })),
+      ),
+    );
+    const client = show();
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/t/runs`, () =>
+        runsPage([
+          makeRun({ id: 'run-active', track_id: 't', status: 'running' }),
+          makeRun({ id: 'run-failed', track_id: 't', status: 'failed' }),
+        ]),
+      ),
+    );
+    await client.refetchQueries({ queryKey: studioKeys.runs('t') });
+
+    const failedCard = await waitFor(() => {
+      const card = document.querySelector<HTMLElement>('[data-run-id="run-failed"]');
+      expect(card).toBeTruthy();
+      return card!;
+    });
+    const retry = within(failedCard).getByRole('button', {
+      name: 'Try again',
+    }) as HTMLButtonElement;
+    expect(retry.disabled).toBe(true);
+    await fireEvent.click(retry);
+
+    expect(forms.plan.brief).toBe('my unsent draft');
+    expect(screen.queryByRole('dialog', { name: 'Plan with AI' })).toBeNull();
+    client.clear();
+  });
+
+  it('the AI button and Try again are disabled while a submission is pending', async () => {
+    let release!: () => void;
+    let started!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const requested = new Promise<void>((resolve) => (started = resolve));
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: scrollIntoView,
+    });
+    const forms = getRunForms('user-1', 't');
+    forms.plan.brief = 'A plan brief';
+    server.use(
+      http.post(`${BASE}/v1/studio/tracks/t/runs`, async () => {
+        started();
+        await gate;
+        return HttpResponse.json(makeRun({ id: 'run-new', track_id: 't', status: 'queued' }), {
+          status: 202,
+        });
+      }),
+      http.get(`${BASE}/v1/studio/runs/run-new`, () =>
+        HttpResponse.json(makeRun({ id: 'run-new', track_id: 't', status: 'queued' })),
+      ),
+    );
+    const client = show();
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/t/runs`, () =>
+        runsPage([makeRun({ id: 'run-failed', track_id: 't', status: 'failed' })]),
+      ),
+    );
+    await client.refetchQueries({ queryKey: studioKeys.runs('t') });
+    await fireEvent.click(await screen.findByRole('button', { name: 'AI' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Plan with AI' });
+    await fireEvent.click(dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!);
+    await requested;
+
+    expect((screen.getByRole('button', { name: 'AI' }) as HTMLButtonElement).disabled).toBe(true);
+    const card = document.querySelector<HTMLElement>('[data-run-id="run-failed"]')!;
+    expect(
+      (within(card).getByRole('button', { name: 'Try again' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(forms.pending).not.toBeNull();
+
+    release();
+    await waitFor(() => expect(forms.pending).toBeNull());
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+    if (originalScrollIntoView) {
+      Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+        configurable: true,
+        value: originalScrollIntoView,
+      });
+    } else {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+    }
+    client.clear();
+  });
+
+  it('Write lyrics with AI is disabled while a run is active', async () => {
+    const completed = makeRun({
+      id: 'run-completed',
+      track_id: 't',
+      kind: 'plan',
+      status: 'succeeded',
+      result_plan_version_id: 'plan-result',
+    });
+    const active = makeRun({ id: 'run-active', track_id: 't', status: 'running' });
+    const deepLink = pageValue('t');
+    deepLink.url.searchParams.set('run', completed.id);
+    state.setPage?.(deepLink);
+    server.use(
+      http.get(`${BASE}/v1/studio/runs/run-completed`, () => HttpResponse.json(completed)),
+      http.get(`${BASE}/v1/studio/versions/plan-result`, () =>
+        HttpResponse.json(makePlanVersion({ id: 'plan-result', track_id: 't' })),
+      ),
+      http.get(`${BASE}/v1/studio/runs/run-active`, () => HttpResponse.json(active)),
+      http.put(`${BASE}/v1/studio/tracks/t/current`, () =>
+        HttpResponse.json(makeTrack({ id: 't', library_project_id: 'p' })),
+      ),
+    );
+    const client = show();
+    server.use(http.get(`${BASE}/v1/studio/tracks/t/runs`, () => runsPage([active])));
+    await client.refetchQueries({ queryKey: studioKeys.runs('t') });
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'Use this plan' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Write lyrics with AI' })).toBeTruthy(),
+    );
+    const writeLyrics = screen.getByRole('button', {
+      name: 'Write lyrics with AI',
+    }) as HTMLButtonElement;
+    expect(writeLyrics.disabled).toBe(true);
+    await fireEvent.click(writeLyrics);
+    expect(screen.queryByRole('dialog', { name: 'Plan with AI' })).toBeNull();
+    client.clear();
+  });
+
+  it('Activity / ?run= deep link to a run with a deleted result shows the removed state', async () => {
+    const deleted = makeRun({
+      id: 'run-deleted',
+      track_id: 't',
+      status: 'succeeded',
+      result_plan_version_id: null,
+    });
+    const deepLink = pageValue('t');
+    deepLink.url.searchParams.set('run', deleted.id);
+    state.setPage?.(deepLink);
+    server.use(http.get(`${BASE}/v1/studio/runs/run-deleted`, () => HttpResponse.json(deleted)));
+    const client = show();
+
+    expect(await screen.findByRole('heading', { name: 'This result was deleted' })).toBeTruthy();
+    expect(screen.queryByText(/^Version v/u)).toBeNull();
+    client.clear();
+  });
+
+  it('changing ?run= while the result sheet is open resets its confirmation and errors', async () => {
+    const currentPlan = makePlanVersion({ id: 'current-plan', track_id: 't' });
+    const currentLyrics = makeLyricsVersion({
+      id: 'current-lyrics',
+      track_id: 't',
+      based_on_plan_version_id: currentPlan.id,
+    });
+    let latestTrack = makeTrackDetail({
+      id: 't',
+      library_project_id: 'p',
+      current_plan_version_id: currentPlan.id,
+      current_plan: currentPlan,
+    });
+    const runA = makeRun({
+      id: 'run-A',
+      track_id: 't',
+      status: 'succeeded',
+      result_plan_version_id: 'result-A',
+    });
+    const runB = makeRun({
+      id: 'run-B',
+      track_id: 't',
+      status: 'succeeded',
+      result_plan_version_id: 'result-B',
+    });
+    const deepLink = pageValue('t');
+    deepLink.url.searchParams.set('run', runA.id);
+    state.setPage?.(deepLink);
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/t`, () => HttpResponse.json(latestTrack)),
+      http.get(`${BASE}/v1/studio/runs/run-A`, () => HttpResponse.json(runA)),
+      http.get(`${BASE}/v1/studio/runs/run-B`, () => HttpResponse.json(runB)),
+      http.get(`${BASE}/v1/studio/versions/result-A`, () =>
+        HttpResponse.json(
+          makePlanVersion({
+            id: 'result-A',
+            track_id: 't',
+            content: {
+              title: 'Song',
+              instrumental: false,
+              references: [],
+              sections: [{ id: 'a', kind: 'verse', label: 'Result A verse' }],
+            },
+          }),
+        ),
+      ),
+      http.get(`${BASE}/v1/studio/versions/result-B`, () =>
+        HttpResponse.json(
+          makePlanVersion({
+            id: 'result-B',
+            track_id: 't',
+            content: {
+              title: 'Song',
+              instrumental: false,
+              references: [],
+              sections: [{ id: 'b', kind: 'chorus', label: 'Result B chorus' }],
+            },
+          }),
+        ),
+      ),
+      http.put(`${BASE}/v1/studio/tracks/t/current`, () => {
+        latestTrack = makeTrackDetail({
+          id: 't',
+          library_project_id: 'p',
+          current_plan_version_id: currentPlan.id,
+          current_lyrics_version_id: currentLyrics.id,
+          current_plan: currentPlan,
+          current_lyrics: currentLyrics,
+        });
+        return HttpResponse.json(
+          { error: 'server_error', message: 'failed', status_code: 500 },
+          { status: 500 },
+        );
+      }),
+    );
+    const client = show();
+    await screen.findByText('Result A verse');
+    await fireEvent.click(screen.getByRole('button', { name: 'Use this plan' }));
+    expect(await screen.findByText('Could not make this result current.')).toBeTruthy();
+    await waitFor(() =>
+      expect(
+        client.getQueryData<ReturnType<typeof makeTrackDetail>>(studioKeys.track('t')),
+      ).toMatchObject({ current_lyrics_version_id: currentLyrics.id }),
+    );
+    await fireEvent.click(screen.getByRole('button', { name: 'Use this plan' }));
+    expect(screen.getByRole('dialog', { name: 'Use this result?' })).toBeTruthy();
+
+    const next = pageValue('t');
+    next.url.searchParams.set('run', runB.id);
+    state.setPage?.(next);
+
+    expect(await screen.findByText('Result B chorus')).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Use this result?' })).toBeNull();
+    expect(screen.queryByText('Could not make this result current.')).toBeNull();
+    client.clear();
+  });
+
   it('after a version-not-found submit the AI action and panel stay', async () => {
     const plan = makePlanVersion({ id: 'plan-deleted', track_id: 't' });
     server.use(

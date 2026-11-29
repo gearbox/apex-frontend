@@ -1399,6 +1399,8 @@
   "studio_run_unavailable_title": "Этот запуск недоступен",
   "studio_run_waiting_result": "Запуск ещё выполняется. Результат появится здесь после завершения.",
   "studio_run_result_load_error": "Запуск завершён, но результат не удалось загрузить. Повторите попытку.",
+  "studio_run_result_removed_title": "Этот результат удалён",
+  "studio_run_result_removed": "Запуск завершён, но версия с результатом позже была удалена из истории. Сам запуск сохранён. Запустите ИИ снова, чтобы получить новый результат.",
   "studio_run_version_label": "Версия v{version}",
   "studio_run_open_history": "Открыть историю",
   "studio_run_use_plan": "Использовать план",

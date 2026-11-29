@@ -10,6 +10,12 @@ interface FailedRunSubmission {
   body: RunRequest;
 }
 
+interface PendingRunSubmission {
+  kind: RunKind;
+  /** The form values before the request starts, used to preserve edits made in flight. */
+  draft: string;
+}
+
 function commonDefaults() {
   return { memoryIds: [] as string[], autoFill: true };
 }
@@ -35,6 +41,8 @@ export class RunForms {
     maxSyllables: '',
     avoidWords: [],
   });
+  /** One in-flight submission for this track, shared by every mounted run sheet. */
+  pending = $state<PendingRunSubmission | null>(null);
   // Request bookkeeping, never rendered. It stays plain: a `$state` proxy cannot be
   // structured-cloned, and a retried payload is cloned again once the server accepts it.
   private failed: Partial<Record<RunKind, FailedRunSubmission>> = {};
@@ -45,6 +53,20 @@ export class RunForms {
 
   form(kind: RunKind): RunFormValues[RunKind] {
     return this[kind];
+  }
+
+  draftOf(kind: RunKind): string {
+    return JSON.stringify($state.snapshot(this[kind]));
+  }
+
+  begin(kind: RunKind): PendingRunSubmission {
+    if (this.pending) throw new Error('A run submission is already pending for this track');
+    this.pending = { kind, draft: this.draftOf(kind) };
+    return this.pending;
+  }
+
+  settle(): void {
+    this.pending = null;
   }
 
   retry(kind: RunKind, snapshot: string): FailedRunSubmission | undefined {
@@ -117,7 +139,16 @@ export class RunForms {
     this.failed[kind] = submission;
   }
 
-  clear(kind: RunKind): void {
+  clearIfUnchanged(kind: RunKind, draft: string): boolean {
+    if (this.draftOf(kind) !== draft) {
+      delete this.failed[kind];
+      return false;
+    }
+    this.clear(kind);
+    return true;
+  }
+
+  private clear(kind: RunKind): void {
     const old = this[kind];
     const common = { memoryIds: [...old.memoryIds], autoFill: old.autoFill };
     if (kind === 'plan') this.plan = { ...common, brief: '', language: '' };

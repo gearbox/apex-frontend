@@ -15,11 +15,13 @@
     oncancel,
     onview,
     onretry,
+    startBlocked,
   }: {
     run: StudioRun;
     oncancel: (run: StudioRun) => void;
     onview: (run: StudioRun) => void;
     onretry: (run: StudioRun) => void;
+    startBlocked: boolean;
   } = $props();
 
   let now = $state(Date.now());
@@ -99,6 +101,8 @@
       <button
         type="button"
         class="rounded-lg border border-border px-3 py-2 text-sm font-medium"
+        disabled={startBlocked}
+        title={startBlocked ? m.studio_run_in_progress() : undefined}
         onclick={() => onretry(run)}
       >
         {m.studio_run_try_again()}

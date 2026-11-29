@@ -65,7 +65,10 @@ let client: QueryClient;
 
 beforeEach(() => {
   client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    defaultOptions: {
+      queries: { retry: false, retryDelay: 0 },
+      mutations: { retry: false },
+    },
   });
 });
 
@@ -100,6 +103,7 @@ function mount(overrides: Partial<Props> = {}) {
     trackId: 't',
     artistId: null,
     forms: getRunForms('user-1', 't'),
+    startBlocked: false,
     currentPlanVersionId: 'plan-v1',
     currentLyricsVersionId: 'lyrics-v1',
     onclose: vi.fn(),
@@ -177,6 +181,115 @@ describe('a finished result', () => {
     } finally {
       service.dispose();
     }
+  });
+});
+
+describe('deleted run results', () => {
+  it('a succeeded plan run whose result was deleted shows the removed state', async () => {
+    serve(planRun({ result_plan_version_id: null }));
+    mount();
+
+    expect(await screen.findByRole('heading', { name: 'This result was deleted' })).toBeTruthy();
+    expect(screen.getByText(/The run itself is kept/u)).toBeTruthy();
+    expect(screen.queryByText(/^Version v/u)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('a succeeded lyrics run whose result was deleted shows the removed state', async () => {
+    serve({ ...lyricsRun(), result_lyrics_version_id: null });
+    mount();
+
+    expect(await screen.findByRole('heading', { name: 'This result was deleted' })).toBeTruthy();
+    expect(screen.getByText(/The run itself is kept/u)).toBeTruthy();
+  });
+
+  it('a revise_lyrics run whose unchanged result (the input version) was deleted shows the removed state', async () => {
+    serve(
+      planRun({
+        kind: 'revise_lyrics',
+        result_plan_version_id: null,
+        result_lyrics_version_id: null,
+      }),
+    );
+    mount();
+
+    expect(await screen.findByRole('heading', { name: 'This result was deleted' })).toBeTruthy();
+    expect(screen.getByText(/The run itself is kept/u)).toBeTruthy();
+  });
+
+  it('a result version that answers 404 shows the removed state, not the load error, and is fetched once', async () => {
+    let reads = 0;
+    serve(planRun());
+    server.use(
+      http.get(`${BASE}/v1/studio/versions/plan-v2`, () => {
+        reads += 1;
+        return HttpResponse.json(
+          { error: 'not_found', message: 'deleted', status_code: 404 },
+          { status: 404 },
+        );
+      }),
+    );
+    mount();
+
+    expect(await screen.findByRole('heading', { name: 'This result was deleted' })).toBeTruthy();
+    expect(screen.queryByText(/result could not be loaded/u)).toBeNull();
+    expect(reads).toBe(1);
+  });
+
+  it('a succeeded run patched by an event without a result id shows loading until REST confirms', async () => {
+    let finishRun!: (response: Response) => void;
+    const responseGate = new Promise<Response>((resolve) => (finishRun = resolve));
+    const eventPatched = planRun({ result_plan_version_id: null, revision: 4 });
+    client.setQueryData(runKeys.run('run-1'), eventPatched);
+    server.use(
+      http.get(`${BASE}/v1/studio/runs/run-1`, async () => await responseGate),
+      http.get(`${BASE}/v1/studio/versions/plan-v2`, () => HttpResponse.json(plan)),
+    );
+    mount();
+
+    expect(await screen.findByRole('status')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'This result was deleted' })).toBeNull();
+    finishRun(HttpResponse.json(planRun({ revision: 4 })));
+
+    expect(await screen.findByText('Opening verse')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'This result was deleted' })).toBeNull();
+  });
+
+  it('the version label is not rendered without a loaded version', async () => {
+    let finishVersion!: (response: Response) => void;
+    const responseGate = new Promise<Response>((resolve) => (finishVersion = resolve));
+    server.use(
+      http.get(`${BASE}/v1/studio/runs/run-1`, () => HttpResponse.json(planRun())),
+      http.get(`${BASE}/v1/studio/versions/plan-v2`, async () => await responseGate),
+    );
+    mount();
+
+    await screen.findByRole('status');
+    expect(screen.queryByText(/^Version v/u)).toBeNull();
+    finishVersion(HttpResponse.json(plan));
+    expect(await screen.findByText('Opening verse')).toBeTruthy();
+  });
+
+  it('the result load error offers a retry that refetches the version', async () => {
+    let reads = 0;
+    serve(planRun());
+    server.use(
+      http.get(`${BASE}/v1/studio/versions/plan-v2`, () => {
+        reads += 1;
+        return reads <= 2
+          ? HttpResponse.json(
+              { error: 'server_error', message: 'failed', status_code: 500 },
+              { status: 500 },
+            )
+          : HttpResponse.json(plan);
+      }),
+    );
+    mount();
+
+    expect(await screen.findByText(/result could not be loaded/u)).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Opening verse')).toBeTruthy();
+    expect(reads).toBe(3);
   });
 });
 

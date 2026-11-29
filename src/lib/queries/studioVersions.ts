@@ -4,6 +4,7 @@ import { ApiRequestError, parseApiError } from '$lib/api/errors';
 import type { components } from '$lib/api/types';
 import { studioKeys, studioScopes } from './studio';
 import { studioMutationKeys } from './studioTracks';
+import { invalidateRunsForDeletedVersion } from './studioRuns';
 
 type VersionPage = components['schemas']['CursorPage_src.api.schemas.studio.VersionSummary_'];
 type DocumentKind = 'plan' | 'lyrics';
@@ -201,6 +202,7 @@ export function deleteVersionMutationOptions(qc: QueryClient, projectId: string,
         );
       }
       qc.removeQueries({ queryKey: studioKeys.version(id), exact: true });
+      invalidateRunsForDeletedVersion(qc, trackId, id);
     },
     onSettled: () => reconcileTrackDocuments(qc, projectId, trackId),
   };

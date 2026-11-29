@@ -1399,6 +1399,8 @@
   "studio_run_unavailable_title": "Ovo pokretanje nije dostupno",
   "studio_run_waiting_result": "Pokretanje je i dalje u toku. Rezultat će se pojaviti ovde kada se završi.",
   "studio_run_result_load_error": "Pokretanje je završeno, ali rezultat nije moguće učitati. Pokušaj ponovo.",
+  "studio_run_result_removed_title": "Ovaj rezultat je obrisan",
+  "studio_run_result_removed": "Pokretanje je završeno, ali je verzija sa rezultatom u međuvremenu obrisana iz istorije. Samo pokretanje je sačuvano. Pokreni AI ponovo za novi rezultat.",
   "studio_run_version_label": "Verzija v{version}",
   "studio_run_open_history": "Otvori istoriju",
   "studio_run_use_plan": "Koristi ovaj plan",

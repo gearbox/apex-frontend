@@ -8,12 +8,14 @@
     artistId,
     memoryIds = $bindable(),
     autoFill = $bindable(),
+    disabled = false,
     issues = [],
     onchange,
   }: {
     artistId: string | null;
     memoryIds: CommonRunForm['memoryIds'];
     autoFill: boolean;
+    disabled?: boolean;
     issues?: Array<{ index: number; message: string }>;
     onchange?: () => void;
   } = $props();
@@ -25,6 +27,7 @@
   let items = $derived(memories.data?.pages.flatMap((page) => page.items) ?? []);
 
   function toggle(id: string, checked: boolean): void {
+    if (disabled) return;
     if (checked) {
       if (memoryIds.length >= 50 || memoryIds.includes(id)) return;
       memoryIds = [...memoryIds, id];
@@ -40,7 +43,16 @@
       <p class="text-xs text-text-muted">{m.studio_run_memory_order_hint()}</p>
     </div>
     <label class="flex items-center gap-2 text-sm">
-      <input type="checkbox" bind:checked={autoFill} onchange={() => onchange?.()} />
+      <input
+        type="checkbox"
+        checked={autoFill}
+        {disabled}
+        onchange={(event) => {
+          if (disabled) return;
+          autoFill = event.currentTarget.checked;
+          onchange?.();
+        }}
+      />
       {m.studio_run_memory_auto_fill()}
     </label>
   </div>
@@ -71,7 +83,7 @@
             id={`run-memory-${memory.id}`}
             type="checkbox"
             checked={pinIndex >= 0}
-            disabled={pinIndex < 0 && memoryIds.length >= 50}
+            disabled={disabled || (pinIndex < 0 && memoryIds.length >= 50)}
             onchange={(event) => toggle(memory.id, event.currentTarget.checked)}
           />
           <label for={`run-memory-${memory.id}`} class="min-w-0 flex-1 cursor-pointer">
@@ -96,7 +108,7 @@
       <button
         type="button"
         class="text-sm text-accent underline"
-        disabled={memories.isFetchingNextPage}
+        disabled={disabled || memories.isFetchingNextPage}
         onclick={() => void memories.fetchNextPage()}
         >{memories.isFetchingNextPage ? m.common_loading() : m.common_load_more()}</button
       >
@@ -120,6 +132,7 @@
           <button
             type="button"
             class="shrink-0 text-accent underline"
+            {disabled}
             onclick={() => toggle(id, false)}>{m.studio_run_unpin()}</button
           >
         </li>

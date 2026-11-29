@@ -74,6 +74,7 @@
   let forms = $derived(userId && id ? getRunForms(userId, id) : null);
   let runs = $derived(runsProbe.data?.pages.flatMap((page) => page.items) ?? []);
   let activeRun = $derived(runs.find((run) => isActiveRun(run)) ?? null);
+  let startBlocked = $derived(Boolean(activeRun) || forms?.pending != null);
   let runsState = $derived<RunsState>(
     $studioRunsAvailable === false
       ? 'off'
@@ -201,7 +202,7 @@
   }
 
   function openRunSheet(kind: RunKind = 'plan', context?: RunBuildContext, notice = ''): void {
-    if (activeRun) return;
+    if (startBlocked) return;
     runKind = kind;
     retryNotice = notice;
     reviseSelectionNotice = '';
@@ -300,6 +301,7 @@
   }
 
   function continueReviseSelection(): void {
+    if (startBlocked) return;
     if (!reviseSelection || (!reviseSelection.sections.size && !selectedLineCount)) return;
     const targets: RunTargets = {
       sections: [...reviseSelection.sections],
@@ -320,6 +322,7 @@
   }
 
   function retryRun(kind: RunKind, run: StudioRun): void {
+    if (startBlocked) return;
     const body = forms?.restoreForRun(run) ?? null;
     if (body?.kind === 'lyrics') {
       openRunSheet(kind, { planVersionId: body.plan_version_id ?? null, lyricsVersionId: null });
@@ -366,6 +369,7 @@
   }
 
   function openLyricsForPlan(planId: string): void {
+    if (startBlocked) return;
     clearRunParam();
     openRunSheet('lyrics', {
       planVersionId: planId,
@@ -462,8 +466,8 @@
           bind:this={aiButton}
           type="button"
           class="rounded-lg border border-accent px-3 py-2 font-semibold text-accent disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={Boolean(activeRun)}
-          title={activeRun ? m.studio_run_in_progress() : undefined}
+          disabled={startBlocked}
+          title={startBlocked ? m.studio_run_in_progress() : undefined}
           onclick={() => openRunSheet('plan')}>{m.studio_run_ai_button()}</button
         >
       {/if}
@@ -521,7 +525,7 @@
       />
     {/if}
     {#if runsState !== 'off'}
-      <RunsPanel trackId={id} onview={openRunResult} onretry={retryRun} />
+      <RunsPanel trackId={id} {startBlocked} onview={openRunResult} onretry={retryRun} />
     {/if}
     {#if exportOpen}
       <SunoExportSheet trackId={id} onclose={() => (exportOpen = false)} />
@@ -546,18 +550,21 @@
     {/if}
     {#if selectedRunId}
       {#if forms}
-        <RunResultSheet
-          runId={selectedRunId}
-          {projectId}
-          trackId={id}
-          artistId={project.data?.artist_id ?? null}
-          {forms}
-          currentPlanVersionId={track.data?.current_plan_version_id ?? null}
-          currentLyricsVersionId={track.data?.current_lyrics_version_id ?? null}
-          onclose={clearRunParam}
-          onunavailable={clearRunParam}
-          onwriteLyrics={openLyricsForPlan}
-        />
+        {#key selectedRunId}
+          <RunResultSheet
+            runId={selectedRunId}
+            {projectId}
+            trackId={id}
+            artistId={project.data?.artist_id ?? null}
+            {forms}
+            {startBlocked}
+            currentPlanVersionId={track.data?.current_plan_version_id ?? null}
+            currentLyricsVersionId={track.data?.current_lyrics_version_id ?? null}
+            onclose={clearRunParam}
+            onunavailable={clearRunParam}
+            onwriteLyrics={openLyricsForPlan}
+          />
+        {/key}
       {/if}
     {/if}
   {/if}

@@ -1399,6 +1399,8 @@
   "studio_run_unavailable_title": "This run is not available",
   "studio_run_waiting_result": "This run is still in progress. The result will appear here when it finishes.",
   "studio_run_result_load_error": "The run finished, but its result could not be loaded. Try again.",
+  "studio_run_result_removed_title": "This result was deleted",
+  "studio_run_result_removed": "The run finished, but its result version has since been deleted from History. The run itself is kept. Run the AI again to get a new result.",
   "studio_run_version_label": "Version v{version}",
   "studio_run_open_history": "Open in History",
   "studio_run_use_plan": "Use this plan",

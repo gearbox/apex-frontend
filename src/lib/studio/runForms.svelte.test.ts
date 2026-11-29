@@ -4,7 +4,7 @@ import { clearAllRunFormsForTesting, clearRunFormsForUser, getRunForms } from '.
 afterEach(() => clearAllRunFormsForTesting());
 
 describe('RunForms registry', () => {
-  it('keeps one draft per user and track and clears submitted fields while retaining pins', () => {
+  it('keeps one draft per user and track', () => {
     const forms = getRunForms('user-a', 'track-1');
     forms.plan.brief = 'A remembered brief';
     forms.plan.memoryIds = ['memory-2', 'memory-1'];
@@ -19,7 +19,23 @@ describe('RunForms registry', () => {
     expect(getRunForms('user-a', 'track-2')).not.toBe(forms);
     expect(getRunForms('user-b', 'track-1')).not.toBe(forms);
 
-    forms.clear('plan');
+    expect(forms.lyrics.memoryIds).toEqual([]);
+  });
+
+  it('clearIfUnchanged clears an unchanged draft but keeps memory pins and auto-fill', () => {
+    const forms = getRunForms('user-clear', 'track-clear');
+    forms.plan.brief = 'A remembered brief';
+    forms.plan.language = 'sr';
+    forms.plan.memoryIds = ['memory-2', 'memory-1'];
+    forms.plan.autoFill = false;
+    forms.rememberFailure('plan', {
+      key: 'request-key',
+      snapshot: '{}',
+      body: { kind: 'plan', brief: 'A remembered brief', memory_ids: [], auto_fill: true },
+    });
+    const { draft } = forms.begin('plan');
+
+    expect(forms.clearIfUnchanged('plan', draft)).toBe(true);
     expect(forms.plan).toMatchObject({
       brief: '',
       language: '',
@@ -27,7 +43,35 @@ describe('RunForms registry', () => {
       autoFill: false,
     });
     expect(forms.lastAttempt('plan')).toBeUndefined();
-    expect(forms.lyrics.memoryIds).toEqual([]);
+  });
+
+  it('clearIfUnchanged keeps a draft edited after the snapshot and drops the spent retry record', () => {
+    const forms = getRunForms('user-edited', 'track-edited');
+    forms.plan.brief = 'First edit';
+    forms.rememberFailure('plan', {
+      key: 'spent-key',
+      snapshot: 'request',
+      body: { kind: 'plan', brief: 'First edit', memory_ids: [], auto_fill: true },
+    });
+    const { draft } = forms.begin('plan');
+    forms.plan.brief = 'Second edit';
+
+    expect(forms.clearIfUnchanged('plan', draft)).toBe(false);
+    expect(forms.plan.brief).toBe('Second edit');
+    expect(forms.lastAttempt('plan')).toBeUndefined();
+  });
+
+  it('begin refuses a second pending submission; settle releases it', () => {
+    const forms = getRunForms('user-pending', 'track-pending');
+    const first = forms.begin('plan');
+
+    expect(forms.pending).toEqual(first);
+    expect(() => forms.begin('lyrics')).toThrow(
+      'A run submission is already pending for this track',
+    );
+    forms.settle();
+    expect(forms.pending).toBeNull();
+    expect(forms.begin('lyrics').kind).toBe('lyrics');
   });
 
   it('clears all drafts belonging to one user only', () => {

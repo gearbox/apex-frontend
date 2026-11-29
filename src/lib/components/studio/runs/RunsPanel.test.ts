@@ -44,8 +44,8 @@ const failure = () =>
     { status: 500 },
   );
 
-function mount() {
-  const props: Props = { trackId: 't1', onview: vi.fn(), onretry: vi.fn() };
+function mount(startBlocked = false) {
+  const props: Props = { trackId: 't1', startBlocked, onview: vi.fn(), onretry: vi.fn() };
   return render(QueryHarness<Props>, {
     props: {
       component: RunsPanel as unknown as Component<Props>,
