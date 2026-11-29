@@ -9,6 +9,7 @@ type TrackDetail = components['schemas']['TrackDetail'];
 export const studioMutationKeys = {
   tracks: (projectId: string) => ['studio', 'mutation', 'tracks', projectId] as const,
   trackDocuments: (trackId: string) => ['studio', 'mutation', 'track-documents', trackId] as const,
+  trackAudio: (trackId: string) => ['studio', 'mutation', 'track-audio', trackId] as const,
 };
 
 /** Re-sort the current list by order, keeping unmentioned tracks at the end. */

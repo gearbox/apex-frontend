@@ -16,6 +16,7 @@ export const studioKeys = {
   project: (id: string) => [...studioKeys.all, 'project', id] as const,
   tracks: (id: string) => [...studioKeys.project(id), 'tracks'] as const,
   track: (id: string) => [...studioKeys.all, 'track', id] as const,
+  audio: (trackId: string) => [...studioKeys.track(trackId), 'audio'] as const,
   versions: (trackId: string, kind: 'plan' | 'lyrics') =>
     [...studioKeys.track(trackId), 'versions', kind] as const,
   run: (runId: string) => [...studioKeys.all, 'run', runId] as const,
