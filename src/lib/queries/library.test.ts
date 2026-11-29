@@ -8,6 +8,8 @@ import { ApiRequestError } from '$lib/api/errors';
 import { assetDeleteError, bulkHeldCount } from '$lib/library/deleteErrors';
 import * as m from '$paraglide/messages';
 import {
+  projectKeys,
+  invalidateAfterUpload,
   libraryKeys,
   tagKeys,
   libraryListInfiniteQueryOptions,
@@ -41,6 +43,22 @@ describe('libraryKeys', () => {
     expect(libraryKeys.list()[0]).toBe(prefix);
     expect(libraryKeys.asset('x')[0]).toBe(prefix);
     expect(libraryKeys.group('x')[0]).toBe(prefix);
+  });
+});
+
+describe('invalidateAfterUpload', () => {
+  it('invalidates exactly the three upload-affected query roots', () => {
+    const queryClient = new QueryClient();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue(undefined);
+
+    invalidateAfterUpload(queryClient);
+
+    expect(invalidate.mock.calls.map(([filters]) => filters)).toEqual([
+      { queryKey: libraryKeys.all },
+      { queryKey: projectKeys.all },
+      { queryKey: storageKeys.all },
+    ]);
+    queryClient.clear();
   });
 });
 

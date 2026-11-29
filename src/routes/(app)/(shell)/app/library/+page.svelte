@@ -15,13 +15,12 @@
     libraryListInfiniteQueryOptions,
     libraryAssetQueryOptions,
     deleteAssetMutationOptions,
-    libraryKeys,
-    projectKeys,
+    invalidateAfterUpload,
     projectsListQueryOptions,
     tagsListQueryOptions,
     type LibraryListParams,
   } from '$lib/queries/library';
-  import { storageStatsQueryOptions, storageKeys } from '$lib/queries/storage';
+  import { storageStatsQueryOptions } from '$lib/queries/storage';
   import { providersQueryOptions } from '$lib/queries/providers';
   import { enabledModes, enabledRoles } from '$lib/utils/generationModes';
   import { createLibraryActionDeps } from '$lib/components/library/actionDeps';
@@ -437,9 +436,7 @@
       } catch {
         // The normal Library invalidation below makes a later retry/refetch safe.
       }
-      queryClient.invalidateQueries({ queryKey: libraryKeys.all });
-      queryClient.invalidateQueries({ queryKey: projectKeys.all });
-      queryClient.invalidateQueries({ queryKey: storageKeys.all });
+      invalidateAfterUpload(queryClient);
       addToast({ type: 'success', message: m.library_upload_success() });
     } catch (err) {
       const message = err instanceof ApiRequestError ? err.message : m.library_upload_error();

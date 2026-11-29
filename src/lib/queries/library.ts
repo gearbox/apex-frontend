@@ -62,6 +62,13 @@ export const tagKeys = {
   detail: (tagId: string) => ['library', 'tags', 'detail', tagId] as const,
 };
 
+/** After a successful upload, refresh library lists, project counts and storage usage. */
+export function invalidateAfterUpload(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: libraryKeys.all });
+  void queryClient.invalidateQueries({ queryKey: projectKeys.all });
+  void queryClient.invalidateQueries({ queryKey: storageKeys.all });
+}
+
 /* ─── Types ─── */
 
 export interface LibraryListParams {
