@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { QueryClient } from '@tanstack/svelte-query';
 import type { Component } from 'svelte';
 import { http, HttpResponse } from 'msw';
@@ -26,6 +26,7 @@ function row(id: string, number: number, current: boolean, timelineCount = 0) {
     track_id: 'track-a',
     version_number: number,
     is_current: current,
+    label: null,
     timeline_count: timelineCount,
     plan_version_id: timelineCount ? 'plan-old' : null,
     asset: makeAudioMediaObject(id),
@@ -63,6 +64,11 @@ function renderPanel(
   return { ...result, client };
 }
 
+async function expandRows(count: number) {
+  const button = screen.getByRole('button', { name: m.studio_audio_all_versions({ count }) });
+  if (button.getAttribute('aria-expanded') !== 'true') await fireEvent.click(button);
+}
+
 describe('TrackAudioPanel', () => {
   it('shows the empty state and adds the counted limit to the header', async () => {
     const { client } = renderPanel([]);
@@ -80,24 +86,25 @@ describe('TrackAudioPanel', () => {
     client.clear();
   });
 
-  it('keeps the current row undeletable and freezes links when it has timelines', async () => {
+  it('disabled links explain why when a version has timelines', async () => {
     const current = row('audio-current', 2, true);
     const older = row('audio-old', 1, false, 2);
     const { client } = renderPanel([current, older], { current: true });
     await screen.findByText(m.studio_audio_count({ count: 2, limit: 20 }));
-    await fireEvent.click(
-      screen.getByRole('button', { name: m.studio_audio_all_versions({ count: 2 }) }),
-    );
+    await expandRows(2);
     await waitFor(() => expect(document.getElementById('track-audio-row-audio-old')).toBeTruthy());
     const audioRow = document.getElementById('track-audio-row-audio-old')!;
     await fireEvent.click(audioRow.querySelector('[data-audio-menu]')!);
-    const link = within(audioRow).getByRole('button', { name: m.studio_audio_link_current() });
-    expect((link as HTMLButtonElement).disabled).toBe(true);
-    expect(link.getAttribute('title')).toBe(m.studio_audio_links_frozen());
-    const unlink = within(audioRow).getByRole('button', { name: m.studio_audio_unlink() });
-    expect((unlink as HTMLButtonElement).disabled).toBe(true);
-    const deleteButton = within(audioRow).getByRole('button', { name: m.studio_audio_delete() });
-    expect((deleteButton as HTMLButtonElement).disabled).toBe(false);
+    const link = screen.getByRole('menuitem', { name: m.studio_audio_link_current() });
+    expect(link.getAttribute('aria-disabled')).toBe('true');
+    const linkDescription = link.getAttribute('aria-describedby');
+    expect(document.getElementById(linkDescription!)?.textContent).toBe(
+      m.studio_audio_links_frozen(),
+    );
+    const unlink = screen.getByRole('menuitem', { name: m.studio_audio_unlink() });
+    expect(unlink.getAttribute('aria-disabled')).toBe('true');
+    const deleteButton = screen.getByRole('menuitem', { name: m.studio_audio_delete() });
+    expect(deleteButton.getAttribute('aria-disabled')).toBeNull();
     await fireEvent.click(deleteButton);
     expect(screen.getByRole('dialog').textContent).toContain(
       m.studio_audio_delete_timelines({ count: 2 }),
@@ -109,9 +116,7 @@ describe('TrackAudioPanel', () => {
     const current = row('audio-current', 1, true);
     const { client } = renderPanel([current], { current: true });
     await screen.findByText(m.studio_audio_count({ count: 1, limit: 20 }));
-    await fireEvent.click(
-      screen.getByRole('button', { name: m.studio_audio_all_versions({ count: 1 }) }),
-    );
+    await expandRows(1);
     await waitFor(() =>
       expect(document.getElementById('track-audio-row-audio-current')).toBeTruthy(),
     );
@@ -119,13 +124,125 @@ describe('TrackAudioPanel', () => {
       document.querySelector('#track-audio-row-audio-current [data-audio-menu]')!,
     );
     const rowElement = document.getElementById('track-audio-row-audio-current')!;
-    expect(
-      (
-        within(rowElement).getByRole('button', {
-          name: m.studio_audio_delete(),
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
+    const deleteItem = screen.getByRole('menuitem', { name: m.studio_audio_delete() });
+    expect(deleteItem.getAttribute('aria-disabled')).toBe('true');
+    const descriptionId = deleteItem.getAttribute('aria-describedby');
+    expect(document.getElementById(descriptionId!)?.textContent).toBe(
+      m.studio_audio_delete_current(),
+    );
+    expect(rowElement.contains(deleteItem)).toBe(true);
+    client.clear();
+  });
+
+  it('row menu is not inside a clipping ancestor', async () => {
+    const { client } = renderPanel([row('audio-a', 1, false)]);
+    await screen.findByText(m.studio_audio_count({ count: 1, limit: 20 }));
+    await expandRows(1);
+    const trigger = document.querySelector('#track-audio-row-audio-a [data-audio-menu]')!;
+    await fireEvent.click(trigger);
+    const menuItem = await screen.findByRole('menuitem', { name: m.studio_audio_delete() });
+    const clippingAncestors: string[] = [];
+    let element: HTMLElement | null = menuItem.parentElement;
+    while (element) {
+      if (element.classList.contains('overflow-hidden')) clippingAncestors.push(element.className);
+      element = element.parentElement;
+    }
+    expect(clippingAncestors).toEqual([]);
+    client.clear();
+  });
+
+  it('choosing a menu action closes the menu', async () => {
+    const { client } = renderPanel([row('audio-a', 1, false)]);
+    await screen.findByText(m.studio_audio_count({ count: 1, limit: 20 }));
+    await expandRows(1);
+    await fireEvent.click(document.querySelector('#track-audio-row-audio-a [data-audio-menu]')!);
+
+    await fireEvent.click(screen.getByRole('menuitem', { name: m.studio_audio_rename() }));
+
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    client.clear();
+  });
+
+  it('Escape closes the row menu and returns focus to its trigger', async () => {
+    const { client } = renderPanel([row('audio-a', 1, false)]);
+    await screen.findByText(m.studio_audio_count({ count: 1, limit: 20 }));
+    await expandRows(1);
+    const trigger = document.querySelector<HTMLElement>(
+      '#track-audio-row-audio-a [data-audio-menu]',
+    )!;
+    await fireEvent.click(trigger);
+    await screen.findByRole('menu');
+
+    await fireEvent.keyDown(document, { key: 'Escape' });
+
+    await waitFor(() => {
+      expect(screen.queryByRole('menu')).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    });
+    client.clear();
+  });
+
+  it("opening a second row's menu closes the first", async () => {
+    const { client } = renderPanel([row('audio-a', 1, false), row('audio-b', 2, false)]);
+    await screen.findByText(m.studio_audio_count({ count: 2, limit: 20 }));
+    await expandRows(2);
+    const first = document.querySelector<HTMLElement>(
+      '#track-audio-row-audio-a [data-audio-menu]',
+    )!;
+    const second = document.querySelector<HTMLElement>(
+      '#track-audio-row-audio-b [data-audio-menu]',
+    )!;
+
+    await fireEvent.click(first);
+    await screen.findByRole('menu');
+    await fireEvent.click(second);
+
+    expect(screen.getAllByRole('menu')).toHaveLength(1);
+    expect(first.getAttribute('aria-expanded')).toBe('false');
+    expect(second.getAttribute('aria-expanded')).toBe('true');
+    client.clear();
+  });
+
+  it('an unlabeled row names its version once', async () => {
+    const { client } = renderPanel([row('audio-a', 3, false)]);
+    await screen.findByText(m.studio_audio_count({ count: 1, limit: 20 }));
+    await expandRows(1);
+    const text = document.getElementById('track-audio-row-audio-a')!.textContent ?? '';
+    expect(text.split('v3')).toHaveLength(2);
+    expect(text).not.toContain(m.studio_audio_version({ number: '3' }));
+    client.clear();
+  });
+
+  it('a labelled row shows v{N} and the label', async () => {
+    const { client } = renderPanel([{ ...row('audio-a', 3, false), label: 'Final take' }]);
+    await screen.findByText(m.studio_audio_count({ count: 1, limit: 20 }));
+    await expandRows(1);
+    const text = document.getElementById('track-audio-row-audio-a')!.textContent ?? '';
+    expect(text).toContain('v3');
+    expect(text).toContain('Final take');
+    expect(text).not.toContain(m.studio_audio_version({ number: '3' }));
+    client.clear();
+  });
+
+  it('an unlabeled current card names its version once', async () => {
+    const current = row('audio-current', 3, true);
+    const { client } = renderPanel([current], { current: true });
+    await screen.findByText(m.studio_audio_count({ count: 1, limit: 20 }));
+    const text = document.querySelector('article')!.textContent ?? '';
+    expect(text.split('v3')).toHaveLength(2);
+    expect(text).not.toContain(m.studio_audio_version({ number: '3' }));
+    client.clear();
+  });
+
+  it('a labelled current card shows v{N} and the label', async () => {
+    const current = { ...row('audio-current', 3, true), label: 'Main vocal' };
+    const { client } = renderPanel([current], { current: true });
+    await screen.findByText(m.studio_audio_count({ count: 1, limit: 20 }));
+    const text = document.querySelector('article')!.textContent ?? '';
+    expect(text).toContain('v3');
+    expect(text).toContain('Main vocal');
+    expect(text).not.toContain(m.studio_audio_version({ number: '3' }));
     client.clear();
   });
 });

@@ -325,16 +325,17 @@ test(
 
     const newest = page.locator('#track-audio-row-audio-t1-2');
     await newest.locator('[data-audio-menu]').click();
-    await newest.getByRole('button', { name: 'Rename' }).click();
+    await page.getByRole('menuitem', { name: 'Rename' }).click();
     const renameDialog = page.getByRole('dialog', { name: 'Rename' });
     await renameDialog.getByLabel('Label (optional)').fill('Final take');
     await renameDialog.getByRole('button', { name: 'Save' }).click();
-    await newest.getByRole('button', { name: 'Make current' }).click();
+    await newest.locator('[data-audio-menu]').click();
+    await page.getByRole('menuitem', { name: 'Make current' }).click();
     await expect(page.locator('article').getByText('Final take')).toBeVisible();
 
     const oldest = page.locator('#track-audio-row-audio-t1-1');
     await oldest.locator('[data-audio-menu]').click();
-    await oldest.getByRole('button', { name: 'Delete audio' }).click();
+    await page.getByRole('menuitem', { name: 'Delete audio version' }).click();
     const deleteDialog = page.getByRole('dialog', { name: 'Delete audio version' });
     await deleteDialog.getByRole('button', { name: 'Delete' }).click();
     await expect(page.getByText('Audio versions: 1 / 20')).toBeVisible();
@@ -349,5 +350,44 @@ test(
     await invalidDialog.getByRole('button', { name: 'Add audio' }).click();
     await expect(invalidDialog.getByRole('alert')).toContainText('5');
     expect(requests.attachCount).toBe(3);
+  },
+);
+
+test(
+  'keeps a single version menu reachable at the bottom of the viewport',
+  { tag: '@cross-browser' },
+  async ({ authenticatedPage: page }) => {
+    await stubStudio(page, true, true);
+    await installAudioApi(page);
+    await createTrack(page);
+
+    await page.getByRole('button', { name: 'Add audio' }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'Add audio to this track' });
+    await dialog.getByRole('checkbox', { name: 'Make this the current audio' }).uncheck();
+    await dialog.locator('input[type="file"]').setInputFiles({
+      name: 'single-version.wav',
+      mimeType: 'audio/wav',
+      buffer: Buffer.from('mock audio bytes'),
+    });
+    await dialog.getByRole('button', { name: 'Add audio' }).click();
+    await dialog.getByRole('button', { name: 'Try again' }).click();
+
+    await expect(page.getByText('Audio versions: 1 / 20')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'All versions (1)' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    const row = page.locator('#track-audio-row-audio-t1-1');
+    const trigger = row.locator('[data-audio-menu]');
+    await trigger.evaluate((element) =>
+      element.scrollIntoView({ block: 'end', inline: 'nearest' }),
+    );
+    await trigger.click();
+
+    const deleteItem = page.getByRole('menuitem', { name: 'Delete audio version' });
+    await expect(deleteItem).toBeInViewport();
+    await deleteItem.click();
+    await expect(page.getByRole('dialog', { name: 'Delete audio version' })).toBeVisible();
+    await page.getByRole('button', { name: 'Cancel' }).click();
   },
 );

@@ -5,7 +5,9 @@
   function activate() {
     activated = true;
   }
-  const items = [{ label: 'Archive', onclick: activate }];
+  const items = [
+    { label: 'Archive', hint: 'Moves this item to archived content.', onclick: activate },
+  ];
 </script>
 
 <ContextMenu {items}>

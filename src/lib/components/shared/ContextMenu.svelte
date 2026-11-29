@@ -1,3 +1,11 @@
+<script module lang="ts">
+  let nextContextMenuId = 0;
+
+  function allocateContextMenuId(): number {
+    return ++nextContextMenuId;
+  }
+</script>
+
 <script lang="ts">
   import { tick } from 'svelte';
   import { isDesktop } from '$lib/utils/breakpoints';
@@ -20,6 +28,8 @@
     /** Keeps a reopened menu truthful while an action started from it is still pending. */
     disabled?: boolean;
     pending?: boolean;
+    /** Additional context announced with the item, including when the item is disabled. */
+    hint?: string;
   }
 
   interface Props {
@@ -32,9 +42,11 @@
   let menuVisible = $state(false);
   let menuX = $state(0);
   let menuY = $state(0);
+  let anchorTop = $state(0);
 
   let menuEl: HTMLDivElement | undefined = $state();
   let opener: HTMLElement | undefined = $state();
+  const instanceId = `context-menu-${allocateContextMenuId()}`;
   let trigger = $derived({ expanded: menuVisible, toggle: toggleFromTrigger });
 
   function focusFirstItem() {
@@ -47,8 +59,27 @@
     const menuW = 160;
     const menuH = items.length * 40 + 8; // approx
 
-    menuX = x + menuW > vw ? x - menuW : x;
-    menuY = y + menuH > vh ? y - menuH : y;
+    menuX = Math.max(8, x + menuW > vw - 8 ? x - menuW : x);
+    menuY = Math.max(8, y + menuH > vh - 8 ? y - menuH : y);
+  }
+
+  function clampMenuToViewport() {
+    const rect = menuEl?.getBoundingClientRect();
+    if (!rect) return;
+
+    if (rect.bottom > window.innerHeight - 8) {
+      menuY = Math.max(8, anchorTop - rect.height);
+    }
+    if (rect.right > window.innerWidth - 8) {
+      menuX = Math.max(8, window.innerWidth - 8 - rect.width);
+    }
+  }
+
+  function focusAndPositionMenu() {
+    void tick().then(() => {
+      clampMenuToViewport();
+      focusFirstItem();
+    });
   }
 
   function handleContextMenu(e: MouseEvent) {
@@ -58,11 +89,12 @@
   }
 
   /** Opens the menu at the given viewport coordinates — the button-triggered equivalent of a right-click. */
-  export function openAt(x: number, y: number, trigger?: HTMLElement) {
+  export function openAt(x: number, y: number, trigger?: HTMLElement, top = y) {
     positionMenu(x, y);
+    anchorTop = top;
     opener = trigger;
     menuVisible = true;
-    void tick().then(focusFirstItem);
+    focusAndPositionMenu();
   }
 
   function close(returnFocus = false) {
@@ -78,7 +110,7 @@
       return;
     }
     const rect = triggerElement.getBoundingClientRect();
-    openAt(rect.right - 160, rect.bottom, triggerElement);
+    openAt(rect.right - 160, rect.bottom, triggerElement, rect.top);
   }
 
   function handleItemClick(item: ContextMenuItem) {
@@ -128,14 +160,18 @@
 
 {#if menuVisible}
   <div bind:this={menuEl} class="context-menu" style="left: {menuX}px; top: {menuY}px;" role="menu">
-    {#each items as item (item.label)}
+    {#each items as item, index (item.label)}
+      {@const hintId = item.hint ? `${instanceId}-hint-${index}` : undefined}
       <button
         class="context-menu-item {item.variant === 'danger' ? 'danger' : ''}"
         onclick={() => handleItemClick(item)}
         onpointerdown={item.onpointerdown}
         role="menuitem"
-        disabled={item.disabled}
+        aria-label={item.label}
+        disabled={item.disabled && !item.hint}
+        aria-disabled={item.disabled && item.hint ? true : undefined}
         aria-busy={item.pending}
+        aria-describedby={hintId}
       >
         {#if item.icon}
           {@const Icon = item.icon}
@@ -143,7 +179,10 @@
             <Icon size={14} />
           </span>
         {/if}
-        <span>{item.label}</span>
+        <span class="item-content">
+          <span>{item.label}</span>
+          {#if item.hint}<span id={hintId} class="item-hint">{item.hint}</span>{/if}
+        </span>
       </button>
     {/each}
   </div>
@@ -191,7 +230,8 @@
     color: var(--apex-danger);
   }
 
-  .context-menu-item:disabled {
+  .context-menu-item:disabled,
+  .context-menu-item[aria-disabled='true'] {
     cursor: not-allowed;
     opacity: 0.5;
   }
@@ -199,5 +239,20 @@
   .item-icon {
     display: flex;
     flex-shrink: 0;
+  }
+
+  .item-content {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .item-hint {
+    color: var(--apex-text-muted);
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.35;
+    white-space: normal;
   }
 </style>
