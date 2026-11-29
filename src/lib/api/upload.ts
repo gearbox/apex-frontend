@@ -50,14 +50,14 @@ async function doUpload(
 }
 
 /**
- * Upload an image or video file to R2 storage.
+ * Upload a supported image, video or audio file to R2 storage.
  *
  * Uses raw fetch (not openapi-fetch) because openapi-fetch has limited
  * multipart/form-data support. Auth header is injected manually using the
  * same static helpers used by the openapi-fetch middleware. On a 401 (expired
  * access token), attempts a silent refresh and retries once.
  *
- * @param file - The media file to upload (supported images or videos, max 20MB)
+ * @param file - The media file to upload (images and videos max 20 MiB; audio max 80 MiB)
  * @returns The upload response with the new media ID
  */
 export async function uploadMedia(

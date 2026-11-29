@@ -1,11 +1,30 @@
+import type { components } from '$lib/api/types';
+
 /** API base URL — injected via Vite env */
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000';
 
 /* ─── Upload Media ─── */
 export const ACCEPTED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 export const ACCEPTED_VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime'];
-/** Mirrors the backend MAX_UPLOAD_SIZE_MB (20); keep this in sync until it is published to clients. */
-export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+export const ACCEPTED_AUDIO_TYPES = [
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/mp4',
+  'audio/x-m4a',
+  'audio/aac',
+  'audio/wav',
+  'audio/x-wav',
+  'audio/wave',
+  'audio/flac',
+  'audio/x-flac',
+] as const;
+export const ACCEPTED_AUDIO_EXTENSIONS = ['.mp3', '.m4a', '.wav', '.flac'] as const;
+/** Mirrors the backend defaults (20 MiB, audio 80 MiB; configurable 1–94 MiB). */
+export const MAX_UPLOAD_BYTES_BY_KIND = {
+  image: 20 * 1024 * 1024,
+  video: 20 * 1024 * 1024,
+  audio: 80 * 1024 * 1024,
+} as const satisfies Record<components['schemas']['MediaKind'], number>;
 
 /* ─── LocalStorage Keys ─── */
 export const STORAGE_KEYS = {
