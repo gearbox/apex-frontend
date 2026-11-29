@@ -45,6 +45,7 @@ export const libraryKeys = {
   all: ['library'] as const,
   list: (params?: LibraryListParams) => ['library', 'list', params ?? {}] as const,
   asset: (assetRef: string) => ['library', 'asset', assetRef] as const,
+  peaks: (assetRef: string) => ['library', 'peaks', assetRef] as const,
   group: (jobId: string) => ['library', 'group', jobId] as const,
   lineage: (assetRef: string) => ['library', 'lineage', assetRef] as const,
 };
