@@ -108,13 +108,24 @@ src/
 │   │       ├── ChangePasswordModal.svelte # Modal: current + new + confirm password
 │   │       ├── LogoutAllModal.svelte      # Modal: confirm sign-out all devices
 │   │       └── DeleteAccountModal.svelte  # Modal: type DELETE to confirm account deletion
+│   │   ├── media/
+│   │   │   └── AudioPlayer.svelte          # Shared waveform and compact audio player
+│   │   └── studio/audio/                   # Track audio panel, add sheet, and upload source
+│   ├── media/
+│   │   ├── MediaAudio.svelte               # Native audio with protected-content recovery
+│   │   ├── nativeMediaRecovery.svelte.ts   # Shared native video/audio credential recovery
+│   │   ├── audioFocus.ts                   # One active audio player at a time
+│   │   └── peaks.ts                        # Audio waveform query and downsampling
 │   ├── queries/
 │   │   ├── gallery.ts                # galleryKeys, galleryListInfiniteQueryOptions, galleryDetailQueryOptions, deleteContentMutationOptions
 │   │   ├── storage.ts                # storageKeys, uploadsInfiniteQueryOptions
 │   │   ├── admin.ts                  # Query key factory + query options for admin endpoints
 │   │   ├── feedback.ts               # Feedback list/detail queries and mutations
 │   │   ├── user.ts                   # userKeys, userStatsQueryOptions, changePassword/logoutAll/deleteAccount mutation options
-│   │   └── legal.ts                  # Immutable version/current-alias legal query options
+│   │   ├── legal.ts                  # Immutable version/current-alias legal query options
+│   │   └── studioTrackAudio.ts        # Track audio versions and scoped mutations
+│   ├── studio/
+│   │   └── addAudioFlow.svelte.ts    # Page-owned upload/attach/current orchestration
 │   ├── legal/
 │   │   ├── exactDocuments.svelte.ts  # createExactDocuments(): exact-version prefetch gate for acceptance forms
 │   │   └── signupLegalForm.svelte.ts # Shared legal acceptance gate for password/OAuth signup
@@ -173,6 +184,10 @@ src/
 ---
 
 ## Architecture Principles
+
+### Audio
+
+Only one audio player owns playback at a time. Full players fetch waveform peaks only where a waveform is drawn; compact list rows use `preload="none"` and never request peaks. `MediaAudio` and `MediaVideo` share the native protected-content recovery controller. Library assets held by a studio track show their in-use pin and never show an expiry.
 
 ### Layered Frontend Architecture
 
