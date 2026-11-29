@@ -1,0 +1,421 @@
+<script lang="ts">
+  import { createInfiniteQuery, createMutation, useQueryClient } from '@tanstack/svelte-query';
+  import { AudioLines, MoreHorizontal } from '@lucide/svelte';
+  import { tick, untrack } from 'svelte';
+  import type { components } from '$lib/api/types';
+  import AudioPlayer from '$lib/components/media/AudioPlayer.svelte';
+  import ConfirmDeleteModal from '$lib/components/shared/ConfirmDeleteModal.svelte';
+  import EntityNameDialog from '$lib/components/shared/EntityNameDialog.svelte';
+  import {
+    trackAudioInfiniteQueryOptions,
+    patchAudioMutationOptions,
+    deleteAudioMutationOptions,
+    setCurrentAudioMutationOptions,
+    type TrackAudio,
+  } from '$lib/queries/studioTrackAudio';
+  import { addToast } from '$lib/stores/toasts';
+  import { trackAudioError } from '$lib/studio/formErrors';
+  import { formatCountdown, formatRelativeDate } from '$lib/utils/format';
+  import * as m from '$paraglide/messages';
+
+  type TrackDetail = components['schemas']['TrackDetail'];
+
+  let {
+    projectId,
+    trackId,
+    track,
+    onadd,
+    addedAudioId = null,
+  }: {
+    projectId: string;
+    trackId: string;
+    track: TrackDetail;
+    onadd: () => void;
+    addedAudioId?: string | null;
+  } = $props();
+
+  const qc = useQueryClient();
+  const audioQuery = createInfiniteQuery(() => trackAudioInfiniteQueryOptions(trackId));
+  const patchMutation = createMutation(() => patchAudioMutationOptions(qc, trackId));
+  const deleteMutation = createMutation(() => deleteAudioMutationOptions(qc, trackId));
+  const currentMutation = createMutation(() =>
+    setCurrentAudioMutationOptions(qc, projectId, trackId),
+  );
+
+  const rows = $derived((audioQuery.data?.pages ?? []).flatMap((page) => page.items));
+  const count = $derived(rows.length);
+  const atLimit = $derived(count >= 20);
+  let expanded = $state(untrack(() => track.current_audio == null));
+  let renameTarget = $state<TrackAudio | null>(null);
+  let renameValue = $state('');
+  let deleteTarget = $state<TrackAudio | null>(null);
+  let highlightedId = $state<string | null>(null);
+  let lastHandledAddedId: string | null = null;
+  let highlightTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function originLabel(audio: TrackAudio): string {
+    return audio.origin === 'suno' ? m.studio_audio_origin_suno() : m.studio_audio_origin_upload();
+  }
+
+  function showActionError(error: unknown) {
+    const message = trackAudioError(error);
+    if (message) addToast({ type: 'error', message });
+  }
+
+  async function makeCurrent(audio: TrackAudio) {
+    try {
+      await currentMutation.mutateAsync(audio.id);
+    } catch (error) {
+      showActionError(error);
+    }
+  }
+
+  function startRename(audio: TrackAudio) {
+    renameTarget = audio;
+    renameValue = audio.label ?? '';
+  }
+
+  async function saveRename() {
+    if (!renameTarget) return;
+    try {
+      await patchMutation.mutateAsync({
+        id: renameTarget.id,
+        patch: { label: renameValue.trim() || null },
+      });
+      renameTarget = null;
+    } catch (error) {
+      showActionError(error);
+    }
+  }
+
+  async function linkToCurrentSong(audio: TrackAudio) {
+    if (!track.current_plan || audio.timeline_count > 0) return;
+    try {
+      await patchMutation.mutateAsync({
+        id: audio.id,
+        patch: {
+          plan_version_id: track.current_plan.id,
+          lyrics_version_id: track.current_lyrics?.id ?? null,
+        },
+      });
+    } catch (error) {
+      showActionError(error);
+    }
+  }
+
+  async function unlinkSong(audio: TrackAudio) {
+    if (audio.timeline_count > 0) return;
+    try {
+      await patchMutation.mutateAsync({
+        id: audio.id,
+        patch: { plan_version_id: null, lyrics_version_id: null },
+      });
+    } catch (error) {
+      showActionError(error);
+    }
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    try {
+      await deleteMutation.mutateAsync({ id: deleteTarget.id });
+      addToast({ type: 'success', message: m.library_delete_success() });
+      deleteTarget = null;
+    } catch (error) {
+      showActionError(error);
+    }
+  }
+
+  function deleteMessage(audio: TrackAudio): string {
+    return [
+      m.studio_audio_delete_confirm({ number: String(audio.version_number) }),
+      ...(audio.timeline_count > 0
+        ? [m.studio_audio_delete_timelines({ count: String(audio.timeline_count) })]
+        : []),
+      m.studio_audio_delete_file_note(),
+    ].join(' ');
+  }
+
+  $effect(() => {
+    const id = addedAudioId;
+    if (!id || id === lastHandledAddedId || !rows.some((audio) => audio.id === id)) return;
+    lastHandledAddedId = id;
+    highlightedId = id;
+    void tick().then(() => {
+      const row = document.getElementById(`track-audio-row-${id}`);
+      row?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      row?.querySelector<HTMLElement>('[data-audio-menu]')?.focus();
+    });
+    if (highlightTimer) clearTimeout(highlightTimer);
+    highlightTimer = setTimeout(() => (highlightedId = null), 2000);
+    return () => {
+      if (highlightTimer) clearTimeout(highlightTimer);
+    };
+  });
+</script>
+
+<section class="mt-8 space-y-4" aria-labelledby="track-audio-heading">
+  <header class="flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <div class="flex flex-wrap items-baseline gap-3">
+        <h2 id="track-audio-heading" class="font-display text-xl font-semibold text-text">
+          {m.studio_audio_title()}
+        </h2>
+        <span class="text-xs tabular-nums text-text-muted"
+          >{m.studio_audio_count({ count, limit: 20 })}</span
+        >
+      </div>
+    </div>
+    <div class="flex flex-col items-end gap-1">
+      <button
+        type="button"
+        disabled={atLimit}
+        title={atLimit ? m.studio_audio_limit() : undefined}
+        onclick={onadd}
+        class="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-bg disabled:cursor-not-allowed disabled:opacity-45"
+      >
+        {m.studio_audio_add()}
+      </button>
+      {#if atLimit}<span class="max-w-64 text-right text-xs text-warning"
+          >{m.studio_audio_limit()}</span
+        >{/if}
+    </div>
+  </header>
+
+  {#if audioQuery.isRefetchError && audioQuery.data}
+    <div
+      class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-warning"
+      role="status"
+    >
+      <span>{m.studio_audio_load_error()}</span>
+      <button
+        type="button"
+        class="font-semibold underline"
+        onclick={() => void audioQuery.refetch()}>{m.common_retry()}</button
+      >
+    </div>
+  {/if}
+
+  {#if track.current_audio}
+    <article class="space-y-3 rounded-2xl border border-border bg-surface p-4">
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+        <span class="font-semibold text-text"
+          >{m.studio_audio_version({ number: String(track.current_audio.version_number) })}</span
+        >
+        <span class="text-text-muted"
+          >{track.current_audio.label ||
+            m.studio_audio_version({ number: String(track.current_audio.version_number) })}</span
+        >
+        <span class="rounded-full bg-accent/15 px-2 py-0.5 text-xs text-accent"
+          >{m.studio_audio_current()}</span
+        >
+        <span class="rounded-full border border-border px-2 py-0.5 text-xs text-text-muted"
+          >{originLabel(track.current_audio)}</span
+        >
+        <span class="ml-auto font-mono text-xs tabular-nums text-text-muted"
+          >{formatCountdown(track.current_audio.duration_ms)}</span
+        >
+      </div>
+      <AudioPlayer
+        media={track.current_audio.asset}
+        variant="full"
+        label={track.current_audio.label ?? undefined}
+      />
+    </article>
+  {:else}
+    <div
+      class="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border bg-surface/40 px-4 py-6 text-center"
+    >
+      <AudioLines size={28} class="text-text-muted" aria-hidden="true" />
+      <p class="text-sm text-text-muted">{m.studio_audio_empty()}</p>
+      <button
+        type="button"
+        disabled={atLimit}
+        onclick={onadd}
+        class="rounded-lg border border-border px-3 py-2 text-sm font-semibold text-text disabled:opacity-45"
+      >
+        {m.studio_audio_add()}
+      </button>
+    </div>
+  {/if}
+
+  <div class="overflow-hidden rounded-xl border border-border">
+    <button
+      type="button"
+      class="flex w-full items-center justify-between gap-3 bg-surface px-4 py-3 text-left text-sm font-semibold text-text"
+      aria-expanded={expanded}
+      onclick={() => (expanded = !expanded)}
+    >
+      <span>{m.studio_audio_all_versions({ count })}</span>
+      <MoreHorizontal size={16} class="text-text-muted" aria-hidden="true" />
+    </button>
+    {#if expanded}
+      {#if audioQuery.isLoading}
+        <p class="px-4 py-4 text-sm text-text-muted" role="status">{m.common_loading()}</p>
+      {:else if audioQuery.isLoadingError}
+        <div class="p-4 text-sm text-danger" role="alert">
+          <p>{m.studio_audio_load_error()}</p>
+          <button type="button" class="mt-2 underline" onclick={() => void audioQuery.refetch()}
+            >{m.common_retry()}</button
+          >
+        </div>
+      {:else if rows.length === 0}
+        <p class="border-t border-border px-4 py-4 text-sm text-text-muted">
+          {m.studio_audio_empty()}
+        </p>
+      {:else}
+        <ul class="divide-y divide-border">
+          {#each rows as audio (audio.id)}
+            <li
+              id={`track-audio-row-${audio.id}`}
+              class="space-y-3 p-4 transition-colors motion-safe:duration-300 {highlightedId ===
+              audio.id
+                ? 'bg-accent/10'
+                : ''}"
+            >
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-sm font-semibold text-text"
+                  >{m.studio_audio_version({ number: String(audio.version_number) })}</span
+                >
+                <span class="max-w-48 truncate text-sm text-text-muted"
+                  >{audio.label ||
+                    m.studio_audio_version({ number: String(audio.version_number) })}</span
+                >
+                {#if audio.is_current}<span
+                    class="rounded-full bg-accent/15 px-2 py-0.5 text-xs text-accent"
+                    >{m.studio_audio_current()}</span
+                  >{/if}
+                <span class="rounded-full border border-border px-2 py-0.5 text-xs text-text-muted"
+                  >{originLabel(audio)}</span
+                >
+                <span class="text-xs text-text-dim">{formatRelativeDate(audio.created_at)}</span>
+                <span class="ml-auto font-mono text-xs tabular-nums text-text-muted"
+                  >{formatCountdown(audio.duration_ms)}</span
+                >
+              </div>
+              <AudioPlayer media={audio.asset} variant="compact" label={audio.label ?? undefined} />
+              <details class="relative">
+                <summary
+                  data-audio-menu
+                  aria-label={m.library_more_actions()}
+                  class="ml-auto flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-lg border border-border text-text-muted hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden"
+                >
+                  <MoreHorizontal size={18} aria-hidden="true" />
+                </summary>
+                <div
+                  class="absolute right-0 z-20 mt-1 min-w-56 rounded-xl border border-border bg-surface p-1 shadow-xl"
+                >
+                  {#if !audio.is_current}
+                    <button type="button" class="menu-item" onclick={() => void makeCurrent(audio)}
+                      >{m.studio_audio_make_current()}</button
+                    >
+                  {/if}
+                  <button type="button" class="menu-item" onclick={() => startRename(audio)}
+                    >{m.studio_audio_rename()}</button
+                  >
+                  {#if track.current_plan && (audio.plan_version_id !== track.current_plan.id || audio.lyrics_version_id !== (track.current_lyrics?.id ?? null))}
+                    <button
+                      type="button"
+                      class="menu-item"
+                      disabled={audio.timeline_count > 0}
+                      title={audio.timeline_count > 0 ? m.studio_audio_links_frozen() : undefined}
+                      onclick={() => void linkToCurrentSong(audio)}
+                      >{m.studio_audio_link_current()}</button
+                    >
+                  {/if}
+                  {#if audio.plan_version_id !== null || audio.lyrics_version_id !== null}
+                    <button
+                      type="button"
+                      class="menu-item"
+                      disabled={audio.timeline_count > 0}
+                      title={audio.timeline_count > 0 ? m.studio_audio_links_frozen() : undefined}
+                      onclick={() => void unlinkSong(audio)}>{m.studio_audio_unlink()}</button
+                    >
+                  {/if}
+                  <button
+                    type="button"
+                    class="menu-item text-danger"
+                    disabled={audio.is_current}
+                    title={audio.is_current ? m.studio_audio_delete_current() : undefined}
+                    onclick={() => (deleteTarget = audio)}>{m.studio_audio_delete()}</button
+                  >
+                </div>
+              </details>
+            </li>
+          {/each}
+        </ul>
+        {#if audioQuery.isFetchNextPageError}
+          <p
+            class="border-t border-warning/30 bg-warning/10 p-3 text-xs text-warning"
+            role="status"
+          >
+            {m.studio_audio_load_error()}
+            <button
+              type="button"
+              class="ml-2 underline"
+              onclick={() => void audioQuery.fetchNextPage()}>{m.common_retry()}</button
+            >
+          </p>
+        {/if}
+        {#if audioQuery.hasNextPage}
+          <div class="border-t border-border p-3 text-center">
+            <button
+              type="button"
+              disabled={audioQuery.isFetchingNextPage}
+              class="text-sm font-semibold text-accent disabled:opacity-50"
+              onclick={() => void audioQuery.fetchNextPage()}
+            >
+              {audioQuery.isFetchingNextPage ? m.common_loading() : m.studio_audio_show_more()}
+            </button>
+          </div>
+        {/if}
+      {/if}
+    {/if}
+  </div>
+</section>
+
+{#if renameTarget}
+  <EntityNameDialog
+    title={m.studio_audio_rename()}
+    inputLabel={m.studio_audio_label()}
+    inputId="track-audio-rename"
+    bind:value={renameValue}
+    maxLength={60}
+    required={false}
+    cancelLabel={m.common_cancel()}
+    submitLabel={m.common_save()}
+    isPending={patchMutation.isPending}
+    onsubmit={saveRename}
+    oncancel={() => (renameTarget = null)}
+  />
+{/if}
+
+{#if deleteTarget}
+  <ConfirmDeleteModal
+    title={m.studio_audio_delete()}
+    message={deleteMessage(deleteTarget)}
+    isPending={deleteMutation.isPending}
+    confirmLabel={m.common_delete()}
+    onconfirm={() => void confirmDelete()}
+    oncancel={() => (deleteTarget = null)}
+  />
+{/if}
+
+<style>
+  .menu-item {
+    display: block;
+    width: 100%;
+    border-radius: 0.5rem;
+    padding: 0.55rem 0.75rem;
+    text-align: left;
+    font-size: 0.8rem;
+    color: var(--apex-text);
+  }
+  .menu-item:hover:not(:disabled) {
+    background: var(--apex-surface-hover);
+  }
+  .menu-item:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+</style>

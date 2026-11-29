@@ -7,6 +7,7 @@ import { getCurrentUser } from '$lib/stores/auth';
 import { songDraftStore } from '$lib/studio/songDraftStore';
 import { activityStore } from '$lib/activity/activityStore';
 import { clearRunFormsForUser } from '$lib/studio/runForms.svelte';
+import { clearAddAudioFlowsForUser } from '$lib/studio/addAudioFlow.svelte';
 
 export type UserStatsResponse = components['schemas']['UserStatsResponse'];
 export type DeleteAccountResponse = components['schemas']['DeleteAccountResponse'];
@@ -73,6 +74,7 @@ export async function deleteAccount(): Promise<DeleteAccountResponse> {
     songDraftStore.clearUser(userId);
     activityStore.clear(userId);
     clearRunFormsForUser(userId);
+    clearAddAudioFlowsForUser(userId);
   }
   return data;
 }

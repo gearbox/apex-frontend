@@ -5,6 +5,7 @@
     inputId,
     value = $bindable(),
     maxLength,
+    required = true,
     cancelLabel,
     submitLabel,
     isPending = false,
@@ -16,6 +17,7 @@
     inputId: string;
     value: string;
     maxLength: number;
+    required?: boolean;
     cancelLabel: string;
     submitLabel: string;
     isPending?: boolean;
@@ -42,7 +44,7 @@
     <input
       id={inputId}
       bind:value
-      required
+      {required}
       maxlength={maxLength}
       class="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text outline-none focus:border-accent"
     />
