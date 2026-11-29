@@ -12,7 +12,9 @@ import {
   makePlanVersion,
   makeLyricsVersion,
   makeRun,
+  makeTrackAudio,
 } from '../../../../../../../../mocks/factories/studio';
+import { makeAudioMediaObject } from '../../../../../../../../mocks/factories/media';
 import { makeUserProfile } from '../../../../../../../../mocks/factories/user';
 import { studioRunsAvailable } from '$lib/queries/studioRuns';
 import { resetStudioRunsCapability } from '$lib/queries/studioRunsAvailability';
@@ -21,6 +23,7 @@ import { clearAllRunFormsForTesting, getRunForms } from '$lib/studio/runForms.sv
 import type { Component } from 'svelte';
 import { studioKeys } from '$lib/queries/studio';
 import { clearToasts, toasts } from '$lib/stores/toasts';
+import { installMediaElementStubs } from '$lib/media/testing/mediaElementStubs';
 const state = vi.hoisted(() => ({
   goto: vi.fn().mockResolvedValue(undefined),
   setPage: undefined as ((value: unknown) => void) | undefined,
@@ -1278,6 +1281,79 @@ describe('planner runs on the track page', () => {
     await switchTo('a');
     expect((await openPlanBrief()).value).toBe('Brief for A');
     client.clear();
+  });
+
+  it('track switch closes the audio sheet, pauses playback, and resets its form', async () => {
+    const audio = makeTrackAudio({
+      id: 'audio-a',
+      track_id: 'a',
+      is_current: true,
+      asset: makeAudioMediaObject('audio-a'),
+    });
+    server.use(
+      http.get(`${BASE}/v1/studio/projects/p/tracks`, () =>
+        HttpResponse.json([
+          makeTrack({ id: 'a', library_project_id: 'p', title: 'Track A' }),
+          makeTrack({ id: 'b', library_project_id: 'p', title: 'Track B', position: 1 }),
+        ]),
+      ),
+      http.get(`${BASE}/v1/studio/tracks/a`, () =>
+        HttpResponse.json(
+          makeTrackDetail({
+            id: 'a',
+            library_project_id: 'p',
+            title: 'Track A',
+            current_audio_version_id: audio.id,
+            current_audio: audio,
+          }),
+        ),
+      ),
+      http.get(`${BASE}/v1/studio/tracks/b`, () =>
+        HttpResponse.json(makeTrackDetail({ id: 'b', library_project_id: 'p', title: 'Track B' })),
+      ),
+      http.get(`${BASE}/v1/studio/tracks/:trackId/audio`, () =>
+        HttpResponse.json({ items: [audio], limit: 30, has_more: false, next_cursor: null }),
+      ),
+      http.get(`${BASE}/v1/studio/tracks/:trackId/runs`, () =>
+        HttpResponse.json({ items: [], limit: 10, has_more: false, next_cursor: null }),
+      ),
+    );
+    const restoreMediaStubs = installMediaElementStubs();
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    try {
+      state.setPage?.(pageValue('a'));
+      render(QueryHarness, {
+        props: {
+          component: TrackPageLayoutHarness as Component<object>,
+          componentProps: {},
+          client,
+        },
+      });
+      const play = await screen.findByRole('button', { name: 'Play audio' });
+      const audioElement = document.querySelector('audio')!;
+      await fireEvent.click(play);
+      expect(audioElement.paused).toBe(false);
+
+      await fireEvent.click(screen.getAllByRole('button', { name: 'Add audio' })[0]);
+      const dialog = screen.getByRole('dialog', { name: 'Add audio to this track' });
+      await fireEvent.input(within(dialog).getByLabelText('Label (optional)'), {
+        target: { value: 'Unsaved take' },
+      });
+
+      state.setPage?.(pageValue('b'));
+      await screen.findByRole('heading', { name: 'Track B' });
+      expect(audioElement.paused).toBe(true);
+      expect(screen.queryByRole('dialog', { name: 'Add audio to this track' })).toBeNull();
+
+      await fireEvent.click(screen.getAllByRole('button', { name: 'Add audio' })[0]);
+      expect((screen.getByLabelText('Label (optional)') as HTMLInputElement).value).toBe('');
+      client.clear();
+    } finally {
+      client.clear();
+      restoreMediaStubs();
+    }
   });
 });
 

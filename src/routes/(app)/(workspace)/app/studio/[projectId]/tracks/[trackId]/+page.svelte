@@ -43,6 +43,10 @@
   import type { VersionDetail } from '$lib/queries/studioVersions';
   import { isActiveRun } from '$lib/studio/runs';
   import { setVisibleTrack, clearVisibleTrack } from '$lib/stores/visibleTrack';
+  import TrackAudioPanel from '$lib/components/studio/audio/TrackAudioPanel.svelte';
+  import AddAudioSheet from '$lib/components/studio/audio/AddAudioSheet.svelte';
+  import { getAddAudioFlow } from '$lib/studio/addAudioFlow.svelte';
+  import type { TrackAudio } from '$lib/queries/studioTrackAudio';
   type RunsState = 'off' | 'loading' | 'ready' | 'error';
   let id = $derived($page.params.trackId ?? '');
   let projectId = $derived($page.params.projectId ?? '');
@@ -129,6 +133,15 @@
     dismissedRunId = null;
   });
   let exportOpen = $state(false);
+  let addAudioOpen = $state(false);
+  let addedAudioId = $state<string | null>(null);
+  let audioHighlightTimer: ReturnType<typeof setTimeout> | undefined;
+  let audioFlow = $derived(userId && id ? getAddAudioFlow(userId, id) : null);
+  function noteAudioAdded(audio: TrackAudio) {
+    addedAudioId = audio.id;
+    if (audioHighlightTimer) clearTimeout(audioHighlightTimer);
+    audioHighlightTimer = setTimeout(() => (addedAudioId = null), 2000);
+  }
   let localDraft = $state<{ savedAt: string } | null>(null);
   function readLocalDraft(): void {
     localDraft = userId && id ? songDraftStore.load(userId, id) : null;
@@ -156,6 +169,12 @@
     reviseSelection = null;
     reviseSnapshot = null;
     runSheetOpen = false;
+    addAudioOpen = false;
+    addedAudioId = null;
+    return () => {
+      if (audioHighlightTimer) clearTimeout(audioHighlightTimer);
+      audioHighlightTimer = undefined;
+    };
   });
   $effect(() => {
     const loaded = track.data;
@@ -490,6 +509,27 @@
         </div>
       </aside>
     {/if}
+    {#key id}
+      {#if track.data}
+        <TrackAudioPanel
+          projectId={track.data.library_project_id}
+          trackId={id}
+          track={track.data}
+          onadd={() => (addAudioOpen = true)}
+          {addedAudioId}
+        />
+      {/if}
+      {#if addAudioOpen && track.data && audioFlow}
+        <AddAudioSheet
+          trackId={id}
+          projectId={track.data.library_project_id}
+          track={track.data}
+          flow={audioFlow}
+          onclose={() => (addAudioOpen = false)}
+          onadded={noteAudioAdded}
+        />
+      {/if}
+    {/key}
     {#if !plan}
       <p class="mt-8 text-text-muted">
         {m.studio_no_plan()} ·
