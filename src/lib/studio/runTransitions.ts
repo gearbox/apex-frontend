@@ -17,7 +17,7 @@ export function onRunFinished(listener: RunFinishedListener): () => void {
 
 /**
  * The only trigger for announcing a finished run. The run cache writers call it when they see a
- * run finish; replays are harmless because the Activity store dedupes by run id.
+ * run finish; the Activity store dedupes by run id, in storage or in the tab's session copy.
  */
 export function notifyRunFinished(run: FinishedRun): void {
   for (const listener of listeners) {

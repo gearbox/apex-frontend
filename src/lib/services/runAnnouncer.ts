@@ -1,7 +1,11 @@
 import type { QueryClient } from '@tanstack/svelte-query';
 import { get } from 'svelte/store';
 import type { components } from '$lib/api/types';
-import { activityStore, type ActivityStore } from '$lib/activity/activityStore';
+import {
+  activityStore,
+  type ActivityAddResult,
+  type ActivityStore,
+} from '$lib/activity/activityStore';
 import { trackQueryOptions } from '$lib/queries/studioTracks';
 import { studioKeys } from '$lib/queries/studio';
 import { addToast } from '$lib/stores/toasts';
@@ -24,7 +28,10 @@ interface RunAnnouncerDependencies {
   wasCancelledHere?: (runId: string) => boolean;
 }
 
-/** Announces terminal runs once. The activity store's id dedupe is shared across tabs. */
+/**
+ * Announces terminal runs once per device while Activity persists (dedupe shared across tabs),
+ * and once per tab when it cannot persist.
+ */
 export async function announceTerminalRun(
   run: FinishedRun,
   deps: RunAnnouncerDependencies,
@@ -53,8 +60,8 @@ export async function announceTerminalRun(
     projectId: resolved?.projectId ?? '',
     trackTitle: resolved?.trackTitle ?? m.studio_run_unknown_track(),
   };
-  const added = deps.activity.add(deps.userId, entry);
-  if (!added || isVisible || localCancel) return;
+  const result: ActivityAddResult = deps.activity.add(deps.userId, entry);
+  if (result === 'duplicate' || isVisible || localCancel) return;
 
   const kind = runKindLabel(run.kind);
   const trackTitle = entry.trackTitle;

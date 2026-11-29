@@ -16,10 +16,14 @@ export interface ActivityEntry {
   trackTitle: string;
 }
 
+export type ActivityAddResult = 'saved' | 'session_only' | 'duplicate';
+
 export interface ActivityStore {
+  /** True while entries persist across reloads. False once the store has degraded. */
   readonly available: boolean;
   list(userId: string): ActivityEntry[];
-  add(userId: string, entry: ActivityEntry): boolean;
+  /** Throws on an invalid entry or empty userId (a programming error). */
+  add(userId: string, entry: ActivityEntry): ActivityAddResult;
   markAllRead(userId: string): void;
   clear(userId: string): void;
 }
@@ -84,95 +88,129 @@ function parseEntries(raw: string | null): ActivityEntry[] {
   }
 }
 
+function newestFirst(entries: ActivityEntry[]): ActivityEntry[] {
+  return [...entries]
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+    .slice(0, ACTIVITY_ENTRY_LIMIT);
+}
+
+function assertValid(userId: string, entry: ActivityEntry): void {
+  if (!userId || !isActivityEntry(entry)) throw new TypeError('Invalid activity entry');
+}
+
 export function createLocalActivityStore(
   storage: Storage | undefined,
   onChange: (userId: string) => void = () => undefined,
 ): ActivityStore {
-  let usable = storage !== undefined;
+  /** What storage last returned per user; seeds the session copy when the store degrades. */
+  const lastRead = new Map<string, ActivityEntry[]>();
+  let session: ActivityStore | null = null;
 
-  function read(userId: string): ActivityEntry[] {
-    if (!usable || !storage || !userId) return [];
+  function degrade(): ActivityStore {
+    session ??= createMemoryActivityStore(onChange, (userId) => lastRead.get(userId) ?? []);
+    return session;
+  }
+  if (!storage) degrade();
+
+  /** `null` means storage failed and the store has degraded. */
+  function readStored(userId: string): ActivityEntry[] | null {
     try {
-      const entries = parseEntries(storage.getItem(keyFor(userId)));
+      const entries = parseEntries(storage!.getItem(keyFor(userId)));
+      lastRead.set(userId, entries);
       return entries;
     } catch {
-      usable = false;
-      return [];
-    }
-  }
-
-  function write(userId: string, entries: ActivityEntry[]): boolean {
-    if (!usable || !storage || !userId) return false;
-    try {
-      storage.setItem(keyFor(userId), JSON.stringify(entries));
-      onChange(userId);
-      return true;
-    } catch {
-      usable = false;
-      return false;
+      degrade();
+      return null;
     }
   }
 
   return {
     get available() {
-      return usable;
+      return session === null;
     },
     list(userId) {
-      return read(userId).map((entry) => ({ ...entry }));
+      if (!userId) return [];
+      if (session) return session.list(userId);
+      return readStored(userId)?.map((entry) => ({ ...entry })) ?? session!.list(userId);
     },
     add(userId, entry) {
-      if (!userId || !isActivityEntry(entry)) return false;
-      const entries = read(userId);
-      if (entries.some((item) => item.id === entry.id)) return false;
-      const next = [...entries, { ...entry }]
-        .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
-        .slice(0, ACTIVITY_ENTRY_LIMIT);
-      return write(userId, next);
+      assertValid(userId, entry);
+      if (session) return session.add(userId, entry);
+      const entries = readStored(userId);
+      if (entries === null) return session!.add(userId, entry);
+      if (entries.some((item) => item.id === entry.id)) return 'duplicate';
+      const next = newestFirst([...entries, { ...entry }]);
+      try {
+        storage!.setItem(keyFor(userId), JSON.stringify(next));
+      } catch {
+        return degrade().add(userId, entry);
+      }
+      lastRead.set(userId, next);
+      onChange(userId);
+      return 'saved';
     },
     markAllRead(userId) {
-      const entries = read(userId);
+      if (!userId) return;
+      if (session) return session.markAllRead(userId);
+      const entries = readStored(userId);
+      if (entries === null) return session!.markAllRead(userId);
       if (!entries.some((entry) => !entry.read)) return;
-      write(
-        userId,
-        entries.map((entry) => ({ ...entry, read: true })),
-      );
-    },
-    clear(userId) {
-      if (!usable || !storage || !userId) return;
+      const next = entries.map((entry) => ({ ...entry, read: true }));
       try {
-        storage.removeItem(keyFor(userId));
+        storage!.setItem(keyFor(userId), JSON.stringify(next));
+        lastRead.set(userId, next);
         onChange(userId);
       } catch {
-        usable = false;
+        degrade().markAllRead(userId);
       }
+    },
+    clear(userId) {
+      if (!userId) return;
+      try {
+        storage?.removeItem(keyFor(userId));
+      } catch {
+        // Nothing more can be done for the stored copy; the session copy is still cleared.
+      }
+      lastRead.delete(userId);
+      if (session) session.clear(userId);
+      else onChange(userId);
     },
   };
 }
 
 export function createMemoryActivityStore(
   onChange: (userId: string) => void = () => undefined,
+  seed: (userId: string) => ActivityEntry[] = () => [],
 ): ActivityStore {
   const users = new Map<string, ActivityEntry[]>();
-  return {
-    available: true,
-    list(userId) {
-      return (users.get(userId) ?? []).map((entry) => ({ ...entry }));
-    },
-    add(userId, entry) {
-      if (!userId || !isActivityEntry(entry)) return false;
-      const entries = users.get(userId) ?? [];
-      if (entries.some((item) => item.id === entry.id)) return false;
+  function entriesFor(userId: string): ActivityEntry[] {
+    if (!users.has(userId)) {
       users.set(
         userId,
-        [...entries, { ...entry }]
-          .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
-          .slice(0, ACTIVITY_ENTRY_LIMIT),
+        seed(userId).map((entry) => ({ ...entry })),
       );
+    }
+    return users.get(userId)!;
+  }
+
+  return {
+    available: false,
+    list(userId) {
+      if (!userId) return [];
+      return entriesFor(userId).map((entry) => ({ ...entry }));
+    },
+    add(userId, entry) {
+      assertValid(userId, entry);
+      const entries = entriesFor(userId);
+      if (entries.some((item) => item.id === entry.id)) return 'duplicate';
+      users.set(userId, newestFirst([...entries, { ...entry }]));
       onChange(userId);
-      return true;
+      return 'session_only';
     },
     markAllRead(userId) {
-      const entries = users.get(userId) ?? [];
+      if (!userId) return;
+      const entries = entriesFor(userId);
+      if (!entries.some((entry) => !entry.read)) return;
       users.set(
         userId,
         entries.map((entry) => ({ ...entry, read: true })),
@@ -180,7 +218,8 @@ export function createMemoryActivityStore(
       onChange(userId);
     },
     clear(userId) {
-      users.delete(userId);
+      if (!userId) return;
+      users.set(userId, []);
       onChange(userId);
     },
   };
