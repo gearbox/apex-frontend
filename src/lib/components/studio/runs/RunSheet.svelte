@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { createMutation, useQueryClient } from '@tanstack/svelte-query';
+  import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
   import Sheet from '$lib/components/shared/Sheet.svelte';
   import TagListInput from '$lib/components/shared/TagListInput.svelte';
   import MemoryPicker from './MemoryPicker.svelte';
   import { submitRunMutationOptions } from '$lib/queries/studioRuns';
   import { studioKeys } from '$lib/queries/studio';
+  import { inputVersionQueryOptions, type VersionDetail } from '$lib/queries/studioVersions';
   import { ApiRequestError } from '$lib/api/errors';
   import {
     describedBy,
@@ -38,8 +39,7 @@
     artistId,
     context,
     currentLyricsVersionId,
-    selectedPlanVersionNumber,
-    selectedLyricsVersionNumber,
+    knownVersions,
     forms,
     notice = '',
     onclose,
@@ -53,8 +53,7 @@
     artistId: string | null;
     context: RunBuildContext;
     currentLyricsVersionId: string | null;
-    selectedPlanVersionNumber: number | null;
-    selectedLyricsVersionNumber: number | null;
+    knownVersions: readonly VersionDetail[];
     forms: RunForms;
     notice?: string;
     onclose: () => void;
@@ -64,6 +63,18 @@
 
   const queryClient = useQueryClient();
   const session = componentSession();
+  const planInput = createQuery(() =>
+    inputVersionQueryOptions(context.planVersionId, knownVersions, kind === 'lyrics'),
+  );
+  const lyricsInput = createQuery(() =>
+    inputVersionQueryOptions(context.lyricsVersionId, knownVersions, kind === 'revise_lyrics'),
+  );
+  function versionLabel(query: { data?: { version_number: number }; isError: boolean }): string {
+    if (query.data) return String(query.data.version_number);
+    return query.isError ? '?' : '…';
+  }
+  let planVersionLabel = $derived(versionLabel(planInput));
+  let lyricsVersionLabel = $derived(versionLabel(lyricsInput));
   const submit = createMutation(() => submitRunMutationOptions(queryClient, trackId));
   let error = $state('');
   let formError = $state('');
@@ -152,7 +163,7 @@
     if (/^memory_ids(?:\[|$)/u.test(issue.path)) return m.studio_run_memories();
     if (issue.path.startsWith('targets')) return m.studio_run_revise_targets();
     if (issue.path === 'plan_version_id')
-      return m.studio_run_for_plan({ version: String(selectedPlanVersionNumber ?? '?') });
+      return m.studio_run_for_plan({ version: planVersionLabel });
     if (issue.path.startsWith('lyrics.')) return m.studio_run_lyrics_validity();
     return issue.path;
   }
@@ -222,8 +233,7 @@
   async function submitRun(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     if (forms.pending) return;
-    // The kind on screen can change while the request is pending. Everything below, before and
-    // after the await, belongs to the kind that was submitted.
+    // The kind tabs lock once submission starts; keep all handling tied to the captured kind.
     const submittedKind = kind;
     resetMessages();
     const captured = session.capture();
@@ -371,9 +381,13 @@
   </div>
 
   {#if lyricsOutOfDate}
-    <p class="mt-4 rounded-lg bg-warning/10 p-3 text-sm text-warning" role="status">
+    <p
+      class="mt-4 rounded-lg bg-warning/10 p-3 text-sm text-warning"
+      role="status"
+      aria-busy={lyricsVersionLabel === '…'}
+    >
       {m.studio_run_targets_version_changed({
-        version: String(selectedLyricsVersionNumber ?? '?'),
+        version: lyricsVersionLabel,
       })}
     </p>
   {/if}
@@ -441,7 +455,9 @@
         />
       {:else if kind === 'lyrics'}
         <p class="rounded-lg bg-surface p-3 text-sm">
-          {m.studio_run_for_plan({ version: String(selectedPlanVersionNumber ?? '?') })}
+          <span aria-busy={planVersionLabel === '…'}
+            >{m.studio_run_for_plan({ version: planVersionLabel })}</span
+          >
         </p>
         <div class="space-y-1">
           <label class="block space-y-1 text-sm font-medium" for="run-lyrics-brief">
@@ -536,9 +552,9 @@
             class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface p-3 text-sm"
           >
             <div>
-              <p>
+              <p aria-busy={lyricsVersionLabel === '…'}>
                 {m.studio_run_targets_version({
-                  version: String(selectedLyricsVersionNumber ?? '?'),
+                  version: lyricsVersionLabel,
                 })}
               </p>
               <p class="mt-1 text-text-muted">
@@ -636,7 +652,12 @@
     {#if placedIssues.summary.length}
       <ul role="alert" class="space-y-1 rounded-lg bg-danger/5 p-3 text-sm text-danger">
         {#each placedIssues.summary as issue, index (`${issue.path}-${index}`)}
-          <li><strong>{issueLabel(issue)}:</strong> {runIssueMessage(issue)}</li>
+          <li>
+            <strong aria-busy={issue.path === 'plan_version_id' && planVersionLabel === '…'}
+              >{issueLabel(issue)}:</strong
+            >
+            {runIssueMessage(issue)}
+          </li>
         {/each}
       </ul>
     {/if}

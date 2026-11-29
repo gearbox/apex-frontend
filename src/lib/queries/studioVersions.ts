@@ -18,6 +18,8 @@ type SetCurrentRequest = {
 
 type VersionCreate =
   components['schemas']['PlanVersionCreate'] | components['schemas']['LyricsVersionCreate'];
+export type VersionDetail =
+  components['schemas']['PlanVersionDetail'] | components['schemas']['LyricsVersionDetail'];
 
 export function versionsInfiniteQueryOptions(trackId: string, kind: DocumentKind) {
   return {
@@ -51,6 +53,22 @@ export function versionQueryOptions(id: string) {
       return data;
     },
     staleTime: Infinity,
+  };
+}
+
+/**
+ * The detail of a version a run takes as input. Versions are immutable, so a detail the caller
+ * already holds (the track's current plan or lyrics) answers without a request.
+ */
+export function inputVersionQueryOptions(
+  id: string | null,
+  known: readonly VersionDetail[],
+  needed: boolean,
+) {
+  return {
+    ...versionQueryOptions(id ?? ''),
+    enabled: needed && Boolean(id),
+    initialData: id ? known.find((version) => version.id === id) : undefined,
   };
 }
 

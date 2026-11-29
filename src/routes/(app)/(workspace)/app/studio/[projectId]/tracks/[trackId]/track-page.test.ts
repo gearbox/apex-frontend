@@ -812,6 +812,300 @@ describe('planner runs on the track page', () => {
     client.clear();
   });
 
+  it('Try again on a lyrics run labels the plan it was submitted with, not the current plan', async () => {
+    const currentPlan = makePlanVersion({
+      id: 'plan-v2',
+      track_id: 't',
+      version_number: 2,
+    });
+    const submittedPlan = makePlanVersion({
+      id: 'plan-v1',
+      track_id: 't',
+      version_number: 1,
+      is_current: false,
+    });
+    const forms = getRunForms('user-1', 't');
+    forms.rememberAccepted('run-lyrics-v1', {
+      kind: 'lyrics',
+      plan_version_id: submittedPlan.id,
+      brief: 'Keep this version',
+      language: 'en',
+      avoid_words: [],
+      memory_ids: [],
+      auto_fill: true,
+    });
+    let received: Record<string, unknown> | undefined;
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/t`, () =>
+        HttpResponse.json(
+          makeTrackDetail({
+            id: 't',
+            library_project_id: 'p',
+            current_plan_version_id: currentPlan.id,
+            current_plan: currentPlan,
+          }),
+        ),
+      ),
+      http.get(`${BASE}/v1/studio/versions/plan-v1`, () => HttpResponse.json(submittedPlan)),
+      http.get(`${BASE}/v1/studio/runs/run-accepted`, () =>
+        HttpResponse.json(
+          makeRun({ id: 'run-accepted', track_id: 't', kind: 'lyrics', status: 'queued' }),
+        ),
+      ),
+      http.post(`${BASE}/v1/studio/tracks/t/runs`, async ({ request }) => {
+        received = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(
+          makeRun({ id: 'run-accepted', track_id: 't', kind: 'lyrics', status: 'queued' }),
+          { status: 202 },
+        );
+      }),
+    );
+    const client = show();
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/t/runs`, () =>
+        runsPage([
+          makeRun({ id: 'run-lyrics-v1', track_id: 't', kind: 'lyrics', status: 'failed' }),
+        ]),
+      ),
+    );
+
+    const card = await waitFor(() => {
+      const element = document.querySelector<HTMLElement>('[data-run-id="run-lyrics-v1"]');
+      expect(element).toBeTruthy();
+      return element!;
+    });
+    await fireEvent.click(within(card).getByRole('button', { name: 'Try again' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Plan with AI' });
+    expect(await within(dialog).findByText('For plan v1')).toBeTruthy();
+    await fireEvent.click(dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!);
+
+    await waitFor(() => expect(received).toMatchObject({ plan_version_id: 'plan-v1' }));
+    expect(received).toMatchObject({ kind: 'lyrics', plan_version_id: 'plan-v1' });
+    client.clear();
+  });
+
+  it('Try again on a revise run on older lyrics labels those lyrics in the targets line and the stale warning', async () => {
+    const currentPlan = makePlanVersion({ id: 'plan-current', track_id: 't', version_number: 2 });
+    const currentLyrics = makeLyricsVersion({
+      id: 'lyrics-v3',
+      track_id: 't',
+      version_number: 3,
+      based_on_plan_version_id: currentPlan.id,
+    });
+    const submittedLyrics = makeLyricsVersion({
+      id: 'lyrics-v1',
+      track_id: 't',
+      version_number: 1,
+      is_current: false,
+    });
+    const forms = getRunForms('user-1', 't');
+    forms.rememberAccepted('run-revise-v1', {
+      kind: 'revise_lyrics',
+      lyrics_version_id: submittedLyrics.id,
+      targets: { sections: ['verse'], lines: [] },
+      instruction: 'Revise this older version',
+      avoid_words: [],
+      memory_ids: [],
+      auto_fill: true,
+    });
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/t`, () =>
+        HttpResponse.json(
+          makeTrackDetail({
+            id: 't',
+            library_project_id: 'p',
+            current_plan: currentPlan,
+            current_lyrics: currentLyrics,
+          }),
+        ),
+      ),
+      http.get(`${BASE}/v1/studio/versions/lyrics-v1`, () => HttpResponse.json(submittedLyrics)),
+    );
+    const client = show();
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/t/runs`, () =>
+        runsPage([
+          makeRun({ id: 'run-revise-v1', track_id: 't', kind: 'revise_lyrics', status: 'failed' }),
+        ]),
+      ),
+    );
+
+    const card = await waitFor(() => {
+      const element = document.querySelector<HTMLElement>('[data-run-id="run-revise-v1"]');
+      expect(element).toBeTruthy();
+      return element!;
+    });
+    await fireEvent.click(within(card).getByRole('button', { name: 'Try again' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Plan with AI' });
+
+    expect(await within(dialog).findByText('Targets from lyrics v1')).toBeTruthy();
+    expect(
+      await within(dialog).findByText(
+        "The track's current lyrics changed. Your targets still apply to the version you selected (v1).",
+      ),
+    ).toBeTruthy();
+    client.clear();
+  });
+
+  it('the selected lyrics version keeps its label when the current lyrics change during target selection', async () => {
+    const plan = makePlanVersion({
+      id: 'plan-current',
+      track_id: 't',
+      content: {
+        title: 'Song',
+        instrumental: false,
+        references: [],
+        sections: [{ id: 'verse', kind: 'verse', label: 'Verse' }],
+      },
+    });
+    const lyricsV1 = makeLyricsVersion({
+      id: 'lyrics-v1',
+      track_id: 't',
+      version_number: 1,
+      based_on_plan_version_id: plan.id,
+      content: {
+        language: 'en',
+        sections: [{ section_id: 'verse', lines: [{ text: 'Old line' }] }],
+      },
+    });
+    const lyricsV2 = makeLyricsVersion({
+      id: 'lyrics-v2',
+      track_id: 't',
+      version_number: 2,
+      based_on_plan_version_id: plan.id,
+      content: {
+        language: 'en',
+        sections: [{ section_id: 'verse', lines: [{ text: 'New line' }] }],
+      },
+    });
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/t`, () =>
+        HttpResponse.json(
+          makeTrackDetail({
+            id: 't',
+            library_project_id: 'p',
+            current_plan: plan,
+            current_lyrics: lyricsV1,
+          }),
+        ),
+      ),
+      http.get(`${BASE}/v1/studio/versions/lyrics-v1`, () => HttpResponse.json(lyricsV1)),
+    );
+    const client = show();
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'AI' }));
+    const form = await screen.findByRole('dialog', { name: 'Plan with AI' });
+    await fireEvent.click(within(form).getByRole('button', { name: 'Revise' }));
+    const selection = screen.getByRole('complementary', { name: 'Revision targets' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Whole section' }));
+    client.setQueryData(
+      studioKeys.track('t'),
+      makeTrackDetail({
+        id: 't',
+        library_project_id: 'p',
+        current_plan: plan,
+        current_lyrics: lyricsV2,
+      }),
+    );
+    await fireEvent.click(within(selection).getByRole('button', { name: 'Continue' }));
+    const revised = await screen.findByRole('dialog', { name: 'Plan with AI' });
+
+    expect(await within(revised).findByText('Targets from lyrics v1')).toBeTruthy();
+    expect(
+      await within(revised).findByText(
+        "The track's current lyrics changed. Your targets still apply to the version you selected (v1).",
+      ),
+    ).toBeTruthy();
+    client.clear();
+  });
+
+  it('Write lyrics with AI from a result whose plan is not cached labels that plan after one fetch', async () => {
+    const result = makeRun({
+      id: 'run-plan-result',
+      track_id: 't',
+      kind: 'plan',
+      status: 'succeeded',
+      result_plan_version_id: 'plan-result',
+    });
+    const resultPlan = makePlanVersion({
+      id: 'plan-result',
+      track_id: 't',
+      version_number: 7,
+    });
+    const deepLink = pageValue('t');
+    deepLink.url.searchParams.set('run', result.id);
+    state.setPage?.(deepLink);
+    let versionRequests = 0;
+    server.use(
+      http.get(`${BASE}/v1/studio/runs/run-plan-result`, () => HttpResponse.json(result)),
+      http.get(`${BASE}/v1/studio/versions/plan-result`, () => {
+        versionRequests++;
+        return HttpResponse.json(resultPlan);
+      }),
+      http.put(`${BASE}/v1/studio/tracks/t/current`, () => HttpResponse.json({})),
+    );
+    const client = show();
+
+    await fireEvent.click(await screen.findByRole('button', { name: 'Use this plan' }));
+    await screen.findByRole('button', { name: 'Write lyrics with AI' });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Write lyrics with AI' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Plan with AI' });
+    expect(await within(dialog).findByText('For plan v7')).toBeTruthy();
+    expect(versionRequests).toBe(1);
+    client.clear();
+  });
+
+  it('Continue in the selection bar is disabled with the in-progress title while a run is active', async () => {
+    const plan = makePlanVersion({
+      id: 'plan-current',
+      track_id: 't',
+      content: {
+        title: 'Song',
+        instrumental: false,
+        references: [],
+        sections: [{ id: 'verse', kind: 'verse', label: 'Verse' }],
+      },
+    });
+    const lyrics = makeLyricsVersion({
+      id: 'lyrics-current',
+      track_id: 't',
+      based_on_plan_version_id: plan.id,
+      content: { language: 'en', sections: [{ section_id: 'verse', lines: [{ text: 'A line' }] }] },
+    });
+    const active = makeRun({ id: 'run-active-selection', track_id: 't', status: 'running' });
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/t`, () =>
+        HttpResponse.json(
+          makeTrackDetail({
+            id: 't',
+            library_project_id: 'p',
+            current_plan: plan,
+            current_lyrics: lyrics,
+          }),
+        ),
+      ),
+      http.get(`${BASE}/v1/studio/runs/run-active-selection`, () => HttpResponse.json(active)),
+    );
+    const client = show();
+    await fireEvent.click(await screen.findByRole('button', { name: 'AI' }));
+    const form = await screen.findByRole('dialog', { name: 'Plan with AI' });
+    await fireEvent.click(within(form).getByRole('button', { name: 'Revise' }));
+    const selection = screen.getByRole('complementary', { name: 'Revision targets' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Whole section' }));
+
+    server.use(http.get(`${BASE}/v1/studio/tracks/t/runs`, () => runsPage([active])));
+    await client.refetchQueries({ queryKey: studioKeys.runs('t') });
+    const continueButton = within(selection).getByRole('button', {
+      name: 'Continue',
+    }) as HTMLButtonElement;
+    await waitFor(() => expect(continueButton.disabled).toBe(true));
+    expect(continueButton.title).toBe('A run is in progress.');
+    await fireEvent.click(continueButton);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('complementary', { name: 'Revision targets' })).toBeTruthy();
+    client.clear();
+  });
+
   it('Try again on a run without a local snapshot opens a fresh form with a notice', async () => {
     const plan = makePlanVersion({ id: 'plan-current', track_id: 't' });
     server.use(

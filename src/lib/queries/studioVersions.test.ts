@@ -3,11 +3,17 @@ import { QueryClient } from '@tanstack/svelte-query';
 import { http, HttpResponse } from 'msw';
 import { server } from '../../mocks/server';
 import { MOCK_BASE_URL as BASE } from '../../mocks/config';
-import { makeRun, makeSunoImportResult, makeVersionSummary } from '../../mocks/factories/studio';
+import {
+  makePlanVersion,
+  makeRun,
+  makeSunoImportResult,
+  makeVersionSummary,
+} from '../../mocks/factories/studio';
 import { studioKeys, studioScopes } from './studio';
 import { runKeys } from './studioRuns';
 import {
   deleteVersionMutationOptions,
+  inputVersionQueryOptions,
   setCurrentMutationOptions,
   sunoExportQueryOptions,
   sunoImportPreview,
@@ -15,6 +21,16 @@ import {
 } from './studioVersions';
 
 afterEach(() => vi.restoreAllMocks());
+
+it('inputVersionQueryOptions seeds from a known detail, is disabled without an id or when not needed', () => {
+  const plan = makePlanVersion({ id: 'v1', version_number: 3 });
+  const seeded = inputVersionQueryOptions('v1', [plan], true);
+  expect(seeded.enabled).toBe(true);
+  expect(seeded.initialData).toBe(plan);
+  expect(inputVersionQueryOptions(null, [plan], true).enabled).toBe(false);
+  expect(inputVersionQueryOptions('v1', [plan], false).enabled).toBe(false);
+  expect(inputVersionQueryOptions('other', [plan], true).initialData).toBeUndefined();
+});
 
 it('keys exports by the exact plan and lyrics pair', () => {
   const current = sunoExportQueryOptions('t1');

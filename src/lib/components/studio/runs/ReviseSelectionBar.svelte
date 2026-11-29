@@ -4,12 +4,14 @@
   let {
     sectionCount,
     lineCount,
+    blocked,
     notice = '',
     oncancel,
     oncontinue,
   }: {
     sectionCount: number;
     lineCount: number;
+    blocked: boolean;
     notice?: string;
     oncancel: () => void;
     oncontinue: () => void;
@@ -37,7 +39,8 @@
       <button
         type="button"
         class="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-bg disabled:opacity-50"
-        disabled={sectionCount + lineCount === 0}
+        disabled={blocked || sectionCount + lineCount === 0}
+        title={blocked ? m.studio_run_in_progress() : undefined}
         onclick={oncontinue}>{m.studio_revise_continue()}</button
       >
     </div>

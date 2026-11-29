@@ -7,7 +7,12 @@ import { http, HttpResponse } from 'msw';
 import QueryHarness from '../../../../tests/QueryHarness.svelte';
 import { server } from '../../../../mocks/server';
 import { MOCK_BASE_URL as BASE } from '../../../../mocks/config';
-import { makeMemory, makeRun } from '../../../../mocks/factories/studio';
+import {
+  makeLyricsVersion,
+  makeMemory,
+  makePlanVersion,
+  makeRun,
+} from '../../../../mocks/factories/studio';
 import { clearAllRunFormsForTesting, getRunForms } from '$lib/studio/runForms.svelte';
 import { resetStudioRunsCapability } from '$lib/queries/studioRunsAvailability';
 import { studioKeys } from '$lib/queries/studio';
@@ -85,8 +90,10 @@ function mount(overrides: Partial<Props> = {}) {
     artistId: null,
     context: { planVersionId: 'plan-1', lyricsVersionId: 'lyrics-1' },
     currentLyricsVersionId: 'lyrics-1',
-    selectedPlanVersionNumber: 1,
-    selectedLyricsVersionNumber: 1,
+    knownVersions: [
+      makePlanVersion({ id: 'plan-1', track_id: 't1', version_number: 1 }),
+      makeLyricsVersion({ id: 'lyrics-1', track_id: 't1', version_number: 1 }),
+    ],
     forms: getRunForms('user-1', 't1'),
     onclose: vi.fn(),
     onrevise: vi.fn(),
@@ -127,6 +134,103 @@ function description(element: HTMLElement): string {
     .map((id) => document.getElementById(id)?.textContent?.trim() ?? '')
     .join(' ');
 }
+
+describe('input version labels', () => {
+  it('a label for the current version is seeded and sends no request', async () => {
+    let requests = 0;
+    server.use(
+      http.get(`${BASE}/v1/studio/versions/:id`, () => {
+        requests++;
+        return HttpResponse.json(makePlanVersion({ id: 'plan-known', version_number: 5 }));
+      }),
+    );
+    mount({
+      kind: 'lyrics',
+      context: { planVersionId: 'plan-known', lyricsVersionId: null },
+      knownVersions: [makePlanVersion({ id: 'plan-known', track_id: 't1', version_number: 5 })],
+    });
+
+    expect(await screen.findByText('For plan v5')).toBeTruthy();
+    expect(requests).toBe(0);
+  });
+
+  it('an unseeded input version shows … until its number arrives, then the number', async () => {
+    let release!: (response: Response) => void;
+    let started!: () => void;
+    const gate = new Promise<Response>((resolve) => (release = resolve));
+    const requestStarted = new Promise<void>((resolve) => (started = resolve));
+    server.use(
+      http.get(`${BASE}/v1/studio/versions/plan-unseeded`, async () => {
+        started();
+        return gate;
+      }),
+    );
+    mount({
+      kind: 'lyrics',
+      context: { planVersionId: 'plan-unseeded', lyricsVersionId: null },
+      knownVersions: [],
+    });
+    await requestStarted;
+
+    const pending = screen.getByText('For plan v…');
+    expect(pending.getAttribute('aria-busy')).toBe('true');
+    release(HttpResponse.json(makePlanVersion({ id: 'plan-unseeded', version_number: 4 })));
+
+    expect(await screen.findByText('For plan v4')).toBeTruthy();
+  });
+
+  it('an input version that fails to load shows ? and the sheet still submits', async () => {
+    const received = serveSubmissions(accepted);
+    server.use(
+      http.get(`${BASE}/v1/studio/versions/plan-unavailable`, () =>
+        HttpResponse.json(
+          { error: 'server_error', message: 'failed', status_code: 500 },
+          { status: 500 },
+        ),
+      ),
+    );
+    const forms = getRunForms('user-1', 't1');
+    forms.lyrics.language = 'en';
+    const view = mount({
+      kind: 'lyrics',
+      context: { planVersionId: 'plan-unavailable', lyricsVersionId: null },
+      knownVersions: [],
+      forms,
+    });
+
+    expect(await screen.findByText('For plan v?')).toBeTruthy();
+    submitForm();
+    await waitFor(() => expect(view.props.onsuccess).toHaveBeenCalledTimes(1));
+    expect(received[0]?.body).toMatchObject({
+      kind: 'lyrics',
+      plan_version_id: 'plan-unavailable',
+    });
+  });
+
+  it('the plan number is not fetched for a plan run, nor the lyrics number for a lyrics run', async () => {
+    const requested: string[] = [];
+    server.use(
+      http.get(`${BASE}/v1/studio/versions/:id`, ({ params }) => {
+        requested.push(String(params.id));
+        return HttpResponse.json(
+          params.id === 'plan-unseeded'
+            ? makePlanVersion({ id: 'plan-unseeded', version_number: 6 })
+            : makeLyricsVersion({ id: String(params.id), version_number: 8 }),
+        );
+      }),
+    );
+    mount({
+      context: { planVersionId: 'plan-unseeded', lyricsVersionId: 'lyrics-unseeded' },
+      knownVersions: [],
+    });
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(requested).toEqual([]);
+
+    await fireEvent.click(tab('Lyrics'));
+    expect(await screen.findByText('For plan v6')).toBeTruthy();
+    expect(requested).toEqual(['plan-unseeded']);
+  });
+});
 
 describe('what a submission sends', () => {
   it('submits the targets and lyrics id shown even if the current lyrics change meanwhile', async () => {

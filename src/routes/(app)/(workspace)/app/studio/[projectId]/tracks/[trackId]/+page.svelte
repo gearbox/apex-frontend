@@ -13,7 +13,6 @@
   import { artistQueryOptions } from '$lib/queries/studio';
   import { projectQueryOptions } from '$lib/queries/studioProjects';
   import { trackRunsInfiniteQueryOptions, studioRunsAvailable } from '$lib/queries/studioRuns';
-  import { studioKeys } from '$lib/queries/studio';
   import { codePointLength } from '$lib/studio/text';
   import { STUDIO_LIMITS } from '$lib/studio/limits';
   import { studioProject, studioTrack, studioTrackEdit } from '$lib/studio/paths';
@@ -41,9 +40,9 @@
   import { formatRelativeDate } from '$lib/utils/format';
   import { getRunForms } from '$lib/studio/runForms.svelte';
   import type { RunBuildContext, RunKind, RunTargets, StudioRun } from '$lib/studio/runs';
+  import type { VersionDetail } from '$lib/queries/studioVersions';
   import { isActiveRun } from '$lib/studio/runs';
   import { setVisibleTrack, clearVisibleTrack } from '$lib/stores/visibleTrack';
-  import type { components } from '$lib/api/types';
   type RunsState = 'off' | 'loading' | 'ready' | 'error';
   let id = $derived($page.params.trackId ?? '');
   let projectId = $derived($page.params.projectId ?? '');
@@ -71,6 +70,11 @@
   let titleTooLong = $derived(codePointLength(title) > STUDIO_LIMITS.trackTitle);
   let plan = $derived(track.data?.current_plan?.content ?? null);
   let lyrics = $derived(track.data?.current_lyrics?.content ?? null);
+  let knownVersions = $derived(
+    [track.data?.current_plan, track.data?.current_lyrics].filter(
+      (version): version is VersionDetail => version !== null && version !== undefined,
+    ),
+  );
   let forms = $derived(userId && id ? getRunForms(userId, id) : null);
   let runs = $derived(runsProbe.data?.pages.flatMap((page) => page.items) ?? []);
   let activeRun = $derived(runs.find((run) => isActiveRun(run)) ?? null);
@@ -91,11 +95,8 @@
   let retryNotice = $state('');
   let reviseSelectionNotice = $state('');
   let runContext = $state<RunBuildContext>({ planVersionId: null, lyricsVersionId: null });
-  let selectedPlanVersionNumber = $state<number | null>(null);
-  let selectedLyricsVersionNumber = $state<number | null>(null);
   let reviseSelection = $state<{
     lyricsVersionId: string;
-    lyricsVersionNumber: number;
     planVersionId: string | null;
     sections: Set<string>;
     lines: Map<string, Set<number>>;
@@ -210,8 +211,6 @@
       planVersionId: track.data?.current_plan_version_id ?? null,
       lyricsVersionId: track.data?.current_lyrics_version_id ?? null,
     };
-    selectedPlanVersionNumber = track.data?.current_plan?.version_number ?? null;
-    selectedLyricsVersionNumber = track.data?.current_lyrics?.version_number ?? null;
     if (kind === 'lyrics' && forms) {
       forms.lyrics.language =
         forms.lyrics.language ||
@@ -228,7 +227,6 @@
     if (runContext.targets && reviseSnapshot?.plan && reviseSnapshot.lyrics) {
       reviseSelection = {
         lyricsVersionId: runContext.lyricsVersionId ?? '',
-        lyricsVersionNumber: selectedLyricsVersionNumber ?? 1,
         planVersionId: runContext.planVersionId,
         sections: new SvelteSet(runContext.targets.sections),
         lines: runContext.targets.lines.reduce((bySection, target) => {
@@ -250,7 +248,6 @@
     if (!currentTrack?.current_plan || !currentTrack.current_lyrics) return false;
     reviseSelection = {
       lyricsVersionId: currentTrack.current_lyrics.id,
-      lyricsVersionNumber: currentTrack.current_lyrics.version_number,
       planVersionId: currentTrack.current_plan.id,
       sections: new SvelteSet(),
       lines: new SvelteMap(),
@@ -314,8 +311,6 @@
       lyricsVersionId: reviseSelection.lyricsVersionId,
       targets,
     };
-    selectedLyricsVersionNumber = reviseSelection.lyricsVersionNumber;
-    selectedPlanVersionNumber = track.data?.current_plan?.version_number ?? null;
     reviseSelection = null;
     reviseSelectionNotice = '';
     openRunSheet('revise_lyrics', context);
@@ -375,10 +370,6 @@
       planVersionId: planId,
       lyricsVersionId: track.data?.current_lyrics_version_id ?? null,
     });
-    const planVersion = qc.getQueryData<components['schemas']['PlanVersionDetail']>(
-      studioKeys.version(planId),
-    );
-    if (planVersion?.kind === 'plan') selectedPlanVersionNumber = planVersion.version_number;
   }
 </script>
 
@@ -519,6 +510,7 @@
       <ReviseSelectionBar
         sectionCount={selectedSectionCount}
         lineCount={selectedLineCount}
+        blocked={startBlocked}
         notice={reviseSelectionNotice}
         oncancel={cancelReviseSelection}
         oncontinue={continueReviseSelection}
@@ -539,8 +531,7 @@
         artistId={project.data?.artist_id ?? null}
         context={runContext}
         currentLyricsVersionId={track.data.current_lyrics_version_id}
-        {selectedPlanVersionNumber}
-        {selectedLyricsVersionNumber}
+        {knownVersions}
         {forms}
         notice={retryNotice}
         onclose={() => (runSheetOpen = false)}
