@@ -133,6 +133,23 @@ describe('source-driven source picker', () => {
     );
   });
 
+  it('an upload invalidates storage stats', async () => {
+    uploadMediaMock.mockResolvedValue({
+      id: '22222222-2222-2222-2222-222222222222',
+      media: {
+        media_type: 'image',
+        original: { url: '/v1/content/uploads/two', content_type: 'image/jpeg', size_bytes: 1 },
+        variants: [],
+      },
+    });
+    const { container } = render(SourceMediaInput, { modelInfo });
+    await fireEvent.change(container.querySelector('input[type="file"]')!, {
+      target: { files: [new File(['image'], 'source.jpg', { type: 'image/jpeg' })] },
+    });
+
+    await waitFor(() => expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['storage'] }));
+  });
+
   it('hides the add controls once appending would exceed the advertised i2i cardinality', () => {
     generationStore.setSourceMedia([
       {

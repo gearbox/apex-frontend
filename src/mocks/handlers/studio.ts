@@ -7,6 +7,7 @@ import {
   makeProjectProfile,
   makeTrack,
   makeTrackDetail,
+  makeTrackAudio,
   makePlanVersion,
   makeLyricsVersion,
   makeVersionSummary,
@@ -18,6 +19,7 @@ import {
   type MockMemory,
   type MockVersionSummary,
 } from '../factories/studio';
+import { makeAudioMediaObject } from '../factories/media';
 import { MOCK_BASE_URL as BASE } from '../config';
 import { sectionDisplayName } from '$lib/studio/sections';
 
@@ -40,6 +42,9 @@ let nextTrackId = 1;
 let versions: MockVersion[] = [];
 let nextVersionId = 1;
 let nextSectionId = 1;
+let audioByTrack = new Map<string, components['schemas']['TrackAudioOut'][]>();
+let nextAudioId = 1;
+let nextAudioVersionByTrack = new Map<string, number>();
 export function setStudioMockLibraryName(id: string, name: string): void {
   libraryNames.set(id, name);
   profiles = profiles.map((profile) =>
@@ -67,6 +72,9 @@ export function resetStudioMockStore(): void {
   versions = [];
   nextVersionId = 1;
   nextSectionId = 1;
+  audioByTrack = new Map();
+  nextAudioId = 1;
+  nextAudioVersionByTrack = new Map();
 }
 
 function apiError(status: number, error: string, message: string) {
@@ -120,6 +128,7 @@ function versionSummary(version: MockVersion): MockVersionSummary {
 }
 
 function trackDetail(track: MockTrack) {
+  const currentAudio = (audioByTrack.get(track.id) ?? []).find((audio) => audio.is_current) ?? null;
   return makeTrackDetail({
     ...track,
     current_plan:
@@ -130,6 +139,8 @@ function trackDetail(track: MockTrack) {
       (versions.find(
         (version) => version.id === track.current_lyrics_version_id && version.kind === 'lyrics',
       ) as MockLyricsVersion | undefined) ?? null,
+    current_audio_version_id: currentAudio?.id ?? null,
+    current_audio: currentAudio,
   });
 }
 
@@ -488,11 +499,104 @@ export const studioHandlers = [
     versions = versions.filter((item) => item.id !== version.id);
     return new HttpResponse(null, { status: 204 });
   }),
+  http.get(`${BASE}/v1/studio/tracks/:track_id/audio`, ({ params, request }) => {
+    const trackId = String(params.track_id);
+    if (!tracks.some((track) => track.id === trackId))
+      return apiError(404, 'not_found', 'Track not found.');
+    const items = [...(audioByTrack.get(trackId) ?? [])].sort(
+      (a, b) => b.version_number - a.version_number,
+    );
+    return HttpResponse.json(cursorPage(items, new URL(request.url)));
+  }),
+  http.post(`${BASE}/v1/studio/tracks/:track_id/audio`, async ({ params, request }) => {
+    const trackId = String(params.track_id);
+    const track = tracks.find((item) => item.id === trackId);
+    if (!track) return apiError(404, 'not_found', 'Track not found.');
+    const existing = audioByTrack.get(trackId) ?? [];
+    if (existing.length >= 20)
+      return HttpResponse.json(
+        {
+          error: 'audio_version_limit_reached',
+          message: 'Audio version limit reached.',
+          status_code: 409,
+          detail: { limit: 20 },
+        },
+        { status: 409 },
+      );
+    const body = (await request.json()) as components['schemas']['TrackAudioCreate'];
+    const number = nextAudioVersionByTrack.get(trackId) ?? 1;
+    nextAudioVersionByTrack.set(trackId, number + 1);
+    const uploadId = body.asset.replace(/^upload:/, '');
+    const asset = makeAudioMediaObject(uploadId, 180_000, { asset_ref: body.asset });
+    const audio = makeTrackAudio({
+      id: `audio_mock_${String(nextAudioId++).padStart(3, '0')}`,
+      track_id: trackId,
+      version_number: number,
+      label: body.label ?? null,
+      asset,
+      duration_ms: asset.original.duration_ms ?? 180_000,
+      plan_version_id: body.plan_version_id ?? null,
+      lyrics_version_id: body.lyrics_version_id ?? null,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+    audioByTrack.set(trackId, [...existing, audio]);
+    return HttpResponse.json(audio, { status: 201 });
+  }),
+  http.patch(`${BASE}/v1/studio/audio/:audio_id`, async ({ params, request }) => {
+    const audioId = String(params.audio_id);
+    const trackId = [...audioByTrack].find(([, items]) =>
+      items.some((item) => item.id === audioId),
+    )?.[0];
+    if (!trackId) return apiError(404, 'audio_version_not_found', 'Audio version not found.');
+    const body = (await request.json()) as components['schemas']['TrackAudioPatch'];
+    const items = audioByTrack.get(trackId)!;
+    const index = items.findIndex((item) => item.id === audioId);
+    const previous = items[index];
+    const linkChanged =
+      (body.plan_version_id !== undefined && body.plan_version_id !== previous.plan_version_id) ||
+      (body.lyrics_version_id !== undefined &&
+        body.lyrics_version_id !== previous.lyrics_version_id);
+    if (linkChanged && previous.timeline_count > 0)
+      return apiError(409, 'audio_has_timelines', 'Audio linked to a timeline cannot be changed.');
+    const updated = {
+      ...previous,
+      ...body,
+      updated_at: new Date().toISOString(),
+    };
+    items[index] = updated;
+    return HttpResponse.json(updated);
+  }),
+  http.delete(`${BASE}/v1/studio/audio/:audio_id`, ({ params }) => {
+    const audioId = String(params.audio_id);
+    const trackId = [...audioByTrack].find(([, items]) =>
+      items.some((item) => item.id === audioId),
+    )?.[0];
+    if (!trackId) return apiError(404, 'audio_version_not_found', 'Audio version not found.');
+    const items = audioByTrack.get(trackId)!;
+    const audio = items.find((item) => item.id === audioId)!;
+    if (audio.is_current)
+      return apiError(409, 'audio_version_is_current', 'Audio version is current.');
+    audioByTrack.set(
+      trackId,
+      items.filter((item) => item.id !== audioId),
+    );
+    return new HttpResponse(null, { status: 204 });
+  }),
   http.put(`${BASE}/v1/studio/tracks/:track_id/current`, async ({ params, request }) => {
     const index = tracks.findIndex((track) => track.id === params.track_id);
     if (index < 0) return apiError(404, 'not_found', 'Track not found.');
     const body = (await request.json()) as components['schemas']['CurrentPut'];
     const track = tracks[index];
+    if (body.audio_version_id !== undefined) {
+      const audios = audioByTrack.get(track.id) ?? [];
+      if (body.audio_version_id && !audios.some((audio) => audio.id === body.audio_version_id))
+        return apiError(404, 'audio_version_not_found', 'Audio version not found.');
+      audioByTrack.set(
+        track.id,
+        audios.map((audio) => ({ ...audio, is_current: audio.id === body.audio_version_id })),
+      );
+    }
     const planId = body.plan_version_id ?? track.current_plan_version_id;
     const lyricsId =
       body.lyrics_version_id === undefined
@@ -510,6 +614,10 @@ export const studioHandlers = [
       ...track,
       current_plan_version_id: planId,
       current_lyrics_version_id: lyricsId,
+      current_audio_version_id:
+        body.audio_version_id === undefined
+          ? track.current_audio_version_id
+          : body.audio_version_id,
     };
     versions = versions.map((version) =>
       version.track_id !== track.id

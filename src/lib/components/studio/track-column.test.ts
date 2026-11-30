@@ -234,11 +234,13 @@ it('confirms deletion and explains an active run', async () => {
   await fireEvent.click(screen.getByRole('button', { name: 'Actions for First' }));
   await fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
   expect(
-    await screen.findByText('Delete “First” and all its plan and lyrics versions?'),
+    await screen.findByText('Delete “First” with all its plan, lyrics and audio versions?'),
   ).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
   await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-  expect(screen.queryByText('Delete “First” and all its plan and lyrics versions?')).toBeNull();
+  expect(
+    screen.queryByText('Delete “First” with all its plan, lyrics and audio versions?'),
+  ).toBeNull();
   await fireEvent.click(screen.getByRole('button', { name: 'Actions for First' }));
   await fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
   await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
@@ -463,7 +465,7 @@ it.each(['create', 'delete', 'rename'] as const)(
     } else if (operation === 'delete') {
       await fireEvent.click(screen.getByRole('button', { name: 'Actions for Alpha' }));
       await fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
-      await screen.findByText('Delete “Alpha” and all its plan and lyrics versions?');
+      await screen.findByText('Delete “Alpha” with all its plan, lyrics and audio versions?');
       await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     } else {
       await fireEvent.click(screen.getByRole('button', { name: 'Actions for Alpha' }));

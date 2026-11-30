@@ -14,7 +14,7 @@
   import { mediaFallbackSrc } from '$lib/media/index';
   import { uploadMedia } from '$lib/api/upload';
   import { useQueryClient } from '@tanstack/svelte-query';
-  import { libraryKeys, projectKeys } from '$lib/queries/library';
+  import { invalidateAfterUpload } from '$lib/queries/library';
   import { ACCEPTED_IMAGE_TYPES, ACCEPTED_VIDEO_TYPES } from '$lib/utils/constants';
   import { activeProject } from '$lib/stores/activeProject.svelte';
   import { inheritProjectForUpload } from '$lib/services/projectInheritance';
@@ -259,8 +259,7 @@
       } catch {
         // Assignment is convenience metadata; the completed upload remains usable.
       }
-      queryClient.invalidateQueries({ queryKey: libraryKeys.all });
-      queryClient.invalidateQueries({ queryKey: projectKeys.all });
+      invalidateAfterUpload(queryClient);
     } catch (err) {
       addToast({
         type: 'error',

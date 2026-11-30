@@ -1,4 +1,4 @@
-import { MAX_UPLOAD_BYTES } from '$lib/utils/constants';
+import { MAX_UPLOAD_BYTES_BY_KIND } from '$lib/utils/constants';
 
 export class FrameEncodingError extends Error {
   constructor(
@@ -24,7 +24,7 @@ export async function encodeFrame(canvas: HTMLCanvasElement): Promise<Blob> {
         );
       }
     });
-    if (blob?.type === type && blob.size <= MAX_UPLOAD_BYTES) return blob;
+    if (blob?.type === type && blob.size <= MAX_UPLOAD_BYTES_BY_KIND.image) return blob;
   }
   throw new FrameEncodingError('frame-too-large');
 }

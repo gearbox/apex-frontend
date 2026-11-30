@@ -29,6 +29,7 @@ import { parseApiError, AuthError } from '$lib/api/errors';
 import { songDraftStore } from '$lib/studio/songDraftStore';
 import { activityStore } from '$lib/activity/activityStore';
 import { clearRunFormsForUser } from '$lib/studio/runForms.svelte';
+import { clearAddAudioFlowsForUser } from '$lib/studio/addAudioFlow.svelte';
 import { parseRateLimitHeaders, endpointKey } from '$lib/api/rateLimit';
 import { updateRateLimit } from '$lib/stores/rateLimit';
 import type { AcceptedDocument } from '$lib/api/legal';
@@ -394,6 +395,7 @@ export async function logout(): Promise<void> {
     songDraftStore.clearUser(userId);
     activityStore.clear(userId);
     clearRunFormsForUser(userId);
+    clearAddAudioFlowsForUser(userId);
   }
   // Local async work dies before the slower push/logout best-effort operations begin.
   beginAuthTransition();
@@ -425,6 +427,7 @@ export async function logout(): Promise<void> {
     songDraftStore.clearUser(userId);
     activityStore.clear(userId);
     clearRunFormsForUser(userId);
+    clearAddAudioFlowsForUser(userId);
   }
 }
 

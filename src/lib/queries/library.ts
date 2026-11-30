@@ -43,8 +43,12 @@ const LIBRARY_COLLECTION_PAGE_SIZE = 50;
 
 export const libraryKeys = {
   all: ['library'] as const,
+  lists: () => ['library', 'list'] as const,
   list: (params?: LibraryListParams) => ['library', 'list', params ?? {}] as const,
+  assets: () => ['library', 'asset'] as const,
   asset: (assetRef: string) => ['library', 'asset', assetRef] as const,
+  peaks: (assetRef: string) => ['library', 'peaks', assetRef] as const,
+  groups: () => ['library', 'group'] as const,
   group: (jobId: string) => ['library', 'group', jobId] as const,
   lineage: (assetRef: string) => ['library', 'lineage', assetRef] as const,
 };
@@ -60,6 +64,20 @@ export const tagKeys = {
   list: () => ['library', 'tags', 'list'] as const,
   detail: (tagId: string) => ['library', 'tags', 'detail', tagId] as const,
 };
+
+/** Refresh metadata whose held state or retention expiry changes when an asset hold changes. */
+export function invalidateLibraryAssetMetadata(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: libraryKeys.lists() });
+  void queryClient.invalidateQueries({ queryKey: libraryKeys.assets() });
+  void queryClient.invalidateQueries({ queryKey: libraryKeys.groups() });
+}
+
+/** After a successful upload, refresh library lists, project counts and storage usage. */
+export function invalidateAfterUpload(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: libraryKeys.lists() });
+  void queryClient.invalidateQueries({ queryKey: projectKeys.all });
+  void queryClient.invalidateQueries({ queryKey: storageKeys.all });
+}
 
 /* ─── Types ─── */
 
@@ -517,10 +535,10 @@ function removeAssetFromLists(queryClient: QueryClient, assetRef: string) {
 export function deleteAssetMutationOptions(queryClient: QueryClient) {
   return {
     mutationFn: async (assetRef: string) => {
-      const { error } = await apiClient.DELETE('/v1/library/assets/{asset_ref}', {
+      const { error, response } = await apiClient.DELETE('/v1/library/assets/{asset_ref}', {
         params: { path: { asset_ref: assetRef } },
       });
-      if (error) throw new ApiRequestError(parseApiError(error, 0));
+      if (error) throw new ApiRequestError(parseApiError(error, response.status));
     },
     onSuccess: (_data: void, assetRef: string) => {
       // Remove immediately so the grid doesn't flash the deleted item before
@@ -604,14 +622,16 @@ export function bulkMutationOptions(queryClient: QueryClient) {
       if (error) throw new ApiRequestError(parseApiError(error, response.status));
       const result = data as BulkOperationResult;
       if (result.failed > 0) {
+        const failures = result.results.filter((item) => !item.success);
         throw new ApiRequestError({
           error: 'bulk_partial_failure',
           message: `${result.failed} asset${result.failed === 1 ? '' : 's'} could not be updated.`,
           status_code: response.status,
           extra: {
-            failed_refs: result.results
-              .filter((item) => !item.success)
-              .map((item) => item.asset_ref),
+            failed_refs: failures.map((item) => item.asset_ref),
+            failed_errors: Object.fromEntries(
+              failures.map((item) => [item.asset_ref, item.error ?? 'unknown_error']),
+            ),
           },
         });
       }

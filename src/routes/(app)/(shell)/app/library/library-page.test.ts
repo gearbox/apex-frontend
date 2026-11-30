@@ -216,6 +216,15 @@ describe('/app/library page — restoring filter state from the URL', () => {
     expect(state.capturedListParams).toMatchObject({ source: 'upload', media_type: 'video' });
   });
 
+  it('restores the audio filter and keeps audio out of the library upload input', () => {
+    state.pageUrl = new URL('http://localhost/app/library?media=audio');
+    render(Page);
+
+    expect(state.capturedListParams).toMatchObject({ media_type: 'audio' });
+    const accept = document.querySelector<HTMLInputElement>('input[type="file"]')?.accept ?? '';
+    expect(accept).not.toContain('audio/');
+  });
+
   it('restores project, server search, expiration, and sort from the URL', async () => {
     state.pageUrl = new URL(
       'http://localhost/app/library?project=project-1&query=mountain&expiring=true&sort=expiring_soon',

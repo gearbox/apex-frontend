@@ -3,12 +3,14 @@ import apiClient from '$lib/api/client';
 import { ApiRequestError, parseApiError } from '$lib/api/errors';
 import type { components } from '$lib/api/types';
 import { studioKeys, studioScopes } from './studio';
+import { invalidateLibraryAssetMetadata } from './library';
 
 type Track = components['schemas']['TrackOut'];
 type TrackDetail = components['schemas']['TrackDetail'];
 export const studioMutationKeys = {
   tracks: (projectId: string) => ['studio', 'mutation', 'tracks', projectId] as const,
   trackDocuments: (trackId: string) => ['studio', 'mutation', 'track-documents', trackId] as const,
+  trackAudio: (trackId: string) => ['studio', 'mutation', 'track-audio', trackId] as const,
 };
 
 /** Re-sort the current list by order, keeping unmentioned tracks at the end. */
@@ -113,6 +115,7 @@ export function deleteTrackMutationOptions(qc: QueryClient, projectId: string) {
       if (error) throw new ApiRequestError(parseApiError(error, response.status));
     },
     onSuccess: (_data: void, { id }: { id: string }) => {
+      invalidateLibraryAssetMetadata(qc);
       qc.setQueryData<Track[]>(studioKeys.tracks(projectId), (old) =>
         old?.filter((item) => item.id !== id),
       );

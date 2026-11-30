@@ -5,6 +5,7 @@ import { server } from '../../mocks/server';
 import { MOCK_BASE_URL as BASE } from '../../mocks/config';
 import type { components } from '$lib/api/types';
 import { studioKeys } from './studio';
+import { libraryKeys } from './library';
 import {
   applyOrder,
   createTrackMutationOptions,
@@ -27,6 +28,21 @@ const track = (id: string): Track => ({
   updated_at: '',
 });
 describe('track reorder', () => {
+  it('track delete invalidates library metadata', () => {
+    const qc = new QueryClient();
+    const invalidate = vi.spyOn(qc, 'invalidateQueries').mockResolvedValue(undefined);
+    const options = deleteTrackMutationOptions(qc, 'p');
+
+    options.onSuccess(undefined, { id: 'track-a' });
+
+    expect(
+      invalidate.mock.calls
+        .map(([filters]) => filters?.queryKey)
+        .filter((key) => Array.isArray(key) && key[0] === 'library'),
+    ).toEqual([libraryKeys.lists(), libraryKeys.assets(), libraryKeys.groups()]);
+    qc.clear();
+  });
+
   it('sends the full order and restores the snapshot on a mismatch', async () => {
     let sent: unknown;
     server.use(

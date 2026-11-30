@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { ApiRequestError } from '$lib/api/errors';
 import { makeLibraryAssetItem } from '../../../mocks/factories/library';
+import * as m from '$paraglide/messages';
 
 const state = vi.hoisted(() => ({
   mutateAsync: vi.fn(),
+  addToast: vi.fn(),
   tags: [
     {
       id: 'tag-a',
@@ -15,6 +17,8 @@ const state = vi.hoisted(() => ({
     },
   ],
 }));
+
+vi.mock('$lib/stores/toasts', () => ({ addToast: state.addToast }));
 
 vi.mock('@tanstack/svelte-query', () => ({
   createQuery: vi.fn(() => ({ data: { items: state.tags }, isLoading: false, isError: false })),
@@ -32,6 +36,7 @@ describe('SelectionToolbar', () => {
 
   beforeEach(() => {
     state.mutateAsync.mockReset();
+    state.addToast.mockReset();
     state.mutateAsync.mockResolvedValue({ succeeded: 2, failed: 0, results: [] });
   });
 
@@ -72,6 +77,35 @@ describe('SelectionToolbar', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Favorite' }));
 
     await waitFor(() => expect(onoffenders).toHaveBeenLastCalledWith(['output:two']));
+  });
+
+  it('shows the held-assets message for a partial bulk failure', async () => {
+    state.mutateAsync.mockRejectedValue(
+      new ApiRequestError({
+        error: 'bulk_partial_failure',
+        message: 'partial',
+        status_code: 201,
+        extra: { failed_refs: ['output:two'], failed_errors: { 'output:two': 'asset_held' } },
+      }),
+    );
+    render(SelectionToolbar, {
+      props: {
+        selectedItems,
+        selectedRefs,
+        projects: [],
+        onclear: vi.fn(),
+        onoffenders: vi.fn(),
+      },
+    });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Favorite' }));
+
+    await waitFor(() =>
+      expect(state.addToast).toHaveBeenCalledWith({
+        type: 'error',
+        message: m.library_bulk_held({ count: '1' }),
+      }),
+    );
   });
 
   it.each([

@@ -57,6 +57,7 @@ export function makeCursorPage<Item>(
 export type MockProjectProfile = components['schemas']['ProjectProfileOut'];
 export type MockTrack = components['schemas']['TrackOut'];
 type MockTrackDetail = components['schemas']['TrackDetail'];
+type MockTrackAudio = components['schemas']['TrackAudioOut'];
 type MockPlanVersion = components['schemas']['PlanVersionDetail'];
 type MockLyricsVersion = components['schemas']['LyricsVersionDetail'];
 export type MockVersionSummary = components['schemas']['VersionSummary'];
@@ -99,6 +100,41 @@ export function makeTrackDetail(overrides: Partial<MockTrackDetail> = {}): MockT
     current_plan: null,
     current_lyrics: null,
     current_audio: null,
+    ...overrides,
+  };
+}
+
+export function makeTrackAudio(overrides: Partial<MockTrackAudio> = {}): MockTrackAudio {
+  const now = new Date().toISOString();
+  return {
+    id: 'audio_mock_001',
+    track_id: 'track_mock_001',
+    version_number: 1,
+    label: null,
+    origin: 'upload',
+    external: null,
+    asset: {
+      media_type: 'audio',
+      original: {
+        url: '/v1/content/uploads/audio_mock_001',
+        width: null,
+        height: null,
+        content_type: 'audio/mpeg',
+        size_bytes: 4_000_000,
+        duration_ms: 180_000,
+      },
+      variants: [],
+      asset_ref: 'upload:audio_mock_001',
+    },
+    duration_ms: 180_000,
+    plan_version_id: null,
+    lyrics_version_id: null,
+    is_current: false,
+    current_timeline_id: null,
+    timeline_count: 0,
+    timeline_complete: null,
+    created_at: now,
+    updated_at: now,
     ...overrides,
   };
 }

@@ -5,7 +5,12 @@ import { server } from '../../mocks/server';
 import { makeLibraryCursorPage, makeLibraryAssetDetail } from '../../mocks/factories/library';
 import { storageKeys } from './storage';
 import { ApiRequestError } from '$lib/api/errors';
+import { assetDeleteError, bulkHeldCount } from '$lib/library/deleteErrors';
+import * as m from '$paraglide/messages';
 import {
+  projectKeys,
+  invalidateAfterUpload,
+  invalidateLibraryAssetMetadata,
   libraryKeys,
   tagKeys,
   libraryListInfiniteQueryOptions,
@@ -39,6 +44,82 @@ describe('libraryKeys', () => {
     expect(libraryKeys.list()[0]).toBe(prefix);
     expect(libraryKeys.asset('x')[0]).toBe(prefix);
     expect(libraryKeys.group('x')[0]).toBe(prefix);
+  });
+
+  it('metadata prefixes cover list, asset and group details', () => {
+    expect(libraryKeys.list().slice(0, libraryKeys.lists().length)).toEqual(libraryKeys.lists());
+    expect(libraryKeys.asset('x').slice(0, libraryKeys.assets().length)).toEqual(
+      libraryKeys.assets(),
+    );
+    expect(libraryKeys.group('x').slice(0, libraryKeys.groups().length)).toEqual(
+      libraryKeys.groups(),
+    );
+  });
+});
+
+describe('invalidateAfterUpload', () => {
+  it('invalidates exactly the three upload-affected query roots', () => {
+    const queryClient = new QueryClient();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries').mockResolvedValue(undefined);
+
+    invalidateAfterUpload(queryClient);
+
+    expect(invalidate.mock.calls.map(([filters]) => filters)).toEqual([
+      { queryKey: libraryKeys.lists() },
+      { queryKey: projectKeys.all },
+      { queryKey: storageKeys.all },
+    ]);
+    queryClient.clear();
+  });
+
+  it('an upload leaves peaks, lineage and tags fresh', async () => {
+    const queryClient = new QueryClient();
+    const unchangedKeys = [
+      libraryKeys.peaks('upload:audio'),
+      libraryKeys.lineage('upload:audio'),
+      tagKeys.list(),
+    ];
+    for (const key of unchangedKeys) queryClient.setQueryData(key, { ready: true });
+
+    invalidateAfterUpload(queryClient);
+
+    await vi.waitFor(() => {
+      for (const key of unchangedKeys) {
+        expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+      }
+    });
+    queryClient.clear();
+  });
+});
+
+describe('invalidateLibraryAssetMetadata', () => {
+  it('covers lists, details and groups, not peaks', async () => {
+    const queryClient = new QueryClient();
+    const refreshedKeys = [
+      libraryKeys.list({ media_type: 'audio' }),
+      libraryKeys.asset('upload:audio'),
+      libraryKeys.group('job-a'),
+    ];
+    const untouchedKeys = [
+      libraryKeys.peaks('upload:audio'),
+      libraryKeys.lineage('upload:audio'),
+      tagKeys.list(),
+    ];
+    for (const key of [...refreshedKeys, ...untouchedKeys]) {
+      queryClient.setQueryData(key, { ready: true });
+    }
+
+    invalidateLibraryAssetMetadata(queryClient);
+
+    await vi.waitFor(() => {
+      for (const key of refreshedKeys) {
+        expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+      }
+      for (const key of untouchedKeys) {
+        expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+      }
+    });
+    queryClient.clear();
   });
 });
 
@@ -316,7 +397,7 @@ describe('bulkMutationOptions()', () => {
           op: 'delete',
           results: [
             { asset_ref: 'output:out_mock_001', success: true },
-            { asset_ref: 'output:out_mock_002', success: false },
+            { asset_ref: 'output:out_mock_002', success: false, error: 'asset_held' },
           ],
           succeeded: 1,
           failed: 1,
@@ -346,12 +427,41 @@ describe('bulkMutationOptions()', () => {
 
     expect(partialError).toMatchObject({ error: 'bulk_partial_failure' });
     expect(bulkOffenderRefs(partialError)).toEqual(['output:out_mock_002']);
+    expect(partialError).toMatchObject({
+      extra: { failed_errors: { 'output:out_mock_002': 'asset_held' } },
+    });
+    expect(bulkHeldCount(partialError)).toBe(1);
     options.onError(partialError, variables, context);
     expect(
       (
         queryClient.getQueryData(listKey) as { pages: { items: { asset_ref: string }[] }[] }
       ).pages[0].items.map((item) => item.asset_ref),
     ).toEqual(['output:out_mock_002']);
+  });
+
+  it('preserves the 409 status for single held-asset deletion and maps the holder count', async () => {
+    server.use(
+      http.delete(`${BASE}/v1/library/assets/:asset_ref`, () =>
+        HttpResponse.json(
+          {
+            error: 'asset_held',
+            message: 'held',
+            status_code: 409,
+            detail: { holders: [{ kind: 'studio.track_audio', count: 2 }] },
+          },
+          { status: 409 },
+        ),
+      ),
+    );
+    const options = deleteAssetMutationOptions(new QueryClient());
+    await expect(options.mutationFn('upload:held')).rejects.toMatchObject({ status_code: 409 });
+    const error = new ApiRequestError({
+      error: 'asset_held',
+      message: 'held',
+      status_code: 409,
+      detail: { holders: [{ kind: 'studio.track_audio', count: 2 }] },
+    });
+    expect(assetDeleteError(error)).toBe(m.library_asset_held({ count: '2' }));
   });
 });
 

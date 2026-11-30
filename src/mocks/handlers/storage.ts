@@ -1,6 +1,8 @@
 import { http, HttpResponse } from 'msw';
 import { MOCK_BASE_URL as BASE } from '../config';
-import { makeMediaObject } from '../factories/media';
+import { makeAudioMediaObject, makeMediaObject } from '../factories/media';
+
+let nextAudioUploadId = 1;
 
 function makeVideoUploadMediaObject(uploadId: string) {
   return makeMediaObject({
@@ -23,16 +25,54 @@ export const storageHandlers = [
     HttpResponse.json({ upload_count: 6, output_count: 14, total_bytes: 3145728, total_mb: 3 }),
   ),
 
-  // File upload — video fixture intentionally has no poster variants.
-  // Do not read request.formData() here: MSW's Node interceptor can hang on
-  // jsdom File bodies. Endpoint-specific tests override this handler when they
-  // need to assert a particular image or video response.
-  http.post(`${BASE}/v1/storage/upload`, () => {
+  // Read multipart text rather than calling request.formData(): MSW's Node
+  // interceptor can hang on jsdom File bodies, while text parsing is covered by
+  // upload.test.ts's frame-lineage request coverage.
+  http.post(`${BASE}/v1/storage/upload`, async ({ request }) => {
+    const body = await request.text();
+    const filePart =
+      /Content-Disposition: form-data; name="data"; filename="([^"]*)"\r\nContent-Type: ([^\r\n]+)/iu.exec(
+        body,
+      );
+    const filename = filePart?.[1] ?? 'uploaded.mp4';
+    const contentType = filePart?.[2] ?? '';
+    if (contentType.startsWith('audio/')) {
+      if (filename === 'too-short.mp3') {
+        return HttpResponse.json(
+          {
+            error: 'audio_duration_out_of_range',
+            message: 'Audio duration is outside the supported range.',
+            status_code: 422,
+            detail: { min_seconds: 5, max_seconds: 900 },
+          },
+          { status: 422 },
+        );
+      }
+      if (filename === 'bad.wav') {
+        return HttpResponse.json(
+          { error: 'invalid_audio', message: 'Audio file could not be decoded.', status_code: 422 },
+          { status: 422 },
+        );
+      }
+      const uploadId = `upload_new_audio_${nextAudioUploadId++}`;
+      return HttpResponse.json(
+        {
+          id: uploadId,
+          filename,
+          created_at: new Date().toISOString(),
+          expires_at: new Date(Date.now() + 30 * 86400000).toISOString(),
+          media: makeAudioMediaObject(uploadId, 30_000),
+        },
+        { status: 201 },
+      );
+    }
+
+    // Video fixture intentionally has no poster variants.
     const uploadId = 'upload_new_video_001';
     return HttpResponse.json(
       {
         id: uploadId,
-        filename: 'uploaded.mp4',
+        filename,
         created_at: new Date().toISOString(),
         expires_at: new Date(Date.now() + 30 * 86400000).toISOString(),
         media: makeVideoUploadMediaObject(uploadId),

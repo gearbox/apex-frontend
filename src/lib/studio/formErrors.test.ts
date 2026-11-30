@@ -20,6 +20,8 @@ import {
   trackReorderError,
   versionDeleteError,
   setCurrentError,
+  trackAudioError,
+  audioActionError,
   importError,
   exportWarningMessage,
   importWarningMessage,
@@ -95,6 +97,38 @@ describe('version and current-pair error messages', () => {
     ['plan_version_not_found', 'This version could not be found.'],
   ])('maps set current error %s', (code, expected) => {
     expect(setCurrentError(apiError(code, 409))).toBe(expected);
+  });
+});
+
+describe('track audio mutation errors', () => {
+  it.each([
+    ['audio_version_limit_reached', 'This track already has the maximum of 20 audio versions.'],
+    ['audio_version_is_current', 'The current audio version cannot be deleted.'],
+    ['audio_version_not_found', 'Audio version not found. Refresh the track and try again.'],
+    ['audio_has_timelines', "Delete this version's timelines before changing its song link."],
+    ['plan_required', 'This audio version could not be linked to those song versions.'],
+    ['asset_not_eligible', 'This library asset cannot be attached as track audio.'],
+    ['asset_not_found', 'The uploaded audio is no longer available. Choose the file again.'],
+  ])('maps %s', (code, expected) => {
+    expect(trackAudioError(apiError(code, 409, { reason: 'unsupported_type' }))).toBe(expected);
+  });
+
+  it('leaves globally handled legal and inline validation errors blank', () => {
+    expect(trackAudioError(legalReacceptanceError)).toBe('');
+    expect(trackAudioError(apiError('document_invalid', 422))).toBe('');
+  });
+
+  it('surfaces a validation issue in an audio action error', () => {
+    expect(
+      audioActionError(
+        apiError('document_invalid', 422, {
+          issues: [{ path: 'label', code: 'reserved_characters' }],
+        }),
+      ),
+    ).toBe('Square brackets are not allowed.');
+    expect(audioActionError(apiError('audio_version_is_current', 409))).toBe(
+      'The current audio version cannot be deleted.',
+    );
   });
 });
 

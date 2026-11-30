@@ -277,6 +277,45 @@ export function setCurrentError(error: unknown): string {
   }
 }
 
+/** Map track-audio mutation failures to actionable copy while leaving global/form errors alone. */
+export function trackAudioError(error: unknown): string {
+  if (error == null || isHandledGlobally(error)) return '';
+  const code = errorCode(error);
+  switch (code) {
+    case 'audio_version_limit_reached':
+      return m.studio_audio_limit();
+    case 'audio_version_is_current':
+      return m.studio_audio_delete_current();
+    case 'audio_version_not_found':
+    case 'not_found':
+      return m.studio_audio_not_found();
+    case 'audio_has_timelines':
+      return m.studio_audio_links_frozen();
+    case 'version_kind_mismatch':
+    case 'version_not_found':
+    case 'plan_required':
+    case 'lyrics_incompatible_with_plan':
+      return m.studio_audio_link_error();
+    case 'asset_not_eligible':
+      return m.studio_audio_not_eligible();
+    case 'asset_not_found':
+      return m.studio_audio_asset_missing();
+    case 'document_invalid':
+      return '';
+    case 'network':
+      return m.studio_save_error();
+    default:
+      return m.studio_versions_unknown_error({ code });
+  }
+}
+
+/** Keep validation issues visible when an audio action is reported outside a field form. */
+export function audioActionError(error: unknown): string {
+  const issues = validationIssues(error);
+  if (issues.length) return issueMessage(issues[0]);
+  return trackAudioError(error);
+}
+
 /** Map deterministic Suno import failures while leaving document issues available to the page. */
 export function importError(error: unknown): string {
   if (error == null || isHandledGlobally(error)) return '';
