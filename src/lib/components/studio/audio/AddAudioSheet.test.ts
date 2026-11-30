@@ -135,7 +135,7 @@ describe('AddAudioSheet', () => {
     expect(onadded).not.toHaveBeenCalled();
     expect(mocks.addToast.mock.calls[0][0]).toMatchObject({ type: 'success' });
     expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
-      libraryKeys.all,
+      libraryKeys.lists(),
       projectKeys.all,
       storageKeys.all,
     ]);
@@ -154,7 +154,7 @@ describe('AddAudioSheet', () => {
     await waitFor(() => expect(mocks.addToast).toHaveBeenCalled());
 
     expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
-      libraryKeys.all,
+      libraryKeys.lists(),
       projectKeys.all,
       storageKeys.all,
     ]);
@@ -171,7 +171,7 @@ describe('AddAudioSheet', () => {
     await fireEvent.click(screen.getByRole('button', { name: m.studio_audio_add() }));
     await screen.findByRole('button', { name: m.studio_audio_try_attach_again() });
 
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: libraryKeys.all });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: libraryKeys.lists() });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: projectKeys.all });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: storageKeys.all });
     view.client.clear();

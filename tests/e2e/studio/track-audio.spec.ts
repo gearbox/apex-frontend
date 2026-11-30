@@ -80,8 +80,7 @@ function trackDetail(audios: Array<Record<string, unknown>>) {
   };
 }
 
-async function createTrack(page: Page) {
-  await page.goto('/app/studio/new');
+async function createTrackFromNewProject(page: Page) {
   await page.getByLabel('Project name').fill('Audio release');
   await page.getByRole('button', { name: 'Create project' }).click();
   await expect(page).toHaveURL(/\/app\/studio\/p1$/);
@@ -95,11 +94,50 @@ async function createTrack(page: Page) {
   await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1$/);
 }
 
+async function createTrack(page: Page) {
+  await page.goto('/app/studio/new');
+  await createTrackFromNewProject(page);
+}
+
+async function openTrackFromStudioHome(page: Page) {
+  await page.locator('a[href="/app/studio/p1"]').filter({ visible: true }).first().click();
+  await expect(page).toHaveURL(/\/app\/studio\/p1$/);
+  await page
+    .locator('a[href="/app/studio/p1/tracks/t1"]')
+    .filter({ visible: true })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1$/);
+}
+
+async function goBackToAudioLibrary(page: Page) {
+  for (let step = 0; step < 5 && !/\/app\/library\?media=audio(?:&|$)/.test(page.url()); step++) {
+    await page.goBack();
+  }
+  await expect(page).toHaveURL(/\/app\/library\?media=audio(?:&|$)/);
+}
+
+async function addAudioVersion(page: Page, filename: string, retry = false) {
+  await page.getByRole('button', { name: 'Add audio' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Add audio to this track' });
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: filename,
+    mimeType: 'audio/wav',
+    buffer: Buffer.from('mock audio bytes'),
+  });
+  await dialog.getByRole('button', { name: 'Add audio' }).click();
+  if (retry) await dialog.getByRole('button', { name: 'Try again' }).click();
+  await expect(dialog).toHaveCount(0);
+}
+
 async function installAudioApi(page: Page) {
   const audios: Array<Record<string, unknown>> = [];
   const uploads = new Map<string, ReturnType<typeof audioMedia>>();
+  const libraryItems = new Map<string, Record<string, unknown>>();
+  const holdCounts = new Map<string, number>();
   let uploadCount = 0;
   let attachCount = 0;
+  let libraryReadCount = 0;
   const attachBodies: Record<string, unknown>[] = [];
   let failNextAttach = true;
   let nextVersion = 1;
@@ -140,6 +178,13 @@ async function installAudioApi(page: Page) {
       const assetRef = String(body.asset);
       const uploadId = assetRef.replace(/^upload:/, '');
       const asset = uploads.get(uploadId) ?? audioMedia(uploadId);
+      const nextHoldCount = (holdCounts.get(assetRef) ?? 0) + 1;
+      holdCounts.set(assetRef, nextHoldCount);
+      const libraryItem = libraryItems.get(assetRef);
+      if (libraryItem) {
+        libraryItem.held = true;
+        libraryItem.expires_at = null;
+      }
       const item = {
         id: `audio-t1-${nextVersion}`,
         track_id: 't1',
@@ -192,9 +237,35 @@ async function installAudioApi(page: Page) {
       audios[index] = { ...audios[index], ...body, updated_at: new Date().toISOString() };
       return jsonRoute(audios[index])(route);
     }
+    const assetRef = (audios[index].asset as ReturnType<typeof audioMedia>).asset_ref;
+    const nextHoldCount = Math.max(0, (holdCounts.get(assetRef) ?? 1) - 1);
+    holdCounts.set(assetRef, nextHoldCount);
+    const libraryItem = libraryItems.get(assetRef);
+    if (libraryItem) {
+      libraryItem.held = nextHoldCount > 0;
+      libraryItem.expires_at =
+        nextHoldCount > 0 ? null : new Date(Date.now() + 30 * 86400000).toISOString();
+    }
     audios.splice(index, 1);
     return route.fulfill({ status: 204 });
   });
+  await page.route(
+    (url) => url.pathname === '/v1/library',
+    (route) => {
+      libraryReadCount++;
+      const mediaType = new URL(route.request().url()).searchParams.get('media_type');
+      const items = [...libraryItems.values()].filter(
+        (item) =>
+          !mediaType || (item.media as ReturnType<typeof audioMedia>).media_type === mediaType,
+      );
+      return jsonRoute({
+        items,
+        limit: 20,
+        has_more: false,
+        next_cursor: null,
+      })(route);
+    },
+  );
   await page.route('**/v1/storage/upload', async (route) => {
     uploadCount++;
     const body = route.request().postDataBuffer()?.toString('latin1') ?? '';
@@ -212,6 +283,25 @@ async function installAudioApi(page: Page) {
     const id = `audio-upload-${uploadCount}`;
     const media = audioMedia(id);
     uploads.set(id, media);
+    libraryItems.set(media.asset_ref, {
+      asset_ref: media.asset_ref,
+      source: 'upload',
+      media,
+      created_at: new Date().toISOString(),
+      expires_at: new Date(Date.now() + 86400000).toISOString(),
+      display_title: null,
+      original_filename: filename,
+      display_filename: filename,
+      is_favorite: false,
+      duration_ms: 30_000,
+      job_id: null,
+      output_count: null,
+      model: null,
+      generation_type: null,
+      held: false,
+      available_actions: ['favorite', 'rename', 'download', 'delete'],
+      tags: [],
+    });
     return jsonRoute(
       {
         id,
@@ -231,6 +321,33 @@ async function installAudioApi(page: Page) {
       peaks: Array.from({ length: 2048 }, (_, index) => (index % 2 ? 64 : -64)),
     })(route),
   );
+  await page.route('**/v1/library/assets/**', (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    if (pathname.endsWith('/peaks')) {
+      return jsonRoute({
+        version: 1,
+        buckets: 1024,
+        level: 'overview',
+        peaks: Array.from({ length: 2048 }, (_, index) => (index % 2 ? 64 : -64)),
+      })(route);
+    }
+    const encodedAssetRef = pathname.split('/assets/').at(-1) ?? '';
+    const assetRef = decodeURIComponent(encodedAssetRef);
+    const item = libraryItems.get(assetRef);
+    if (!item)
+      return jsonRoute({ error: 'not_found', message: 'missing', status_code: 404 }, 404)(route);
+    return jsonRoute({
+      ...item,
+      prompt: null,
+      negative_prompt: null,
+      provider: null,
+      aspect_ratio: null,
+      token_cost: null,
+      completed_at: null,
+      lineage: null,
+      descendants: { job_count: 0, frame_count: 0 },
+    })(route);
+  });
   await page.route('**/v1/content/uploads/*', async (route) =>
     route.fulfill({
       status: 200,
@@ -245,6 +362,9 @@ async function installAudioApi(page: Page) {
     },
     get attachCount() {
       return attachCount;
+    },
+    get libraryReadCount() {
+      return libraryReadCount;
     },
     attachBodies,
   };
@@ -389,5 +509,58 @@ test(
     await deleteItem.click();
     await expect(page.getByRole('dialog', { name: 'Delete audio version' })).toBeVisible();
     await page.getByRole('button', { name: 'Cancel' }).click();
+  },
+);
+
+test(
+  'library hold metadata refreshes after deleting an attached audio version',
+  { tag: '@cross-browser' },
+  async ({ authenticatedPage: page }) => {
+    await stubStudio(page, true, true);
+    const requests = await installAudioApi(page);
+    await page.goto('/app/library');
+    await page.getByRole('button', { name: 'Audio', exact: true }).click();
+    await expect(page).toHaveURL(/\/app\/library\?media=audio$/);
+    await page.locator('a[href="/app/studio"]').filter({ visible: true }).first().click();
+    await expect(page).toHaveURL(/\/app\/studio$/);
+    await page.getByRole('link', { name: 'New project' }).first().click();
+    await expect(page).toHaveURL(/\/app\/studio\/new$/);
+    await createTrackFromNewProject(page);
+    await addAudioVersion(page, 'first.wav', true);
+    await addAudioVersion(page, 'second.wav');
+    await expect(page.getByText('Audio versions: 2 / 20')).toBeVisible();
+
+    await goBackToAudioLibrary(page);
+    await expect(page.getByText(/2\s*loaded/i)).toBeVisible();
+    const secondAsset = page.getByRole('button', { name: 'second.wav', exact: true });
+    await secondAsset.click();
+    const heldDetails = page.getByRole('dialog').last();
+    await expect(heldDetails.getByTestId('library-held-badge')).toBeVisible();
+    await expect(heldDetails.getByText('No expiry while in use')).toBeVisible();
+    const libraryReadsBeforeDelete = requests.libraryReadCount;
+
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: 'Asset details' })).toHaveCount(0);
+    await page.locator('a[href="/app/studio"]').filter({ visible: true }).first().click();
+    await expect(page).toHaveURL(/\/app\/studio$/);
+    await openTrackFromStudioHome(page);
+    await page.getByRole('button', { name: 'All versions (2)' }).click();
+    const secondVersion = page.locator('#track-audio-row-audio-t1-2');
+    await secondVersion.locator('[data-audio-menu]').click();
+    await page.getByRole('menuitem', { name: 'Delete audio version' }).click();
+    const deleteDialog = page.getByRole('dialog', { name: 'Delete audio version' });
+    await deleteDialog.getByRole('button', { name: 'Delete' }).click();
+    await expect(page.getByText('Audio versions: 1 / 20')).toBeVisible();
+
+    await goBackToAudioLibrary(page);
+    await expect.poll(() => requests.libraryReadCount).toBeGreaterThan(libraryReadsBeforeDelete);
+    await expect(page.getByText(/2\s*loaded/i)).toBeVisible();
+    const refreshedAsset = page.getByRole('button', { name: 'second.wav', exact: true });
+    const assetCard = refreshedAsset.locator('xpath=..');
+    await expect(assetCard.getByTestId('library-held-badge')).toHaveCount(0);
+    await refreshedAsset.click();
+    const refreshedDetails = page.getByRole('dialog').last();
+    await expect(refreshedDetails.getByText('No expiry while in use')).toHaveCount(0);
+    await expect(refreshedDetails.getByText(/in \d+[dhwmy]/)).toBeVisible();
   },
 );

@@ -6,6 +6,7 @@ describe('studio contract limits', () => {
     ['projectName', 100],
     ['concept', 8000],
     ['trackTitle', 200],
+    ['audioLabel', 60],
     ['tracksPerProject', 64],
     ['artistName', 100],
     ['artistsPerUser', 50],

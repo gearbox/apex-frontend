@@ -187,7 +187,7 @@ src/
 
 ### Audio
 
-Only one audio player owns playback at a time. Full players fetch waveform peaks only where a waveform is drawn; compact list rows use `preload="none"` and never request peaks. `MediaAudio` and `MediaVideo` share the native protected-content recovery controller. Library assets held by a studio track show their in-use pin and never show an expiry.
+Only one audio player owns playback at a time. Full players fetch waveform peaks only where a waveform is drawn; compact list rows use `preload="none"` and never request peaks. `MediaAudio` and `MediaVideo` share the native protected-content recovery controller. Library assets held by a studio track show their in-use pin and never show an expiry. Any studio write that creates or releases an asset hold calls `invalidateLibraryAssetMetadata`.
 
 ### Layered Frontend Architecture
 

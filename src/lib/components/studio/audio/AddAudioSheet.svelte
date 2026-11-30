@@ -18,7 +18,7 @@
   import { componentSession } from '$lib/utils/sessionTracker';
   import { addToast } from '$lib/stores/toasts';
   import { audioUploadError } from '$lib/studio/audioUpload';
-  import { trackAudioError } from '$lib/studio/formErrors';
+  import { audioActionError } from '$lib/studio/formErrors';
   import { invalidateAfterUpload } from '$lib/queries/library';
   import * as m from '$paraglide/messages';
 
@@ -100,7 +100,7 @@
       } else {
         const message =
           flow.phase === 'attach_failed'
-            ? trackAudioError(flow.error)
+            ? audioActionError(flow.error)
             : audioUploadError(flow.error);
         if (message) addToast({ type: 'error', message });
       }
@@ -117,9 +117,9 @@
     onclose();
   }
 
-  async function retry(): Promise<void> {
+  async function retry(overrides?: { label: string | null }): Promise<void> {
     const session = pageSession.capture();
-    const audio = await flow.retryAttach(deps());
+    const audio = await flow.retryAttach(deps(), overrides);
     if (!session.active) {
       if (audio) {
         if (flow.error) addToast({ type: 'error', message: m.studio_audio_current_failed() });
@@ -129,7 +129,7 @@
         });
         acknowledgeDone();
       } else {
-        const message = trackAudioError(flow.error);
+        const message = audioActionError(flow.error);
         if (message) addToast({ type: 'error', message });
       }
       return;

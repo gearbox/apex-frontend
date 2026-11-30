@@ -309,6 +309,13 @@ export function trackAudioError(error: unknown): string {
   }
 }
 
+/** Keep validation issues visible when an audio action is reported outside a field form. */
+export function audioActionError(error: unknown): string {
+  const issues = validationIssues(error);
+  if (issues.length) return issueMessage(issues[0]);
+  return trackAudioError(error);
+}
+
 /** Map deterministic Suno import failures while leaving document issues available to the page. */
 export function importError(error: unknown): string {
   if (error == null || isHandledGlobally(error)) return '';

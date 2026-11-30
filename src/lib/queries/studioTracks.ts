@@ -3,6 +3,7 @@ import apiClient from '$lib/api/client';
 import { ApiRequestError, parseApiError } from '$lib/api/errors';
 import type { components } from '$lib/api/types';
 import { studioKeys, studioScopes } from './studio';
+import { invalidateLibraryAssetMetadata } from './library';
 
 type Track = components['schemas']['TrackOut'];
 type TrackDetail = components['schemas']['TrackDetail'];
@@ -114,6 +115,7 @@ export function deleteTrackMutationOptions(qc: QueryClient, projectId: string) {
       if (error) throw new ApiRequestError(parseApiError(error, response.status));
     },
     onSuccess: (_data: void, { id }: { id: string }) => {
+      invalidateLibraryAssetMetadata(qc);
       qc.setQueryData<Track[]>(studioKeys.tracks(projectId), (old) =>
         old?.filter((item) => item.id !== id),
       );

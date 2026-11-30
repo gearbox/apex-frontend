@@ -43,9 +43,12 @@ const LIBRARY_COLLECTION_PAGE_SIZE = 50;
 
 export const libraryKeys = {
   all: ['library'] as const,
+  lists: () => ['library', 'list'] as const,
   list: (params?: LibraryListParams) => ['library', 'list', params ?? {}] as const,
+  assets: () => ['library', 'asset'] as const,
   asset: (assetRef: string) => ['library', 'asset', assetRef] as const,
   peaks: (assetRef: string) => ['library', 'peaks', assetRef] as const,
+  groups: () => ['library', 'group'] as const,
   group: (jobId: string) => ['library', 'group', jobId] as const,
   lineage: (assetRef: string) => ['library', 'lineage', assetRef] as const,
 };
@@ -62,9 +65,16 @@ export const tagKeys = {
   detail: (tagId: string) => ['library', 'tags', 'detail', tagId] as const,
 };
 
+/** Refresh metadata whose held state or retention expiry changes when an asset hold changes. */
+export function invalidateLibraryAssetMetadata(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: libraryKeys.lists() });
+  void queryClient.invalidateQueries({ queryKey: libraryKeys.assets() });
+  void queryClient.invalidateQueries({ queryKey: libraryKeys.groups() });
+}
+
 /** After a successful upload, refresh library lists, project counts and storage usage. */
 export function invalidateAfterUpload(queryClient: QueryClient): void {
-  void queryClient.invalidateQueries({ queryKey: libraryKeys.all });
+  void queryClient.invalidateQueries({ queryKey: libraryKeys.lists() });
   void queryClient.invalidateQueries({ queryKey: projectKeys.all });
   void queryClient.invalidateQueries({ queryKey: storageKeys.all });
 }

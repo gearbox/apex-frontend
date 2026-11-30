@@ -21,6 +21,7 @@ import {
   versionDeleteError,
   setCurrentError,
   trackAudioError,
+  audioActionError,
   importError,
   exportWarningMessage,
   importWarningMessage,
@@ -115,6 +116,19 @@ describe('track audio mutation errors', () => {
   it('leaves globally handled legal and inline validation errors blank', () => {
     expect(trackAudioError(legalReacceptanceError)).toBe('');
     expect(trackAudioError(apiError('document_invalid', 422))).toBe('');
+  });
+
+  it('surfaces a validation issue in an audio action error', () => {
+    expect(
+      audioActionError(
+        apiError('document_invalid', 422, {
+          issues: [{ path: 'label', code: 'reserved_characters' }],
+        }),
+      ),
+    ).toBe('Square brackets are not allowed.');
+    expect(audioActionError(apiError('audio_version_is_current', 409))).toBe(
+      'The current audio version cannot be deleted.',
+    );
   });
 });
 

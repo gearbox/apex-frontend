@@ -4,6 +4,7 @@ import { ApiRequestError, parseApiError } from '$lib/api/errors';
 import type { components } from '$lib/api/types';
 import { studioKeys, studioScopes } from './studio';
 import { studioMutationKeys } from './studioTracks';
+import { invalidateLibraryAssetMetadata } from './library';
 
 export type TrackAudio = components['schemas']['TrackAudioOut'];
 export type AudioPage = components['schemas']['CursorPage_src.api.schemas.studio.TrackAudioOut_'];
@@ -110,6 +111,7 @@ export function attachAudioMutationOptions(qc: QueryClient, trackId: string) {
       return data;
     },
     onSuccess: (audio: TrackAudio) => {
+      invalidateLibraryAssetMetadata(qc);
       qc.setQueryData<InfiniteData<AudioPage>>(studioKeys.audio(trackId), (old) =>
         upsertAudio(old, audio, { prepend: true }),
       );
@@ -150,6 +152,7 @@ export function deleteAudioMutationOptions(qc: QueryClient, trackId: string) {
       if (error) throw new ApiRequestError(parseApiError(error, response.status));
     },
     onSuccess: (_: void, { id }: { id: string }) => {
+      invalidateLibraryAssetMetadata(qc);
       qc.setQueryData<InfiniteData<AudioPage>>(studioKeys.audio(trackId), (old) =>
         removeAudio(old, id),
       );

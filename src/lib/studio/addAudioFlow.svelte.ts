@@ -98,10 +98,16 @@ export class AddAudioFlow {
     }
   }
 
-  async retryAttach(deps: AddAudioDeps): Promise<TrackAudio | null> {
+  async retryAttach(
+    deps: AddAudioDeps,
+    overrides?: { label: string | null },
+  ): Promise<TrackAudio | null> {
     if (this.busy) throw new Error('An audio upload is already in progress for this track');
     if (this.phase !== 'attach_failed' || !this.requestSnapshot || !this.uploadedAssetRef) {
       return null;
+    }
+    if (overrides) {
+      this.requestSnapshot = { ...this.requestSnapshot, label: overrides.label };
     }
     this.error = null;
     this.startedAt = Date.now();

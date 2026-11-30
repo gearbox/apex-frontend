@@ -2,6 +2,7 @@ export const STUDIO_LIMITS = {
   projectName: 100,
   concept: 8000,
   trackTitle: 200,
+  audioLabel: 60,
   tracksPerProject: 64,
   sunoStyle: 1000,
   sunoExclude: 1000,

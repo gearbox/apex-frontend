@@ -1,5 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { QueryClient } from '@tanstack/svelte-query';
 import type { Component } from 'svelte';
 import { http, HttpResponse } from 'msw';
@@ -243,6 +243,127 @@ describe('TrackAudioPanel', () => {
     expect(text).toContain('v3');
     expect(text).toContain('Main vocal');
     expect(text).not.toContain(m.studio_audio_version({ number: '3' }));
+    client.clear();
+  });
+
+  it('a server label issue is shown inside the rename dialog', async () => {
+    const audio = row('audio-old', 1, false);
+    server.use(
+      http.patch(`${MOCK_BASE_URL}/v1/studio/audio/audio-old`, () =>
+        HttpResponse.json(
+          {
+            error: 'document_invalid',
+            message: 'Invalid label',
+            status_code: 422,
+            detail: { issues: [{ path: 'label', code: 'reserved_characters' }] },
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    const { client } = renderPanel([audio]);
+    await screen.findByText(m.studio_audio_count({ count: 1, limit: 20 }));
+    await expandRows(1);
+    await fireEvent.click(document.querySelector('#track-audio-row-audio-old [data-audio-menu]')!);
+    await fireEvent.click(screen.getByRole('menuitem', { name: m.studio_audio_rename() }));
+    const dialog = screen.getByRole('dialog', { name: m.studio_audio_rename() });
+    await fireEvent.input(screen.getByLabelText(m.studio_audio_label()), {
+      target: { value: 'Valid label' },
+    });
+    await fireEvent.click(within(dialog).getByRole('button', { name: m.common_save() }));
+
+    await waitFor(() =>
+      expect(within(dialog).getByRole('alert').textContent).toContain(
+        m.studio_issue_reserved_characters(),
+      ),
+    );
+    expect(screen.getByLabelText(m.studio_audio_label()).getAttribute('aria-invalid')).toBe('true');
+    client.clear();
+  });
+
+  it('typing clears the server issue', async () => {
+    const audio = row('audio-old', 1, false);
+    server.use(
+      http.patch(`${MOCK_BASE_URL}/v1/studio/audio/audio-old`, () =>
+        HttpResponse.json(
+          {
+            error: 'document_invalid',
+            message: 'Invalid label',
+            status_code: 422,
+            detail: { issues: [{ path: 'label', code: 'reserved_characters' }] },
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    const { client } = renderPanel([audio]);
+    await screen.findByText(m.studio_audio_count({ count: 1, limit: 20 }));
+    await expandRows(1);
+    await fireEvent.click(document.querySelector('#track-audio-row-audio-old [data-audio-menu]')!);
+    await fireEvent.click(screen.getByRole('menuitem', { name: m.studio_audio_rename() }));
+    const input = screen.getByLabelText(m.studio_audio_label());
+    await fireEvent.input(input, { target: { value: 'Valid label' } });
+    await fireEvent.click(screen.getByRole('button', { name: m.common_save() }));
+    await screen.findByRole('alert');
+
+    await fireEvent.input(input, { target: { value: 'Corrected label' } });
+
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    client.clear();
+  });
+
+  it('rename refuses brackets inline', async () => {
+    const audio = row('audio-old', 1, false);
+    const patch = vi.fn();
+    server.use(
+      http.patch(`${MOCK_BASE_URL}/v1/studio/audio/audio-old`, async ({ request }) => {
+        patch(await request.json());
+        return HttpResponse.json(audio);
+      }),
+    );
+    const { client } = renderPanel([audio]);
+    await screen.findByText(m.studio_audio_count({ count: 1, limit: 20 }));
+    await expandRows(1);
+    await fireEvent.click(document.querySelector('#track-audio-row-audio-old [data-audio-menu]')!);
+    await fireEvent.click(screen.getByRole('menuitem', { name: m.studio_audio_rename() }));
+    await fireEvent.input(screen.getByLabelText(m.studio_audio_label()), {
+      target: { value: 'Take [final]' },
+    });
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      m.studio_issue_reserved_characters(),
+    );
+    expect(
+      (screen.getByRole('button', { name: m.common_save() }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(patch).not.toHaveBeenCalled();
+    client.clear();
+  });
+
+  it('rename accepts 31 emoji', async () => {
+    const audio = row('audio-old', 1, false);
+    let sentBody: unknown;
+    server.use(
+      http.patch(`${MOCK_BASE_URL}/v1/studio/audio/audio-old`, async ({ request }) => {
+        sentBody = await request.json();
+        return HttpResponse.json({ ...audio, ...(sentBody as object) });
+      }),
+    );
+    const { client } = renderPanel([audio]);
+    await screen.findByText(m.studio_audio_count({ count: 1, limit: 20 }));
+    await expandRows(1);
+    await fireEvent.click(document.querySelector('#track-audio-row-audio-old [data-audio-menu]')!);
+    await fireEvent.click(screen.getByRole('menuitem', { name: m.studio_audio_rename() }));
+    const value = '🙂'.repeat(31);
+    await fireEvent.input(screen.getByLabelText(m.studio_audio_label()), { target: { value } });
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(
+      (screen.getByRole('button', { name: m.common_save() }) as HTMLButtonElement).disabled,
+    ).toBe(false);
+    await fireEvent.click(screen.getByRole('button', { name: m.common_save() }));
+
+    await waitFor(() => expect(sentBody).toEqual({ label: value }));
     client.clear();
   });
 });

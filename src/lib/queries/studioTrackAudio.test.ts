@@ -7,7 +7,10 @@ import { makeTrackAudio } from '../../mocks/factories/studio';
 import { studioKeys, studioScopes } from './studio';
 import { studioMutationKeys } from './studioTracks';
 import { createVersionMutationOptions } from './studioVersions';
+import { libraryKeys } from './library';
 import {
+  attachAudioMutationOptions,
+  deleteAudioMutationOptions,
   markCurrentAudio,
   patchAudioMutationOptions,
   reconcileTrackAudio,
@@ -70,6 +73,61 @@ describe('track audio cache merges', () => {
 });
 
 describe('track audio mutations', () => {
+  it('attach invalidates library metadata', () => {
+    const qc = new QueryClient();
+    const invalidate = vi.spyOn(qc, 'invalidateQueries').mockResolvedValue(undefined);
+    const options = attachAudioMutationOptions(qc, 'track-a');
+
+    options.onSuccess(audio('audio-new', 3));
+
+    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
+      libraryKeys.lists(),
+      libraryKeys.assets(),
+      libraryKeys.groups(),
+    ]);
+    qc.clear();
+  });
+
+  it('delete invalidates library metadata', () => {
+    const qc = new QueryClient();
+    const invalidate = vi.spyOn(qc, 'invalidateQueries').mockResolvedValue(undefined);
+    const options = deleteAudioMutationOptions(qc, 'track-a');
+
+    options.onSuccess(undefined, { id: 'audio-old' });
+
+    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
+      libraryKeys.lists(),
+      libraryKeys.assets(),
+      libraryKeys.groups(),
+    ]);
+    qc.clear();
+  });
+
+  it('a failed delete leaves library queries alone', async () => {
+    server.use(
+      http.delete(`${BASE}/v1/studio/audio/audio-fail`, () =>
+        HttpResponse.json(
+          { error: 'server_error', message: 'failed', status_code: 500 },
+          { status: 500 },
+        ),
+      ),
+    );
+    const qc = new QueryClient();
+    const invalidate = vi.spyOn(qc, 'invalidateQueries').mockResolvedValue(undefined);
+    const options = deleteAudioMutationOptions(qc, 'track-a');
+
+    await expect(
+      qc.getMutationCache().build(qc, options).execute({ id: 'audio-fail' }),
+    ).rejects.toBeTruthy();
+
+    expect(
+      invalidate.mock.calls
+        .map(([filters]) => filters?.queryKey)
+        .filter((key) => Array.isArray(key) && key[0] === 'library'),
+    ).toEqual([]);
+    qc.clear();
+  });
+
   it('invalidates track audio and track queries after a settled write', () => {
     const qc = new QueryClient();
     const invalidate = vi.spyOn(qc, 'invalidateQueries');

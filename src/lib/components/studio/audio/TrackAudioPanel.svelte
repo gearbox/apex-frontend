@@ -15,7 +15,14 @@
     type TrackAudio,
   } from '$lib/queries/studioTrackAudio';
   import { addToast } from '$lib/stores/toasts';
-  import { trackAudioError } from '$lib/studio/formErrors';
+  import { AUDIO_LABEL_MAX, audioLabelIssue, normalizeAudioLabel } from '$lib/studio/audioLabel';
+  import {
+    audioActionError,
+    issueMessage,
+    studioError,
+    validationIssues,
+    type StudioValidationIssue,
+  } from '$lib/studio/formErrors';
   import { formatCountdown, formatRelativeDate } from '$lib/utils/format';
   import * as m from '$paraglide/messages';
 
@@ -49,17 +56,33 @@
   let expanded = $state(untrack(() => track.current_audio == null));
   let renameTarget = $state<TrackAudio | null>(null);
   let renameValue = $state('');
+  let renameServerIssues = $state<StudioValidationIssue[]>([]);
+  let renameServerIssueValue = $state<string | null>(null);
   let deleteTarget = $state<TrackAudio | null>(null);
   let highlightedId = $state<string | null>(null);
   let lastHandledAddedId: string | null = null;
   let highlightTimer: ReturnType<typeof setTimeout> | undefined;
+  const renameClientIssue = $derived(audioLabelIssue(renameValue));
+  const renameError = $derived(
+    renameClientIssue
+      ? issueMessage(renameClientIssue)
+      : renameServerIssues.map(issueMessage).join(' '),
+  );
+
+  $effect(() => {
+    const value = renameValue;
+    if (renameServerIssues.length > 0 && renameServerIssueValue !== value) {
+      renameServerIssues = [];
+      renameServerIssueValue = null;
+    }
+  });
 
   function originLabel(audio: TrackAudio): string {
     return audio.origin === 'suno' ? m.studio_audio_origin_suno() : m.studio_audio_origin_upload();
   }
 
   function showActionError(error: unknown) {
-    const message = trackAudioError(error);
+    const message = audioActionError(error);
     if (message) addToast({ type: 'error', message });
   }
 
@@ -74,18 +97,31 @@
   function startRename(audio: TrackAudio) {
     renameTarget = audio;
     renameValue = audio.label ?? '';
+    renameServerIssues = [];
+    renameServerIssueValue = null;
+  }
+
+  function closeRename() {
+    renameTarget = null;
+    renameServerIssues = [];
+    renameServerIssueValue = null;
   }
 
   async function saveRename() {
-    if (!renameTarget) return;
+    if (!renameTarget || renameClientIssue) return;
     try {
       await patchMutation.mutateAsync({
         id: renameTarget.id,
-        patch: { label: renameValue.trim() || null },
+        patch: { label: normalizeAudioLabel(renameValue) },
       });
-      renameTarget = null;
+      closeRename();
     } catch (error) {
-      showActionError(error);
+      if (studioError(error)?.error === 'document_invalid') {
+        renameServerIssues = validationIssues(error);
+        renameServerIssueValue = renameValue;
+      } else {
+        showActionError(error);
+      }
     }
   }
 
@@ -404,13 +440,15 @@
     inputLabel={m.studio_audio_label()}
     inputId="track-audio-rename"
     bind:value={renameValue}
-    maxLength={60}
+    maxLength={AUDIO_LABEL_MAX * 4}
     required={false}
     cancelLabel={m.common_cancel()}
     submitLabel={m.common_save()}
     isPending={patchMutation.isPending}
+    error={renameError || undefined}
+    submitDisabled={renameClientIssue !== null}
     onsubmit={saveRename}
-    oncancel={() => (renameTarget = null)}
+    oncancel={closeRename}
   />
 {/if}
 

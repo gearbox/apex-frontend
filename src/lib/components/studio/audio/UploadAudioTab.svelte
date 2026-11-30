@@ -3,9 +3,9 @@
   import { Upload, Music2 } from '@lucide/svelte';
   import type { AddAudioFlow, AddAudioRequest } from '$lib/studio/addAudioFlow.svelte';
   import { ACCEPTED_AUDIO_EXTENSIONS, ACCEPTED_AUDIO_TYPES } from '$lib/utils/constants';
-  import { codePointLength } from '$lib/utils/feedback';
   import { audioFileProblem, audioUploadError } from '$lib/studio/audioUpload';
-  import { trackAudioError } from '$lib/studio/formErrors';
+  import { AUDIO_LABEL_MAX, audioLabelIssue, normalizeAudioLabel } from '$lib/studio/audioLabel';
+  import { issueMessage, trackAudioError, validationIssues } from '$lib/studio/formErrors';
   import { formatCountdown } from '$lib/utils/format';
   import * as m from '$paraglide/messages';
 
@@ -24,7 +24,7 @@
     lyricsVersionNumber: number | null;
     defaultMakeCurrent: boolean;
     onsubmit: (request: AddAudioRequest) => Promise<void>;
-    onretry: () => Promise<void>;
+    onretry: (overrides?: { label: string | null }) => Promise<void>;
   } = $props();
 
   let file = $state<File | null>(null);
@@ -37,8 +37,23 @@
   let fileInput: HTMLInputElement;
   const accept = [...ACCEPTED_AUDIO_TYPES, ...ACCEPTED_AUDIO_EXTENSIONS].join(',');
   const fileProblem = $derived(file ? audioFileProblem(file) : null);
-  const labelLength = $derived(codePointLength(label));
+  const normalizedLabel = $derived(normalizeAudioLabel(label));
+  const labelLength = $derived(Array.from(normalizedLabel ?? '').length);
+  const clientLabelIssue = $derived(audioLabelIssue(label));
+  const issues = $derived(flow.phase === 'attach_failed' ? validationIssues(flow.error) : []);
+  const labelIssues = $derived(issues.filter((issue) => issue.path === 'label'));
+  const otherIssues = $derived(issues.filter((issue) => issue.path !== 'label'));
   const disabledInputs = $derived(flow.busy || flow.phase === 'attach_failed');
+  const labelDisabled = $derived(
+    flow.busy || (flow.phase === 'attach_failed' && labelIssues.length === 0),
+  );
+  const labelDescriptionIds = $derived(
+    [
+      'track-audio-label-count',
+      ...(clientLabelIssue ? ['track-audio-label-client-issue'] : []),
+      ...labelIssues.map((_, index) => `track-audio-label-issue-${index}`),
+    ].join(' '),
+  );
   const mappedError = $derived.by(() => {
     if (!flow.error) return '';
     if (flow.phase === 'attach_failed') return trackAudioError(flow.error);
@@ -67,10 +82,10 @@
   }
 
   async function submit() {
-    if (!file || fileProblem || labelLength > 60 || flow.busy) return;
+    if (!file || fileProblem || clientLabelIssue || flow.busy) return;
     await onsubmit({
       file,
-      label: label.trim() || null,
+      label: normalizedLabel,
       link: linkChecked && capturedLinkSnapshot ? { ...capturedLinkSnapshot } : null,
       makeCurrent,
     });
@@ -134,13 +149,24 @@
     <input
       id="track-audio-label"
       value={label}
-      disabled={disabledInputs}
-      aria-describedby="track-audio-label-count"
+      disabled={labelDisabled}
+      aria-invalid={clientLabelIssue || labelIssues.length ? 'true' : undefined}
+      aria-describedby={labelDescriptionIds}
       oninput={(event) => (label = (event.currentTarget as HTMLInputElement).value)}
       class="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text outline-none focus:border-accent disabled:opacity-50"
     />
+    {#if clientLabelIssue}
+      <p id="track-audio-label-client-issue" role="alert" class="mt-1 text-xs text-danger">
+        {issueMessage(clientLabelIssue)}
+      </p>
+    {/if}
+    {#each labelIssues as issue, index (index)}
+      <p id={`track-audio-label-issue-${index}`} role="alert" class="mt-1 text-xs text-danger">
+        {issueMessage(issue)}
+      </p>
+    {/each}
     <p id="track-audio-label-count" class="mt-1 text-right text-xs text-text-dim">
-      {labelLength} / 60
+      {labelLength} / {AUDIO_LABEL_MAX}
     </p>
   </div>
 
@@ -214,11 +240,20 @@
 
   {#if flow.phase === 'attach_failed'}
     <p class="text-xs text-text-muted">{m.studio_audio_discard_note()}</p>
+    {#if otherIssues.length}
+      <ul class="space-y-1 text-xs text-danger">
+        {#each otherIssues as issue, index (index)}
+          <li id={`track-audio-other-issue-${index}`} role="alert">{issueMessage(issue)}</li>
+        {/each}
+      </ul>
+    {/if}
     <div class="flex gap-2">
       <button
         type="button"
+        disabled={labelIssues.length > 0 && clientLabelIssue !== null}
         class="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-bg"
-        onclick={() => void onretry()}
+        onclick={() =>
+          void onretry(labelIssues.length > 0 ? { label: normalizedLabel } : undefined)}
       >
         {m.studio_audio_try_attach_again()}
       </button>
@@ -233,7 +268,7 @@
   {:else}
     <button
       type="submit"
-      disabled={!file || fileProblem !== null || labelLength > 60 || flow.busy}
+      disabled={!file || fileProblem !== null || clientLabelIssue !== null || flow.busy}
       class="w-full rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-bg disabled:cursor-not-allowed disabled:opacity-45"
     >
       {m.studio_audio_add()}

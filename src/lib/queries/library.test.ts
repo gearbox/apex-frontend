@@ -10,6 +10,7 @@ import * as m from '$paraglide/messages';
 import {
   projectKeys,
   invalidateAfterUpload,
+  invalidateLibraryAssetMetadata,
   libraryKeys,
   tagKeys,
   libraryListInfiniteQueryOptions,
@@ -44,6 +45,16 @@ describe('libraryKeys', () => {
     expect(libraryKeys.asset('x')[0]).toBe(prefix);
     expect(libraryKeys.group('x')[0]).toBe(prefix);
   });
+
+  it('metadata prefixes cover list, asset and group details', () => {
+    expect(libraryKeys.list().slice(0, libraryKeys.lists().length)).toEqual(libraryKeys.lists());
+    expect(libraryKeys.asset('x').slice(0, libraryKeys.assets().length)).toEqual(
+      libraryKeys.assets(),
+    );
+    expect(libraryKeys.group('x').slice(0, libraryKeys.groups().length)).toEqual(
+      libraryKeys.groups(),
+    );
+  });
 });
 
 describe('invalidateAfterUpload', () => {
@@ -54,10 +65,60 @@ describe('invalidateAfterUpload', () => {
     invalidateAfterUpload(queryClient);
 
     expect(invalidate.mock.calls.map(([filters]) => filters)).toEqual([
-      { queryKey: libraryKeys.all },
+      { queryKey: libraryKeys.lists() },
       { queryKey: projectKeys.all },
       { queryKey: storageKeys.all },
     ]);
+    queryClient.clear();
+  });
+
+  it('an upload leaves peaks, lineage and tags fresh', async () => {
+    const queryClient = new QueryClient();
+    const unchangedKeys = [
+      libraryKeys.peaks('upload:audio'),
+      libraryKeys.lineage('upload:audio'),
+      tagKeys.list(),
+    ];
+    for (const key of unchangedKeys) queryClient.setQueryData(key, { ready: true });
+
+    invalidateAfterUpload(queryClient);
+
+    await vi.waitFor(() => {
+      for (const key of unchangedKeys) {
+        expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+      }
+    });
+    queryClient.clear();
+  });
+});
+
+describe('invalidateLibraryAssetMetadata', () => {
+  it('covers lists, details and groups, not peaks', async () => {
+    const queryClient = new QueryClient();
+    const refreshedKeys = [
+      libraryKeys.list({ media_type: 'audio' }),
+      libraryKeys.asset('upload:audio'),
+      libraryKeys.group('job-a'),
+    ];
+    const untouchedKeys = [
+      libraryKeys.peaks('upload:audio'),
+      libraryKeys.lineage('upload:audio'),
+      tagKeys.list(),
+    ];
+    for (const key of [...refreshedKeys, ...untouchedKeys]) {
+      queryClient.setQueryData(key, { ready: true });
+    }
+
+    invalidateLibraryAssetMetadata(queryClient);
+
+    await vi.waitFor(() => {
+      for (const key of refreshedKeys) {
+        expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+      }
+      for (const key of untouchedKeys) {
+        expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+      }
+    });
     queryClient.clear();
   });
 });

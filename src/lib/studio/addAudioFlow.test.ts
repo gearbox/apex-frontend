@@ -48,7 +48,7 @@ function deferred<T>() {
 beforeEach(clearAllAddAudioFlowsForTesting);
 
 describe('AddAudioFlow', () => {
-  it('keeps the uploaded asset and retries only attach with the same body', async () => {
+  it('retry without overrides resends the snapshot unchanged', async () => {
     const flow = new AddAudioFlow();
     const bodyCalls: unknown[] = [];
     const deps = dependencies({
@@ -78,6 +78,34 @@ describe('AddAudioFlow', () => {
     expect(deps.setCurrent).toHaveBeenCalledWith('audio-1');
     const finalPhase: AddAudioPhase = flow.phase;
     expect(finalPhase).toBe('done');
+  });
+
+  it('retry with a corrected label sends only the new label', async () => {
+    const flow = new AddAudioFlow();
+    const bodyCalls: unknown[] = [];
+    const deps = dependencies({
+      attach: vi.fn(async (body) => {
+        bodyCalls.push(body);
+        if (bodyCalls.length === 1) throw new Error('label rejected');
+        return makeTrackAudio({ id: 'audio-2' });
+      }),
+    });
+
+    await expect(flow.submit(request(), deps)).resolves.toBeNull();
+    await expect(flow.retryAttach(deps, { label: 'Revised take' })).resolves.toMatchObject({
+      id: 'audio-2',
+    });
+
+    expect(bodyCalls[1]).toEqual({
+      ...(bodyCalls[0] as Record<string, unknown>),
+      label: 'Revised take',
+    });
+    expect(bodyCalls[1]).toMatchObject({
+      plan_version_id: 'plan-3',
+      lyrics_version_id: null,
+    });
+    expect(deps.upload).toHaveBeenCalledOnce();
+    expect(deps.setCurrent).toHaveBeenCalledWith('audio-2');
   });
 
   it('keeps the flow alive when its sheet closes and only Cancel aborts during upload', async () => {
