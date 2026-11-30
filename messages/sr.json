@@ -1112,6 +1112,7 @@
   "studio_audio_add_title": "Dodaj audio traci",
   "studio_audio_choose_file": "Izaberite audio-fajl",
   "studio_audio_label": "Naziv (opciono)",
+  "studio_audio_edit_label_to_retry": "Promenite naziv da biste pokušali ponovo.",
   "studio_audio_link_song": "Ovaj snimak peva trenutnu pesmu (plan v{plan}, tekst v{lyrics})",
   "studio_audio_link_song_plan_only": "Ovaj snimak peva trenutnu pesmu (plan v{plan})",
   "studio_audio_make_current_on_add": "Postavi ovaj audio kao trenutni",

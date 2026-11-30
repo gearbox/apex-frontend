@@ -27,11 +27,26 @@
     onretry: (overrides?: { label: string | null }) => Promise<void>;
   } = $props();
 
+  const initialPendingRequest = untrack(() => flow.pendingRequest);
+  const initialPendingLinkSnapshot = untrack(() => flow.pendingLinkSnapshot);
   let file = $state<File | null>(null);
-  let label = $state('');
+  let label = $state(initialPendingRequest?.label ?? '');
   const capturedLinkSnapshot = untrack(() => linkSnapshot);
-  let linkChecked = $state(capturedLinkSnapshot !== null);
-  let makeCurrent = $state(untrack(() => defaultMakeCurrent));
+  const capturedLinkContext = untrack(() =>
+    linkSnapshot
+      ? {
+          ...linkSnapshot,
+          planVersionNumber,
+          lyricsVersionNumber,
+        }
+      : null,
+  );
+  let linkChecked = $state(
+    initialPendingRequest ? initialPendingRequest.link !== null : capturedLinkSnapshot !== null,
+  );
+  let makeCurrent = $state(
+    initialPendingRequest ? initialPendingRequest.makeCurrent : untrack(() => defaultMakeCurrent),
+  );
   let dragOver = $state(false);
   let now = $state(Date.now());
   let fileInput: HTMLInputElement;
@@ -42,7 +57,20 @@
   const clientLabelIssue = $derived(audioLabelIssue(label));
   const issues = $derived(flow.phase === 'attach_failed' ? validationIssues(flow.error) : []);
   const labelIssues = $derived(issues.filter((issue) => issue.path === 'label'));
+  const showServerLabelIssues = $derived(
+    labelIssues.length > 0 && normalizedLabel === flow.pendingRequest?.label,
+  );
+  const visibleLabelIssues = $derived(showServerLabelIssues ? labelIssues : []);
   const otherIssues = $derived(issues.filter((issue) => issue.path !== 'label'));
+  const pendingRequest = $derived(flow.pendingRequest);
+  const displayedLinkSnapshot = $derived(
+    initialPendingRequest
+      ? (flow.pendingLinkSnapshot ?? initialPendingLinkSnapshot)
+      : (flow.pendingLinkSnapshot ?? capturedLinkContext),
+  );
+  const showLinkCheckbox = $derived(
+    initialPendingRequest ? displayedLinkSnapshot !== null : capturedLinkSnapshot !== null,
+  );
   const disabledInputs = $derived(flow.busy || flow.phase === 'attach_failed');
   const labelDisabled = $derived(
     flow.busy || (flow.phase === 'attach_failed' && labelIssues.length === 0),
@@ -51,8 +79,11 @@
     [
       'track-audio-label-count',
       ...(clientLabelIssue ? ['track-audio-label-client-issue'] : []),
-      ...labelIssues.map((_, index) => `track-audio-label-issue-${index}`),
+      ...visibleLabelIssues.map((_, index) => `track-audio-label-issue-${index}`),
     ].join(' '),
+  );
+  const retryDisabled = $derived(
+    showServerLabelIssues || (labelIssues.length > 0 && clientLabelIssue !== null),
   );
   const mappedError = $derived.by(() => {
     if (!flow.error) return '';
@@ -87,6 +118,7 @@
       file,
       label: normalizedLabel,
       link: linkChecked && capturedLinkSnapshot ? { ...capturedLinkSnapshot } : null,
+      linkSnapshot: capturedLinkContext,
       makeCurrent,
     });
   }
@@ -136,6 +168,11 @@
         <span class="max-w-[70%] truncate">{file.name}</span>
         <span class="shrink-0 text-text-muted">{(file.size / (1024 * 1024)).toFixed(1)} MiB</span>
       </div>
+    {:else if pendingRequest}
+      <div class="mt-3 flex items-center justify-center gap-2 text-xs text-text">
+        <Upload size={14} aria-hidden="true" />
+        <span class="max-w-[70%] truncate">{pendingRequest.fileName}</span>
+      </div>
     {/if}
   </div>
   {#if fileProblem}
@@ -150,7 +187,7 @@
       id="track-audio-label"
       value={label}
       disabled={labelDisabled}
-      aria-invalid={clientLabelIssue || labelIssues.length ? 'true' : undefined}
+      aria-invalid={clientLabelIssue || showServerLabelIssues ? 'true' : undefined}
       aria-describedby={labelDescriptionIds}
       oninput={(event) => (label = (event.currentTarget as HTMLInputElement).value)}
       class="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text outline-none focus:border-accent disabled:opacity-50"
@@ -160,17 +197,20 @@
         {issueMessage(clientLabelIssue)}
       </p>
     {/if}
-    {#each labelIssues as issue, index (index)}
+    {#each visibleLabelIssues as issue, index (index)}
       <p id={`track-audio-label-issue-${index}`} role="alert" class="mt-1 text-xs text-danger">
         {issueMessage(issue)}
       </p>
     {/each}
+    {#if showServerLabelIssues}
+      <p class="mt-1 text-xs text-text-muted">{m.studio_audio_edit_label_to_retry()}</p>
+    {/if}
     <p id="track-audio-label-count" class="mt-1 text-right text-xs text-text-dim">
       {labelLength} / {AUDIO_LABEL_MAX}
     </p>
   </div>
 
-  {#if linkSnapshot}
+  {#if showLinkCheckbox && displayedLinkSnapshot}
     <label class="flex items-start gap-2 text-sm text-text">
       <input
         type="checkbox"
@@ -179,13 +219,15 @@
         class="mt-0.5 accent-accent"
       />
       <span>
-        {#if lyricsVersionNumber !== null}
+        {#if displayedLinkSnapshot.lyricsVersionNumber !== null}
           {m.studio_audio_link_song({
-            plan: String(planVersionNumber),
-            lyrics: String(lyricsVersionNumber),
+            plan: String(displayedLinkSnapshot.planVersionNumber),
+            lyrics: String(displayedLinkSnapshot.lyricsVersionNumber),
           })}
         {:else}
-          {m.studio_audio_link_song_plan_only({ plan: String(planVersionNumber) })}
+          {m.studio_audio_link_song_plan_only({
+            plan: String(displayedLinkSnapshot.planVersionNumber),
+          })}
         {/if}
       </span>
     </label>
@@ -250,8 +292,8 @@
     <div class="flex gap-2">
       <button
         type="button"
-        disabled={labelIssues.length > 0 && clientLabelIssue !== null}
-        class="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-bg"
+        disabled={retryDisabled}
+        class="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-bg disabled:cursor-not-allowed disabled:opacity-45"
         onclick={() =>
           void onretry(labelIssues.length > 0 ? { label: normalizedLabel } : undefined)}
       >

@@ -5,8 +5,14 @@ import type { UploadResponse } from '$lib/api/upload';
 import type { Component } from 'svelte';
 import QueryHarness from '../../../../tests/QueryHarness.svelte';
 import { makeAudioMediaObject } from '../../../../mocks/factories/media';
-import { makeTrackAudio, makeTrackDetail } from '../../../../mocks/factories/studio';
+import {
+  makeLyricsVersion,
+  makePlanVersion,
+  makeTrackAudio,
+  makeTrackDetail,
+} from '../../../../mocks/factories/studio';
 import { AddAudioFlow } from '$lib/studio/addAudioFlow.svelte';
+import { ApiRequestError } from '$lib/api/errors';
 import { libraryKeys, projectKeys } from '$lib/queries/library';
 import { storageKeys } from '$lib/queries/storage';
 import * as m from '$paraglide/messages';
@@ -35,6 +41,7 @@ function mount(
     onclose?: () => void;
     onadded?: (audio: ReturnType<typeof makeTrackAudio>) => void;
     flow?: AddAudioFlow;
+    track?: ReturnType<typeof makeTrackDetail>;
   } = {},
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -44,7 +51,7 @@ function mount(
       componentProps: {
         trackId: 'track-a',
         projectId: 'project-a',
-        track: makeTrackDetail(),
+        track: options.track ?? makeTrackDetail(),
         flow: options.flow ?? new AddAudioFlow(),
         onclose: options.onclose ?? vi.fn(),
         onadded: options.onadded ?? vi.fn(),
@@ -78,6 +85,88 @@ function deferred<T>() {
 }
 
 describe('AddAudioSheet', () => {
+  async function failedFlow() {
+    const flow = new AddAudioFlow();
+    await flow.submit(
+      {
+        file: new File(['bytes'], 'take.mp3', { type: 'audio/mpeg' }),
+        label: 'Take one',
+        link: { planVersionId: 'plan-old', lyricsVersionId: 'lyrics-old' },
+        linkSnapshot: {
+          planVersionId: 'plan-old',
+          lyricsVersionId: 'lyrics-old',
+          planVersionNumber: 2,
+          lyricsVersionNumber: 1,
+        },
+        makeCurrent: true,
+      },
+      {
+        upload: async () => uploaded(),
+        attach: async () => {
+          throw new ApiRequestError({
+            error: 'document_invalid',
+            message: 'Invalid label',
+            status_code: 422,
+            detail: { issues: [{ path: 'label', code: 'too_long_after_normalization' }] },
+          });
+        },
+        setCurrent: async () => undefined,
+      },
+    );
+    return flow;
+  }
+
+  it('a reopened failed sheet shows the label that was sent', async () => {
+    const flow = await failedFlow();
+    const { client, container } = mount({ flow });
+
+    expect((screen.getByLabelText(m.studio_audio_label()) as HTMLInputElement).value).toBe(
+      'Take one',
+    );
+    expect(container.textContent).toContain('take.mp3');
+    expect(
+      (
+        screen.getByRole('button', {
+          name: m.studio_audio_try_attach_again(),
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    client.clear();
+  });
+
+  it('a reopened failed sheet shows the snapshot link and make-current choices', async () => {
+    const flow = await failedFlow();
+    const track = makeTrackDetail({
+      current_plan: makePlanVersion({ id: 'plan-new', version_number: 9 }),
+      current_plan_version_id: 'plan-new',
+      current_lyrics: makeLyricsVersion({ id: 'lyrics-new', version_number: 8 }),
+      current_lyrics_version_id: 'lyrics-new',
+      current_audio: makeTrackAudio({ id: 'audio-current' }),
+    });
+    const { client } = mount({ flow, track });
+
+    expect(
+      (
+        screen.getByRole('checkbox', {
+          name: m.studio_audio_link_song({ plan: '2', lyrics: '1' }),
+        }) as HTMLInputElement
+      ).checked,
+    ).toBe(true);
+    expect(
+      (
+        screen.getByRole('checkbox', {
+          name: m.studio_audio_make_current_on_add(),
+        }) as HTMLInputElement
+      ).checked,
+    ).toBe(true);
+    expect(
+      screen.queryByRole('checkbox', {
+        name: m.studio_audio_link_song({ plan: '9', lyrics: '8' }),
+      }),
+    ).toBeNull();
+    client.clear();
+  });
+
   it('keeps the typed label when the viewport changes', async () => {
     const { client, getByLabelText } = mount();
     const label = getByLabelText(m.studio_audio_label()) as HTMLInputElement;

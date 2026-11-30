@@ -1112,6 +1112,7 @@
   "studio_audio_add_title": "Add audio to this track",
   "studio_audio_choose_file": "Choose an audio file",
   "studio_audio_label": "Label (optional)",
+  "studio_audio_edit_label_to_retry": "Change the label to try again.",
   "studio_audio_link_song": "This recording sings the current song (plan v{plan}, lyrics v{lyrics})",
   "studio_audio_link_song_plan_only": "This recording sings the current song (plan v{plan})",
   "studio_audio_make_current_on_add": "Make this the current audio",

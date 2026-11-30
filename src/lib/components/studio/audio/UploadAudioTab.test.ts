@@ -16,6 +16,46 @@ import UploadAudioTab from './UploadAudioTab.svelte';
 
 afterEach(cleanup);
 
+function labelIssue(code = 'too_long_after_normalization') {
+  return new ApiRequestError({
+    error: 'document_invalid',
+    message: 'Invalid label',
+    status_code: 422,
+    detail: { issues: [{ path: 'label', code }] },
+  });
+}
+
+async function failedFlow(label: string, attach?: AddAudioDeps['attach']) {
+  const flow = new AddAudioFlow();
+  const deps: AddAudioDeps = {
+    upload: vi.fn(async () => ({
+      id: 'upload-a',
+      filename: 'take.mp3',
+      created_at: new Date().toISOString(),
+      expires_at: new Date(Date.now() + 86400000).toISOString(),
+      media: makeAudioMediaObject('upload-a'),
+    })),
+    attach: attach ?? vi.fn(async () => Promise.reject(labelIssue())),
+    setCurrent: vi.fn(async () => undefined),
+  };
+  await flow.submit(
+    {
+      file: new File(['audio'], 'take.mp3', { type: 'audio/mpeg' }),
+      label,
+      link: { planVersionId: 'plan-a', lyricsVersionId: 'lyrics-a' },
+      linkSnapshot: {
+        planVersionId: 'plan-a',
+        lyricsVersionId: 'lyrics-a',
+        planVersionNumber: 2,
+        lyricsVersionNumber: 1,
+      },
+      makeCurrent: false,
+    },
+    deps,
+  );
+  return { flow, deps };
+}
+
 describe('UploadAudioTab', () => {
   it('a too-long label disables Add before any request', async () => {
     const flow = new AddAudioFlow();
@@ -138,14 +178,7 @@ describe('UploadAudioTab', () => {
   });
 
   it('a server label issue is shown and the label becomes editable', async () => {
-    const flow = new AddAudioFlow();
-    flow.phase = 'attach_failed';
-    flow.error = new ApiRequestError({
-      error: 'document_invalid',
-      message: 'Invalid label',
-      status_code: 422,
-      detail: { issues: [{ path: 'label', code: 'too_long_after_normalization' }] },
-    });
+    const { flow } = await failedFlow('Take one');
     const client = new QueryClient();
     const component = UploadAudioTab as Component<object>;
     const view = render(QueryHarness, {
@@ -166,6 +199,7 @@ describe('UploadAudioTab', () => {
 
     const label = screen.getByLabelText(m.studio_audio_label()) as HTMLInputElement;
     await screen.findByText(m.studio_issue_too_long());
+    expect(label.value).toBe('Take one');
     expect(label.disabled).toBe(false);
     expect(label.getAttribute('aria-invalid')).toBe('true');
     expect((view.container.querySelector('input[type="file"]') as HTMLInputElement).disabled).toBe(
@@ -174,6 +208,136 @@ describe('UploadAudioTab', () => {
     expect(view.container.querySelector('input[type="checkbox"]')?.hasAttribute('disabled')).toBe(
       true,
     );
+    client.clear();
+  });
+
+  it('editing the label hides the stale server issue', async () => {
+    const { flow } = await failedFlow('Take one');
+    const client = new QueryClient();
+    const component = UploadAudioTab as Component<object>;
+    render(QueryHarness, {
+      props: {
+        component,
+        componentProps: {
+          flow,
+          linkSnapshot: { planVersionId: 'plan-new', lyricsVersionId: null },
+          planVersionNumber: 7,
+          lyricsVersionNumber: null,
+          defaultMakeCurrent: true,
+          onsubmit: vi.fn(async (_request: AddAudioRequest) => undefined),
+          onretry: vi.fn(async () => undefined),
+        },
+        client,
+      },
+    });
+
+    await fireEvent.input(screen.getByLabelText(m.studio_audio_label()), {
+      target: { value: 'Take two' },
+    });
+
+    expect(screen.queryByText(m.studio_issue_too_long())).toBeNull();
+    expect(screen.queryByText(m.studio_audio_edit_label_to_retry())).toBeNull();
+    expect(screen.getByLabelText(m.studio_audio_label()).getAttribute('aria-invalid')).toBeNull();
+    client.clear();
+  });
+
+  it('Try again is disabled until the rejected label is edited', async () => {
+    const { flow } = await failedFlow('Take one');
+    const client = new QueryClient();
+    const component = UploadAudioTab as Component<object>;
+    render(QueryHarness, {
+      props: {
+        component,
+        componentProps: {
+          flow,
+          linkSnapshot: null,
+          planVersionNumber: null,
+          lyricsVersionNumber: null,
+          defaultMakeCurrent: false,
+          onsubmit: vi.fn(async (_request: AddAudioRequest) => undefined),
+          onretry: vi.fn(async () => undefined),
+        },
+        client,
+      },
+    });
+
+    const retry = screen.getByRole('button', { name: m.studio_audio_try_attach_again() });
+    expect((retry as HTMLButtonElement).disabled).toBe(true);
+    expect(retry.className).toContain('disabled:cursor-not-allowed');
+    expect(screen.getByText(m.studio_audio_edit_label_to_retry())).toBeTruthy();
+    client.clear();
+  });
+
+  it('restoring the rejected text shows the issue again and disables Try again', async () => {
+    const { flow } = await failedFlow('Take one');
+    const client = new QueryClient();
+    const component = UploadAudioTab as Component<object>;
+    render(QueryHarness, {
+      props: {
+        component,
+        componentProps: {
+          flow,
+          linkSnapshot: null,
+          planVersionNumber: null,
+          lyricsVersionNumber: null,
+          defaultMakeCurrent: false,
+          onsubmit: vi.fn(async (_request: AddAudioRequest) => undefined),
+          onretry: vi.fn(async () => undefined),
+        },
+        client,
+      },
+    });
+
+    const label = screen.getByLabelText(m.studio_audio_label());
+    await fireEvent.input(label, { target: { value: 'Take two' } });
+    await fireEvent.input(label, { target: { value: 'Take one' } });
+
+    expect(screen.getByText(m.studio_issue_too_long())).toBeTruthy();
+    expect(
+      (screen.getByRole('button', { name: m.studio_audio_try_attach_again() }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    client.clear();
+  });
+
+  it('a retry that fails on the new label shows the new issue', async () => {
+    let attempt = 0;
+    const attach = vi.fn(async () => {
+      attempt++;
+      throw labelIssue(attempt === 1 ? 'too_long_after_normalization' : 'reserved_characters');
+    });
+    const { flow, deps } = await failedFlow('Take one', attach);
+    const client = new QueryClient();
+    const component = UploadAudioTab as Component<object>;
+    render(QueryHarness, {
+      props: {
+        component,
+        componentProps: {
+          flow,
+          linkSnapshot: null,
+          planVersionNumber: null,
+          lyricsVersionNumber: null,
+          defaultMakeCurrent: false,
+          onsubmit: vi.fn(async (_request: AddAudioRequest) => undefined),
+          onretry: async (overrides?: { label: string | null }) => {
+            await flow.retryAttach(deps, overrides);
+          },
+        },
+        client,
+      },
+    });
+
+    const label = screen.getByLabelText(m.studio_audio_label());
+    await fireEvent.input(label, { target: { value: 'Take two' } });
+    expect(screen.queryByText(m.studio_issue_too_long())).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_audio_try_attach_again() }));
+
+    await waitFor(() => expect(flow.pendingRequest?.label).toBe('Take two'));
+    expect(screen.getByText(m.studio_issue_reserved_characters())).toBeTruthy();
+    expect(
+      (screen.getByRole('button', { name: m.studio_audio_try_attach_again() }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
     client.clear();
   });
 

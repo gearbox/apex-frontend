@@ -1112,6 +1112,7 @@
   "studio_audio_add_title": "Добавить аудио к дорожке",
   "studio_audio_choose_file": "Выберите аудиофайл",
   "studio_audio_label": "Название (необязательно)",
+  "studio_audio_edit_label_to_retry": "Измените название, чтобы повторить попытку.",
   "studio_audio_link_song": "Эта запись соответствует текущей песне (план v{plan}, текст v{lyrics})",
   "studio_audio_link_song_plan_only": "Эта запись соответствует текущей песне (план v{plan})",
   "studio_audio_make_current_on_add": "Сделать это аудио текущим",

@@ -130,7 +130,7 @@ async function addAudioVersion(page: Page, filename: string, retry = false) {
   await expect(dialog).toHaveCount(0);
 }
 
-async function installAudioApi(page: Page) {
+async function installAudioApi(page: Page, options: { labelIssueOnFirstAttach?: boolean } = {}) {
   const audios: Array<Record<string, unknown>> = [];
   const uploads = new Map<string, ReturnType<typeof audioMedia>>();
   const libraryItems = new Map<string, Record<string, unknown>>();
@@ -170,6 +170,17 @@ async function installAudioApi(page: Page) {
       attachBodies.push(body);
       if (failNextAttach) {
         failNextAttach = false;
+        if (options.labelIssueOnFirstAttach) {
+          return jsonRoute(
+            {
+              error: 'document_invalid',
+              message: 'Invalid audio label.',
+              status_code: 422,
+              detail: { issues: [{ path: 'label', code: 'too_long_after_normalization' }] },
+            },
+            422,
+          )(route);
+        }
         return jsonRoute(
           { error: 'server_error', message: 'temporary failure', status_code: 500 },
           500,
@@ -470,6 +481,48 @@ test(
     await invalidDialog.getByRole('button', { name: 'Add audio' }).click();
     await expect(invalidDialog.getByRole('alert')).toContainText('5');
     expect(requests.attachCount).toBe(3);
+  },
+);
+
+test(
+  'reopened add-audio retry keeps the rejected label until it is corrected',
+  { tag: '@cross-browser' },
+  async ({ authenticatedPage: page }) => {
+    await stubStudio(page, true, true);
+    const requests = await installAudioApi(page, { labelIssueOnFirstAttach: true });
+    await createTrack(page);
+
+    await page.getByRole('button', { name: 'Add audio' }).first().click();
+    let dialog = page.getByRole('dialog', { name: 'Add audio to this track' });
+    await dialog.getByLabel('Label (optional)').fill('Rejected take');
+    await dialog.locator('input[type="file"]').setInputFiles({
+      name: 'rejected.wav',
+      mimeType: 'audio/wav',
+      buffer: Buffer.from('mock audio bytes'),
+    });
+    await dialog.getByRole('button', { name: 'Add audio' }).click();
+    await expect(dialog.getByRole('alert')).toContainText('This value is longer than allowed.');
+    const firstRetry = dialog.getByRole('button', { name: 'Try again' });
+    await expect(firstRetry).toBeDisabled();
+    await expect(dialog.getByText('Change the label to try again.')).toBeVisible();
+
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect(dialog).toHaveCount(0);
+    await page.getByRole('button', { name: 'Add audio' }).first().click();
+    dialog = page.getByRole('dialog', { name: 'Add audio to this track' });
+
+    const label = dialog.getByLabel('Label (optional)');
+    await expect(label).toHaveValue('Rejected take');
+    await expect(dialog.locator('input[type="file"]')).toBeDisabled();
+    await expect(dialog.getByRole('button', { name: 'Try again' })).toBeDisabled();
+    await label.fill('Corrected take');
+    await expect(dialog.getByRole('button', { name: 'Try again' })).toBeEnabled();
+    await dialog.getByRole('button', { name: 'Try again' }).click();
+
+    await expect(page.getByText('Audio versions: 1 / 20')).toBeVisible();
+    expect(requests.attachBodies).toHaveLength(2);
+    expect(requests.attachBodies[1]).toMatchObject({ label: 'Corrected take' });
+    await expect(page.locator('#track-audio-row-audio-t1-1')).toContainText('Corrected take');
   },
 );
 

@@ -16,6 +16,12 @@ function request(): AddAudioRequest {
     file: new File(['audio'], 'demo.mp3', { type: 'audio/mpeg' }),
     label: '  Studio take  ',
     link: { planVersionId: 'plan-3', lyricsVersionId: null },
+    linkSnapshot: {
+      planVersionId: 'plan-3',
+      lyricsVersionId: null,
+      planVersionNumber: 3,
+      lyricsVersionNumber: null,
+    },
     makeCurrent: true,
   };
 }
@@ -48,6 +54,57 @@ function deferred<T>() {
 beforeEach(clearAllAddAudioFlowsForTesting);
 
 describe('AddAudioFlow', () => {
+  it('pendingRequest is null outside attach_failed and mirrors the snapshot inside it', async () => {
+    const flow = new AddAudioFlow();
+    const deps = dependencies({
+      attach: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('temporary attach error'))
+        .mockResolvedValue(makeTrackAudio({ id: 'audio-1' })),
+    });
+
+    expect(flow.pendingRequest).toBeNull();
+    await expect(flow.submit(request(), deps)).resolves.toBeNull();
+    expect(flow.pendingRequest).toEqual({
+      fileName: 'demo.mp3',
+      label: 'Studio take',
+      link: { planVersionId: 'plan-3', lyricsVersionId: null },
+      makeCurrent: true,
+    });
+    expect(flow.pendingLinkSnapshot).toEqual({
+      planVersionId: 'plan-3',
+      lyricsVersionId: null,
+      planVersionNumber: 3,
+      lyricsVersionNumber: null,
+    });
+
+    await expect(flow.retryAttach(deps)).resolves.toMatchObject({ id: 'audio-1' });
+    expect(flow.pendingRequest).toBeNull();
+    expect(flow.pendingLinkSnapshot).toBeNull();
+  });
+
+  it('a label override updates pendingRequest when the retry fails', async () => {
+    const flow = new AddAudioFlow();
+    const deps = dependencies({
+      attach: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('first label rejected'))
+        .mockRejectedValueOnce(new Error('second label rejected')),
+    });
+
+    await expect(flow.submit(request(), deps)).resolves.toBeNull();
+    expect(flow.pendingRequest?.label).toBe('Studio take');
+    await expect(flow.retryAttach(deps, { label: 'Revised take' })).resolves.toBeNull();
+
+    expect(flow.phase).toBe('attach_failed');
+    expect(flow.pendingRequest).toEqual({
+      fileName: 'demo.mp3',
+      label: 'Revised take',
+      link: { planVersionId: 'plan-3', lyricsVersionId: null },
+      makeCurrent: true,
+    });
+  });
+
   it('retry without overrides resends the snapshot unchanged', async () => {
     const flow = new AddAudioFlow();
     const bodyCalls: unknown[] = [];

@@ -9,6 +9,22 @@ export interface AddAudioRequest {
   file: File;
   label: string | null;
   link: { planVersionId: string; lyricsVersionId: string | null } | null;
+  /** The available link pair captured when the form opened, for an accurate retry display. */
+  linkSnapshot?: AddAudioLinkSnapshot | null;
+  makeCurrent: boolean;
+}
+
+export interface AddAudioLinkSnapshot {
+  planVersionId: string;
+  lyricsVersionId: string | null;
+  planVersionNumber: number | null;
+  lyricsVersionNumber: number | null;
+}
+
+interface PendingAudioRequest {
+  fileName: string;
+  label: string | null;
+  link: AddAudioRequest['link'];
   makeCurrent: boolean;
 }
 
@@ -40,7 +56,7 @@ export class AddAudioFlow {
   uploadedAssetRef = $state<string | null>(null);
   startedAt = $state<number | null>(null);
 
-  private requestSnapshot: AddAudioRequest | null = null;
+  private requestSnapshot = $state<AddAudioRequest | null>(null);
   private abortController: AbortController | null = null;
 
   get busy(): boolean {
@@ -49,12 +65,24 @@ export class AddAudioFlow {
     );
   }
 
+  get pendingRequest(): PendingAudioRequest | null {
+    if (this.phase !== 'attach_failed' || !this.requestSnapshot) return null;
+    const { file, label, link, makeCurrent } = this.requestSnapshot;
+    return { fileName: file.name, label, link: link ? { ...link } : null, makeCurrent };
+  }
+
+  get pendingLinkSnapshot(): AddAudioLinkSnapshot | null {
+    if (this.phase !== 'attach_failed' || !this.requestSnapshot?.linkSnapshot) return null;
+    return { ...this.requestSnapshot.linkSnapshot };
+  }
+
   async submit(request: AddAudioRequest, deps: AddAudioDeps): Promise<TrackAudio | null> {
     if (this.busy) throw new Error('An audio upload is already in progress for this track');
     const snapshot: AddAudioRequest = {
       file: request.file,
       label: request.label?.trim() || null,
       link: request.link ? { ...request.link } : null,
+      linkSnapshot: request.linkSnapshot ? { ...request.linkSnapshot } : null,
       makeCurrent: request.makeCurrent,
     };
     this.requestSnapshot = snapshot;
