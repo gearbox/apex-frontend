@@ -39,6 +39,16 @@ describe('Suno messages', () => {
       ),
     ).toBe(true);
   });
+  it('distinguishes unrelated client errors from Suno service failures', () => {
+    expect(
+      sunoErrorMessage(new ApiRequestError({ error: 'not_found', message: '', status_code: 404 })),
+    ).toBe(m.studio_versions_unknown_error({ code: 'not_found' }));
+    expect(
+      sunoErrorMessage(
+        new ApiRequestError({ error: 'upstream_failure', message: '', status_code: 502 }),
+      ),
+    ).toBe(m.suno_unavailable());
+  });
   it('maps timing results', () => {
     const result = {
       timing_status: 'complete',

@@ -1,6 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import ConfirmDialog from './ConfirmDialog.svelte';
+
+afterEach(cleanup);
 
 describe('ConfirmDialog', () => {
   it('focuses Cancel, handles Escape, and returns focus to the opener', async () => {
@@ -37,5 +39,25 @@ describe('ConfirmDialog', () => {
     expect((screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(
       true,
     );
+  });
+
+  it('uses a unique accessible title id for each instance', () => {
+    const props = {
+      confirmLabel: 'Confirm',
+      onconfirm: vi.fn(),
+      oncancel: vi.fn(),
+    };
+    render(ConfirmDialog, { props: { ...props, title: 'First confirmation' } });
+    render(ConfirmDialog, { props: { ...props, title: 'Second confirmation' } });
+
+    const first = screen.getByRole('dialog', { name: 'First confirmation' });
+    const second = screen.getByRole('dialog', { name: 'Second confirmation' });
+    const firstTitleId = first.getAttribute('aria-labelledby');
+    const secondTitleId = second.getAttribute('aria-labelledby');
+    expect(firstTitleId).toBeTruthy();
+    expect(secondTitleId).toBeTruthy();
+    expect(firstTitleId).not.toBe(secondTitleId);
+    expect(document.getElementById(firstTitleId!)?.textContent).toBe('First confirmation');
+    expect(document.getElementById(secondTitleId!)?.textContent).toBe('Second confirmation');
   });
 });

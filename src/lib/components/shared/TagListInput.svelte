@@ -121,7 +121,7 @@
       placeholder={placeholder || m.studio_tag_placeholder()}
       aria-describedby={describedBy}
       aria-invalid={tagIssues.length > 0 ? 'true' : undefined}
-      class="min-w-0 flex-1 rounded-xl border border-border bg-bg px-3 py-2.5 text-sm text-text outline-none placeholder:text-text-dim focus:border-accent"
+      class="min-w-0 flex-1 rounded-xl border border-border bg-bg px-3 py-2.5 text-sm text-text outline-none placeholder:text-text-dim focus:border-accent max-md:text-base"
       onkeydown={onKeydown}
       onblur={addTag}
     />

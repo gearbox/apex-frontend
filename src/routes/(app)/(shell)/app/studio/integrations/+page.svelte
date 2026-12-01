@@ -71,7 +71,7 @@
             >{m.common_retry()}</button
           >
         </p>{/if}
-      {#if error}<p role="alert" class="text-danger">{error}</p>{/if}
+      {#if error && !confirming}<p role="alert" class="text-danger">{error}</p>{/if}
       {#if connectionState === 'active' || connectionState === 'reauth'}<button
           type="button"
           class="rounded-lg border border-border px-4 py-2"
@@ -102,6 +102,7 @@
     confirmLabel={m.suno_disconnect()}
     tone="danger"
     isPending={disconnecting}
+    {error}
     oncancel={() => (confirming = false)}
     onconfirm={() => void remove()}
   />{/if}

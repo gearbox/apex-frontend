@@ -51,7 +51,7 @@
       oninput={(event) => oninput(event.currentTarget.value)}
       aria-describedby={describedBy(controlId, rowIssues, [`lyrics-hint-${id}`])}
       aria-invalid={rowIssues.length > 0}
-      class="w-full resize-y rounded-xl border border-border bg-bg px-3 py-2.5 font-mono text-sm leading-6"
+      class="w-full resize-y rounded-xl border border-border bg-bg px-3 py-2.5 font-mono text-sm leading-6 max-md:text-base"
     ></textarea>
     {#if rowIssues.length}
       <ul class="space-y-1">

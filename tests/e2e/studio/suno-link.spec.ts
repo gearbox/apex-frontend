@@ -181,9 +181,33 @@ test('@cross-browser imports a song after credit confirmation and processing ret
   await page.getByRole('button', { name: /Fixture song/ }).click();
   await page.getByRole('checkbox', { name: 'Make it the current audio' }).uncheck();
   await page.getByRole('button', { name: 'Import', exact: true }).click();
-  await expect(page.getByRole('dialog').getByText('Download credits left: 4')).toBeVisible();
+  const creditDialog = page.getByRole('dialog', { name: 'Use a Suno download credit?' });
+  await expect(creditDialog.getByText('Download credits left: 4')).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await page.getByRole('dialog').getByRole('button', { name: 'Use a credit' }).click();
+
+  await page.keyboard.press('Escape');
+  await expect(creditDialog).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'Add audio to this track' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Fixture song' })).toBeVisible();
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(creditDialog.getByText('Download credits left: 4')).toBeVisible();
+  const creditButtons = creditDialog.getByRole('button');
+  await expect(creditButtons).toHaveCount(2);
+  await expect.poll(() => creditDialog.evaluate((dialog) => dialog.matches(':modal'))).toBe(true);
+  await expect(creditDialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  for (let index = 0; index < 3; index += 1) {
+    await page.keyboard.press('Tab');
+    await expect
+      .poll(() =>
+        creditDialog.evaluate((dialog) => {
+          return Array.from(dialog.querySelectorAll('button')).includes(
+            document.activeElement as HTMLButtonElement,
+          );
+        }),
+      )
+      .toBe(true);
+  }
+  await creditDialog.getByRole('button', { name: 'Use a credit' }).click();
   await expect(page.getByText(/retrying in/)).toBeVisible();
   await expect(page.getByText(/Suno.s timing saved as a draft/)).toBeVisible();
   await expect(page.getByText('Timing draft (not reviewed)')).toBeVisible();
@@ -193,9 +217,9 @@ test('@cross-browser imports a song after credit confirmation and processing ret
   );
   expect(bodies).toHaveLength(4);
   expect(bodies[0]).not.toHaveProperty('confirm_download_credit');
-  expect(bodies[1]).toEqual({ ...bodies[0], confirm_download_credit: true });
-  expect(bodies[2]).toEqual(bodies[1]);
-  expect(bodies[3]).toEqual(bodies[1]);
+  expect(bodies[1]).not.toHaveProperty('confirm_download_credit');
+  expect(bodies[2]).toEqual({ ...bodies[0], confirm_download_credit: true });
+  expect(bodies[3]).toEqual(bodies[2]);
 
   let audioOnlyBody: Record<string, unknown> | undefined;
   await page.route('**/v1/studio/tracks/t1/imports/suno-song', async (route) => {

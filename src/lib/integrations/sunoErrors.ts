@@ -119,9 +119,12 @@ export function sunoErrorMessage(error: unknown): string {
     case 'invalid_return_to':
       return m.suno_error_connect_failed();
     default:
-      return error instanceof ApiRequestError
-        ? m.suno_unavailable()
-        : m.suno_error_network({ product: get(appDisplayName) });
+      if (error instanceof ApiRequestError) {
+        return error.status_code >= 500
+          ? m.suno_unavailable()
+          : m.studio_versions_unknown_error({ code: error.error || String(error.status_code) });
+      }
+      return m.suno_error_network({ product: get(appDisplayName) });
   }
 }
 export function sunoImportErrorMessage(error: unknown): string {

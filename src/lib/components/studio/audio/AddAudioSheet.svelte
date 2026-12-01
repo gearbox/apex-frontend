@@ -80,6 +80,9 @@
   $effect(() => {
     if (!sunoAvailable && connection !== 'loading') activeSource = 'upload';
   });
+  $effect(() => {
+    if (sunoAvailable && sunoFlow?.phase === 'needs_credit') activeSource = 'suno';
+  });
 
   async function tabKey(event: KeyboardEvent) {
     if (!sunoAvailable || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;

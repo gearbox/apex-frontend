@@ -190,7 +190,7 @@
       aria-invalid={clientLabelIssue || showServerLabelIssues ? 'true' : undefined}
       aria-describedby={labelDescriptionIds}
       oninput={(event) => (label = (event.currentTarget as HTMLInputElement).value)}
-      class="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text outline-none focus:border-accent disabled:opacity-50"
+      class="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text outline-none focus:border-accent disabled:opacity-50 max-md:text-base"
     />
     {#if clientLabelIssue}
       <p id="track-audio-label-client-issue" role="alert" class="mt-1 text-xs text-danger">
