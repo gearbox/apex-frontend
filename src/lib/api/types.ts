@@ -2238,6 +2238,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/studio/suno-songs/{song_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** DismissSong */
+        delete: operations["V1StudioSunoSongsSongIdDismissSong"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/studio/suno-generations/{generation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GetGeneration */
+        get: operations["V1StudioSunoGenerationsGenerationIdGetGeneration"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/studio/suno-songs/{song_id}/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** KeepSong */
+        post: operations["V1StudioSunoSongsSongIdKeepKeepSong"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/studio/tracks/{track_id}/suno-generations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** ListGenerations */
+        get: operations["V1StudioTracksTrackIdSunoGenerationsListGenerations"];
+        put?: never;
+        /** SubmitGeneration */
+        post: operations["V1StudioTracksTrackIdSunoGenerationsSubmitGeneration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/studio/audio/{audio_id}/timelines": {
         parameters: {
             query?: never;
@@ -2520,6 +2589,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/integrations/suno/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GetAccount */
+        get: operations["V1IntegrationsSunoAccountGetAccount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/integrations/suno/voices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** ListVoices */
+        get: operations["V1IntegrationsSunoVoicesListVoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/studio/tracks/{track_id}/imports/suno-song": {
         parameters: {
             query?: never;
@@ -2580,6 +2683,23 @@ export interface paths {
         };
         /** ProxyOutput */
         get: operations["V1ContentOutputsOutputIdProxyOutput"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/content/suno-songs/{song_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** ProxySunoSong */
+        get: operations["V1ContentSunoSongsSongIdProxySunoSong"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2847,6 +2967,7 @@ export interface components {
             style_tags?: string[];
             global_avoid?: string[];
             performer_cast_member_id?: string | null;
+            suno_voice_id?: string | null;
         };
         /** ArtistOut */
         ArtistOut: {
@@ -2860,6 +2981,7 @@ export interface components {
             style_tags: string[];
             global_avoid: string[];
             performer_cast_member_id: string | null;
+            suno_voice_id: string | null;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -2875,6 +2997,7 @@ export interface components {
             style_tags?: string[];
             global_avoid?: string[];
             performer_cast_member_id?: string | null;
+            suno_voice_id?: string | null;
         };
         /**
          * AspectRatio
@@ -3281,6 +3404,13 @@ export interface components {
         /** CursorPage[RunOut] */
         "CursorPage_src.api.schemas.studio_runs.RunOut_": {
             items: components["schemas"]["RunOut"][];
+            limit: number;
+            has_more: boolean;
+            next_cursor?: string | null;
+        };
+        /** CursorPage[SunoGenerationOut] */
+        "CursorPage_src.api.schemas.studio_suno.SunoGenerationOut_": {
+            items: components["schemas"]["SunoGenerationOut"][];
             limit: number;
             has_more: boolean;
             next_cursor?: string | null;
@@ -4866,9 +4996,27 @@ export interface components {
          * @enum {string}
          */
         SubscriptionTier: "free" | "basic" | "pro" | "enterprise";
+        /** SunoAccountCapabilitiesOut */
+        SunoAccountCapabilitiesOut: {
+            generate_custom: boolean;
+            advanced_controls: boolean;
+            voices: boolean;
+            download: boolean;
+        };
+        /** SunoAccountOut */
+        SunoAccountOut: {
+            plan_name: string;
+            credits_remaining: number;
+            download_credits_remaining: number;
+            monthly_limit: number;
+            allowed_models: string[];
+            can: components["schemas"]["SunoAccountCapabilitiesOut"];
+        };
         /** SunoAuthorizeRequest */
         SunoAuthorizeRequest: {
             return_to?: string | null;
+            /** @default false */
+            generate: boolean;
         };
         /** SunoConnectionOut */
         SunoConnectionOut: {
@@ -4876,6 +5024,7 @@ export interface components {
             status: components["schemas"]["ExternalLinkStatus"] | null;
             scopes: string | null;
             connected_at: string | null;
+            can_generate: boolean;
         };
         /** SunoExportOut */
         SunoExportOut: {
@@ -4894,6 +5043,58 @@ export interface components {
             };
             warnings: components["schemas"]["ExportWarningOut"][];
         };
+        /** SunoGenerationCreate */
+        SunoGenerationCreate: {
+            plan_version_id?: string | null;
+            lyrics_version_id?: string | null;
+            model?: string | null;
+            /** @enum {null|string} */
+            vocal_gender?: "male" | "female" | null;
+            voice_id?: string | null;
+        };
+        /** SunoGenerationDetailOut */
+        SunoGenerationDetailOut: {
+            suno_code: string;
+        };
+        /**
+         * SunoGenerationErrorCode
+         * @description Every ``error_code`` the Suno generation worker writes (contract §18 lists them all).
+         *
+         *     ``suno_model_not_allowed`` and ``suno_voice_not_ready`` are reserved: Suno answers both with a
+         *     ``400`` whose machine code has not been recorded yet, so until a recorded fixture shows it
+         *     such a refusal is the honest ``suno_request_refused``.
+         * @enum {string}
+         */
+        SunoGenerationErrorCode: "suno_insufficient_credits" | "suno_feature_not_on_plan" | "suno_model_not_allowed" | "suno_voice_not_found" | "suno_voice_not_ready" | "suno_request_refused" | "suno_rate_limited" | "suno_unavailable" | "suno_reauth_required" | "suno_not_connected" | "suno_scope_required" | "suno_generation_failed" | "suno_generation_timeout" | "internal_error";
+        /** SunoGenerationOut */
+        SunoGenerationOut: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            track_id: string;
+            status: components["schemas"]["SunoGenerationStatus"];
+            error_code: components["schemas"]["SunoGenerationErrorCode"] | null;
+            detail: components["schemas"]["SunoGenerationDetailOut"] | null;
+            plan_version_id: string | null;
+            lyrics_version_id: string | null;
+            model: string | null;
+            /** @enum {null|string} */
+            vocal_gender: "male" | "female" | null;
+            voice_id: string | null;
+            voice_source: components["schemas"]["SunoVoiceSource"];
+            /** Format: date-time */
+            created_at: string;
+            submitted_at: string | null;
+            finished_at: string | null;
+            songs: components["schemas"]["SunoSongVersionOut"][];
+        };
+        /**
+         * SunoGenerationStatus
+         * @description A Suno generation job (CHECK on ``studio_suno_generations.status``):
+         *     ``queued → submitted → succeeded | failed``, or ``queued → failed``.
+         * @enum {string}
+         */
+        SunoGenerationStatus: "queued" | "submitted" | "succeeded" | "failed";
         /** SunoImportOut */
         SunoImportOut: {
             dry_run: boolean;
@@ -4934,6 +5135,13 @@ export interface components {
             /** @default false */
             confirm_download_credit: boolean;
         };
+        /** SunoSongKeepRequest */
+        SunoSongKeepRequest: {
+            /** @default true */
+            timing: boolean;
+            /** @default false */
+            confirm_download_credit: boolean;
+        };
         /** SunoSongOut */
         SunoSongOut: {
             id: string;
@@ -4949,6 +5157,27 @@ export interface components {
             items: components["schemas"]["SunoSongOut"][];
             next_cursor: string | null;
         };
+        /**
+         * SunoSongStatus
+         * @description One song of a generation (CHECK on ``studio_suno_songs.status``).
+         * @enum {string}
+         */
+        SunoSongStatus: "pending" | "streaming" | "complete" | "error";
+        /** SunoSongVersionOut */
+        SunoSongVersionOut: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            generation_id: string;
+            position: number;
+            status: components["schemas"]["SunoSongStatus"];
+            title: string | null;
+            duration_ms: number | null;
+            image_url: string | null;
+            song_url: string | null;
+            stream_url: string | null;
+            kept_audio_id: string | null;
+        };
         /** SunoTimelineImportOut */
         SunoTimelineImportOut: {
             timeline: components["schemas"]["TimelineSummaryOut"];
@@ -4962,6 +5191,24 @@ export interface components {
             lines_untimed: number;
             words_dropped: number;
         };
+        /** SunoVoiceOut */
+        SunoVoiceOut: {
+            id: string;
+            name: string;
+            image_url: string | null;
+            is_owned: boolean;
+        };
+        /** SunoVoicePageOut */
+        SunoVoicePageOut: {
+            items: components["schemas"]["SunoVoiceOut"][];
+            next_cursor: string | null;
+        };
+        /**
+         * SunoVoiceSource
+         * @description Where a generation's voice came from (CHECK on ``studio_suno_generations.voice_source``).
+         * @enum {string}
+         */
+        SunoVoiceSource: "artist" | "request" | "none";
         /**
          * SupportedLocale
          * @description Supported UI/email locales.
@@ -12878,6 +13125,320 @@ export interface operations {
             };
         };
     };
+    V1StudioSunoSongsSongIdDismissSong: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                song_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request fulfilled, nothing follows */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad request syntax or unsupported method */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        status_code: number;
+                        detail: string;
+                        extra?: null | {
+                            [key: string]: unknown;
+                        } | unknown[];
+                    };
+                };
+            };
+            /** @description not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_song_pending. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1StudioSunoGenerationsGenerationIdGetGeneration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                generation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SunoGenerationOut"];
+                };
+            };
+            /** @description invalid_cursor. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1StudioSunoSongsSongIdKeepKeepSong: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                song_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SunoSongKeepRequest"];
+            };
+        };
+        responses: {
+            /** @description Document created, URL follows */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Bad request syntax or unsupported method */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        status_code: number;
+                        detail: string;
+                        extra?: null | {
+                            [key: string]: unknown;
+                        } | unknown[];
+                    };
+                };
+            };
+            /** @description suno_insufficient_credits. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_download_not_allowed or suno_access_not_enabled. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description not_found (the song) or suno_song_not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_not_connected, suno_reauth_required, suno_song_not_ready, suno_processing (Retry-After), suno_download_requires_credit or audio_version_limit_reached. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_song_has_no_lyrics, import_invalid, or one of the upload's audio errors (audio_format_not_supported, invalid_audio, audio_duration_out_of_range…). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_import_limit or suno_rate_limited (Retry-After). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_unavailable or service_unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1StudioTracksTrackIdSunoGenerationsListGenerations: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPage_src.api.schemas.studio_suno.SunoGenerationOut_"];
+                };
+            };
+            /** @description invalid_cursor. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1StudioTracksTrackIdSunoGenerationsSubmitGeneration: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required (1-128 characters). The same key with the same body returns the same generation (200); the same key with a different body is 409. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SunoGenerationCreate"];
+            };
+        };
+        responses: {
+            /** @description Request accepted, processing continues off-line */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SunoGenerationOut"];
+                };
+            };
+            /** @description idempotency_key_required (missing or invalid). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not found (or generation is off): the track or a named version. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_not_connected, suno_reauth_required, suno_scope_required, idempotency_conflict, suno_generation_busy, suno_song_limit_reached, plan_required or lyrics_incompatible_with_plan. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_fields_over_limit, suno_lyrics_required, suno_voice_and_vocal_gender or suno_vocals_on_instrumental. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_generation_limit (Retry-After). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     V1StudioAudioAudioIdTimelinesListTimelines: {
         parameters: {
             query?: {
@@ -13583,7 +14144,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description version_unchanged, plan_required, lyrics_incompatible_with_plan, version_limit_reached, version_is_current, version_has_children, version_is_lyrics_base, version_has_audio or version_in_use_by_run. */
+            /** @description version_unchanged, plan_required, lyrics_incompatible_with_plan, version_limit_reached, version_is_current, version_has_children, version_is_lyrics_base, version_has_audio, version_in_use_by_run, or (deleting a track) run_in_progress or suno_generation_in_progress. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13651,7 +14212,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description version_unchanged, plan_required, lyrics_incompatible_with_plan, version_limit_reached, version_is_current, version_has_children, version_is_lyrics_base, version_has_audio or version_in_use_by_run. */
+            /** @description version_unchanged, plan_required, lyrics_incompatible_with_plan, version_limit_reached, version_is_current, version_has_children, version_is_lyrics_base, version_has_audio, version_in_use_by_run, or (deleting a track) run_in_progress or suno_generation_in_progress. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13715,7 +14276,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description version_unchanged, plan_required, lyrics_incompatible_with_plan, version_limit_reached, version_is_current, version_has_children, version_is_lyrics_base, version_has_audio or version_in_use_by_run. */
+            /** @description version_unchanged, plan_required, lyrics_incompatible_with_plan, version_limit_reached, version_is_current, version_has_children, version_is_lyrics_base, version_has_audio, version_in_use_by_run, or (deleting a track) run_in_progress or suno_generation_in_progress. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13777,7 +14338,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description version_unchanged, plan_required, lyrics_incompatible_with_plan, version_limit_reached, version_is_current, version_has_children, version_is_lyrics_base, version_has_audio or version_in_use_by_run. */
+            /** @description version_unchanged, plan_required, lyrics_incompatible_with_plan, version_limit_reached, version_is_current, version_has_children, version_is_lyrics_base, version_has_audio, version_in_use_by_run, or (deleting a track) run_in_progress or suno_generation_in_progress. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13845,7 +14406,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description version_unchanged, plan_required, lyrics_incompatible_with_plan, version_limit_reached, version_is_current, version_has_children, version_is_lyrics_base, version_has_audio or version_in_use_by_run. */
+            /** @description version_unchanged, plan_required, lyrics_incompatible_with_plan, version_limit_reached, version_is_current, version_has_children, version_is_lyrics_base, version_has_audio, version_in_use_by_run, or (deleting a track) run_in_progress or suno_generation_in_progress. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13909,7 +14470,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description version_unchanged, plan_required, lyrics_incompatible_with_plan, version_limit_reached, version_is_current, version_has_children, version_is_lyrics_base, version_has_audio or version_in_use_by_run. */
+            /** @description version_unchanged, plan_required, lyrics_incompatible_with_plan, version_limit_reached, version_is_current, version_has_children, version_is_lyrics_base, version_has_audio, version_in_use_by_run, or (deleting a track) run_in_progress or suno_generation_in_progress. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13971,7 +14532,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description version_unchanged, plan_required, lyrics_incompatible_with_plan, version_limit_reached, version_is_current, version_has_children, version_is_lyrics_base, version_has_audio or version_in_use_by_run. */
+            /** @description version_unchanged, plan_required, lyrics_incompatible_with_plan, version_limit_reached, version_is_current, version_has_children, version_is_lyrics_base, version_has_audio, version_in_use_by_run, or (deleting a track) run_in_progress or suno_generation_in_progress. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14038,7 +14599,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description version_unchanged, plan_required, lyrics_incompatible_with_plan, version_limit_reached, version_is_current, version_has_children, version_is_lyrics_base, version_has_audio or version_in_use_by_run. */
+            /** @description version_unchanged, plan_required, lyrics_incompatible_with_plan, version_limit_reached, version_is_current, version_has_children, version_is_lyrics_base, version_has_audio, version_in_use_by_run, or (deleting a track) run_in_progress or suno_generation_in_progress. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14106,7 +14667,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description version_unchanged, plan_required, lyrics_incompatible_with_plan, version_limit_reached, version_is_current, version_has_children, version_is_lyrics_base, version_has_audio or version_in_use_by_run. */
+            /** @description version_unchanged, plan_required, lyrics_incompatible_with_plan, version_limit_reached, version_is_current, version_has_children, version_is_lyrics_base, version_has_audio, version_in_use_by_run, or (deleting a track) run_in_progress or suno_generation_in_progress. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14174,7 +14735,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description version_unchanged, plan_required, lyrics_incompatible_with_plan, version_limit_reached, version_is_current, version_has_children, version_is_lyrics_base, version_has_audio or version_in_use_by_run. */
+            /** @description version_unchanged, plan_required, lyrics_incompatible_with_plan, version_limit_reached, version_is_current, version_has_children, version_is_lyrics_base, version_has_audio, version_in_use_by_run, or (deleting a track) run_in_progress or suno_generation_in_progress. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14347,6 +14908,141 @@ export interface operations {
             };
             /** @description suno_not_connected, suno_reauth_required, suno_access_not_enabled, suno_song_not_found, suno_rate_limited or suno_unavailable */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1IntegrationsSunoAccountGetAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SunoAccountOut"];
+                };
+            };
+            /** @description invalid_cursor. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_access_not_enabled. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_not_connected or suno_reauth_required. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_rate_limited. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1IntegrationsSunoVoicesListVoices: {
+        parameters: {
+            query?: {
+                collection?: "own" | "loved";
+                limit?: number;
+                cursor?: string | null;
+                query?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SunoVoicePageOut"];
+                };
+            };
+            /** @description invalid_cursor. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_access_not_enabled. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_not_connected or suno_reauth_required. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_rate_limited. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_unavailable. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14578,6 +15274,44 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    Vary?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Bad request syntax or unsupported method */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        status_code: number;
+                        detail: string;
+                        extra?: null | {
+                            [key: string]: unknown;
+                        } | unknown[];
+                    };
+                };
+            };
+        };
+    };
+    V1ContentSunoSongsSongIdProxySunoSong: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                song_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stream Response */
             200: {
                 headers: {
                     Vary?: string;
@@ -14918,6 +15652,7 @@ type ReadonlyArray<T> = [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
 export const pathsV1LibraryAssetsAsset_refPeaksGetParametersQueryLevelValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/library/assets/{asset_ref}/peaks"]["get"]["parameters"]["query"]["level"]> = ["overview", "detail"];
+export const pathsV1IntegrationsSunoVoicesGetParametersQueryCollectionValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/integrations/suno/voices"]["get"]["parameters"]["query"]["collection"]> = ["own", "loved"];
 export const accountTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AccountType"]> = ["personal", "enterprise"];
 export const adminPermissionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPermission"]> = ["billing_adjust"];
 export const aspectRatioValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AspectRatio"]> = ["2:3", "3:2", "1:1", "9:16", "16:9", "3:4", "4:3"];
@@ -14968,7 +15703,11 @@ export const studioTimedLyricsFormatValues: ReadonlyArray<FlattenedDeepRequired<
 export const studioTimelineOriginValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioTimelineOrigin"]> = ["user", "aligner"];
 export const studioTrackAudioOriginValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioTrackAudioOrigin"]> = ["upload", "suno"];
 export const subscriptionTierValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SubscriptionTier"]> = ["free", "basic", "pro", "enterprise"];
+export const sunoGenerationErrorCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SunoGenerationErrorCode"]> = ["suno_insufficient_credits", "suno_feature_not_on_plan", "suno_model_not_allowed", "suno_voice_not_found", "suno_voice_not_ready", "suno_request_refused", "suno_rate_limited", "suno_unavailable", "suno_reauth_required", "suno_not_connected", "suno_scope_required", "suno_generation_failed", "suno_generation_timeout", "internal_error"];
+export const sunoGenerationStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SunoGenerationStatus"]> = ["queued", "submitted", "succeeded", "failed"];
 export const sunoSongImportRequestDocumentsValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SunoSongImportRequest"]["documents"]> = ["import", "current", "none"];
+export const sunoSongStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SunoSongStatus"]> = ["pending", "streaming", "complete", "error"];
+export const sunoVoiceSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SunoVoiceSource"]> = ["artist", "request", "none"];
 export const supportedLocaleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SupportedLocale"]> = ["en", "ru", "sr"];
 export const userRoleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["UserRole"]> = ["system", "superadmin", "admin", "user"];
 export const videoResolutionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["VideoResolution"]> = ["480p", "720p", "1080p"];

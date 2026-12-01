@@ -15,6 +15,7 @@ export function makeArtist(overrides: Partial<MockArtist> = {}): MockArtist {
     style_tags: [],
     global_avoid: [],
     performer_cast_member_id: null,
+    suno_voice_id: null,
     created_at: now,
     updated_at: now,
     ...overrides,
