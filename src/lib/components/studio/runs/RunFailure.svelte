@@ -71,7 +71,7 @@
   }
 
   function unpin(id: string): void {
-    forms.removeMemoryPin(run.id, run.kind, id);
+    if (run.kind !== 'storyboard') forms.removeMemoryPin(run.id, run.kind, id);
   }
 </script>
 

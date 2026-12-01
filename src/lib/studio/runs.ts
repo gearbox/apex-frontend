@@ -2,7 +2,8 @@ import type { components } from '$lib/api/types';
 import { issueMessage } from '$lib/studio/formErrors';
 import * as m from '$paraglide/messages';
 
-export type RunKind = components['schemas']['StudioRunKind'];
+// Storyboard runs are supplied by the API but are not created by this editor yet.
+export type RunKind = Exclude<components['schemas']['StudioRunKind'], 'storyboard'>;
 type RunStatus = components['schemas']['StudioRunStatus'];
 type RunStage = components['schemas']['StudioRunStage'];
 export type StudioRun = components['schemas']['RunOut'];
@@ -57,7 +58,7 @@ export function isTerminalRun(status: RunStatus): boolean {
   return status === 'succeeded' || status === 'failed' || status === 'cancelled';
 }
 
-export function runKindLabel(kind: RunKind): string {
+export function runKindLabel(kind: components['schemas']['StudioRunKind']): string {
   switch (kind) {
     case 'plan':
       return m.studio_run_kind_plan();
@@ -65,6 +66,8 @@ export function runKindLabel(kind: RunKind): string {
       return m.studio_run_kind_lyrics();
     case 'revise_lyrics':
       return m.studio_run_kind_revise();
+    case 'storyboard':
+      return m.studio_runs_title();
   }
 }
 

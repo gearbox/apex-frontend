@@ -36,6 +36,7 @@ export async function announceTerminalRun(
   run: FinishedRun,
   deps: RunAnnouncerDependencies,
 ): Promise<void> {
+  if (run.kind === 'storyboard') return;
   if (run.status !== 'succeeded' && run.status !== 'failed' && run.status !== 'cancelled') return;
   if (!deps.userId) return;
   let resolved: { projectId: string; trackTitle: string } | null = null;
