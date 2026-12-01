@@ -73,7 +73,9 @@ test.describe('Projects navigation', () => {
 
       await page.goto('/app/library?source=output');
 
-      const projectSection = page.locator('.sidebar-nav > a[href="/app/library"] + section');
+      const projectSection = page.locator(
+        '.sidebar-nav > a[href="/app/library"] + .desktop-project-nav',
+      );
       await expect(projectSection).toBeVisible();
       await expect(projectSection.getByTestId('all-assets-project-action')).toBeVisible();
       await expect(
