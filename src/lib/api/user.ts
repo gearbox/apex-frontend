@@ -8,6 +8,7 @@ import { songDraftStore } from '$lib/studio/songDraftStore';
 import { activityStore } from '$lib/activity/activityStore';
 import { clearRunFormsForUser } from '$lib/studio/runForms.svelte';
 import { clearAddAudioFlowsForUser } from '$lib/studio/addAudioFlow.svelte';
+import { clearSunoReturn } from '$lib/integrations/sunoReturn';
 
 export type UserStatsResponse = components['schemas']['UserStatsResponse'];
 export type DeleteAccountResponse = components['schemas']['DeleteAccountResponse'];
@@ -70,6 +71,7 @@ export async function deleteAccount(): Promise<DeleteAccountResponse> {
   const userId = getCurrentUser()?.id;
   const { data, error } = await apiClient.DELETE('/v1/users/me');
   if (error || !data) throwApiError(error, 'Failed to delete account');
+  clearSunoReturn();
   if (userId) {
     songDraftStore.clearUser(userId);
     activityStore.clear(userId);

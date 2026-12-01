@@ -30,6 +30,7 @@ import { songDraftStore } from '$lib/studio/songDraftStore';
 import { activityStore } from '$lib/activity/activityStore';
 import { clearRunFormsForUser } from '$lib/studio/runForms.svelte';
 import { clearAddAudioFlowsForUser } from '$lib/studio/addAudioFlow.svelte';
+import { clearSunoReturn } from '$lib/integrations/sunoReturn';
 import { parseRateLimitHeaders, endpointKey } from '$lib/api/rateLimit';
 import { updateRateLimit } from '$lib/stores/rateLimit';
 import type { AcceptedDocument } from '$lib/api/legal';
@@ -390,6 +391,7 @@ export async function remintContentCookie(): Promise<ContentCookieRemintResult> 
 }
 
 export async function logout(): Promise<void> {
+  clearSunoReturn();
   const userId = getCurrentUser()?.id;
   if (userId) {
     songDraftStore.clearUser(userId);
