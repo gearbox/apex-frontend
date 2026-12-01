@@ -9,6 +9,7 @@ import { activityStore } from '$lib/activity/activityStore';
 import { clearRunFormsForUser } from '$lib/studio/runForms.svelte';
 import { clearAddAudioFlowsForUser } from '$lib/studio/addAudioFlow.svelte';
 import { clearSunoReturn } from '$lib/integrations/sunoReturn';
+import { clearSunoImportFlowsForUser } from '$lib/studio/sunoImportFlow.svelte';
 
 export type UserStatsResponse = components['schemas']['UserStatsResponse'];
 export type DeleteAccountResponse = components['schemas']['DeleteAccountResponse'];
@@ -77,6 +78,7 @@ export async function deleteAccount(): Promise<DeleteAccountResponse> {
     activityStore.clear(userId);
     clearRunFormsForUser(userId);
     clearAddAudioFlowsForUser(userId);
+    clearSunoImportFlowsForUser(userId);
   }
   return data;
 }

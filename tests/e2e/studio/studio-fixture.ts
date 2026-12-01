@@ -16,6 +16,10 @@ export async function stubStudio(
   includeMemories = false,
 ) {
   await page.route('**/v1/auth/product-info', jsonRoute(product));
+  await page.route(
+    '**/v1/integrations/suno',
+    jsonRoute({ error: 'not_found', message: 'Not found', status_code: 404 }, 404),
+  );
   let project: {
     library_project_id: string;
     name: string;

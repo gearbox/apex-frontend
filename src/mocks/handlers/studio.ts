@@ -13,6 +13,7 @@ import {
   makeVersionSummary,
   makeSunoExport,
   makeSunoImportResult,
+  makeSunoImportOut,
   type MockProjectProfile,
   type MockTrack,
   type MockArtist,
@@ -44,6 +45,7 @@ let nextVersionId = 1;
 let nextSectionId = 1;
 let audioByTrack = new Map<string, components['schemas']['TrackAudioOut'][]>();
 let nextAudioId = 1;
+const sunoAttempts = new Map<string, number>();
 let nextAudioVersionByTrack = new Map<string, number>();
 export function setStudioMockLibraryName(id: string, name: string): void {
   libraryNames.set(id, name);
@@ -74,6 +76,7 @@ export function resetStudioMockStore(): void {
   nextSectionId = 1;
   audioByTrack = new Map();
   nextAudioId = 1;
+  sunoAttempts.clear();
   nextAudioVersionByTrack = new Map();
 }
 
@@ -498,6 +501,162 @@ export const studioHandlers = [
       );
     versions = versions.filter((item) => item.id !== version.id);
     return new HttpResponse(null, { status: 204 });
+  }),
+  http.post(`${BASE}/v1/studio/tracks/:track_id/imports/suno-song`, async ({ params, request }) => {
+    const trackId = String(params.track_id);
+    const track = tracks.find((item) => item.id === trackId);
+    if (!track) return apiError(404, 'not_found', 'Track not found.');
+    const body = (await request.json()) as components['schemas']['SunoSongImportRequest'];
+    const existing = audioByTrack.get(trackId) ?? [];
+    const previous = existing.find(
+      (item) => item.origin === 'suno' && item.external?.ref === body.song_id,
+    );
+    if (previous)
+      return HttpResponse.json(
+        {
+          audio: previous,
+          documents: null,
+          timing_status: 'skipped',
+          timeline: null,
+          timing_counts: null,
+          reused_asset: true,
+          documents_missing: false,
+        },
+        { status: 200 },
+      );
+    if (body.song_id.startsWith('credit-') && !body.confirm_download_credit)
+      return HttpResponse.json(
+        {
+          error: 'suno_download_requires_credit',
+          message: 'Confirmation required',
+          status_code: 409,
+          detail: { confirm_field: 'confirm_download_credit', download_credits_remaining: 4 },
+        },
+        { status: 409 },
+      );
+    if (body.song_id.includes('processing-')) {
+      const key = `${trackId}:${body.song_id}`;
+      const attempts = sunoAttempts.get(key) ?? 0;
+      sunoAttempts.set(key, attempts + 1);
+      if (attempts < 2)
+        return HttpResponse.json(
+          { error: 'suno_processing', message: 'Processing', status_code: 409 },
+          {
+            status: 409,
+            headers: { 'Retry-After': '1', 'Access-Control-Expose-Headers': 'Retry-After' },
+          },
+        );
+    }
+    if (body.song_id.startsWith('nolyrics-') && body.documents === 'import')
+      return apiError(422, 'suno_song_has_no_lyrics', 'No lyrics');
+    if (existing.length >= 20)
+      return apiError(409, 'audio_version_limit_reached', 'Audio version limit reached.');
+    if (body.documents === 'current' && !track.current_plan_version_id)
+      return apiError(409, 'plan_required', 'A current plan is required.');
+    let planId = body.documents === 'none' ? null : track.current_plan_version_id;
+    let lyricsId = body.documents === 'none' ? null : track.current_lyrics_version_id;
+    if (body.documents === 'import') {
+      const plan = makePlanVersion({
+        id: `plan_mock_${nextVersionId++}`,
+        track_id: trackId,
+        version_number:
+          versions.filter((item) => item.track_id === trackId && item.kind === 'plan').length + 1,
+      });
+      const lyrics = makeLyricsVersion({
+        id: `lyrics_mock_${nextVersionId++}`,
+        track_id: trackId,
+        based_on_plan_version_id: plan.id,
+        version_number:
+          versions.filter((item) => item.track_id === trackId && item.kind === 'lyrics').length + 1,
+      });
+      versions.push(plan, lyrics);
+      planId = plan.id;
+      lyricsId = lyrics.id;
+      tracks = tracks.map((item) =>
+        item.id === trackId
+          ? { ...item, current_plan_version_id: plan.id, current_lyrics_version_id: lyrics.id }
+          : item,
+      );
+    }
+    const number = nextAudioVersionByTrack.get(trackId) ?? 1;
+    nextAudioVersionByTrack.set(trackId, number + 1);
+    const withTiming = lyricsId !== null && body.timing !== false;
+    const audio = makeTrackAudio({
+      id: `audio_mock_${String(nextAudioId++).padStart(3, '0')}`,
+      track_id: trackId,
+      version_number: number,
+      origin: 'suno',
+      external: { provider: 'suno', ref: body.song_id },
+      plan_version_id: planId,
+      lyrics_version_id: lyricsId,
+      timeline_count: withTiming ? 1 : 0,
+    });
+    audioByTrack.set(trackId, [...existing, audio]);
+    const counts = withTiming ? { lines_timed: 4, lines_untimed: 0, words_dropped: 0 } : null;
+    return HttpResponse.json(
+      makeSunoImportOut({
+        audio,
+        timing_status: withTiming ? 'complete' : 'skipped',
+        timing_counts: counts,
+        timeline: withTiming
+          ? {
+              id: `timeline_${audio.id}`,
+              audio_version_id: audio.id,
+              track_id: trackId,
+              version_number: 1,
+              parent_id: null,
+              origin: 'aligner',
+              is_complete: true,
+              is_current: false,
+              created_at: new Date().toISOString(),
+            }
+          : null,
+        documents:
+          body.documents === 'import'
+            ? makeSunoImportResult({ dry_run: false, created: true })
+            : null,
+      }),
+      { status: 201 },
+    );
+  }),
+  http.post(`${BASE}/v1/studio/audio/:audio_id/timelines/imports/suno`, ({ params }) => {
+    const audioId = String(params.audio_id);
+    if (audioId.includes('timing-processing'))
+      return HttpResponse.json(
+        { error: 'suno_timing_processing', message: 'Processing', status_code: 409 },
+        {
+          status: 409,
+          headers: { 'Retry-After': '30', 'Access-Control-Expose-Headers': 'Retry-After' },
+        },
+      );
+    const trackId = [...audioByTrack].find(([, items]) =>
+      items.some((item) => item.id === audioId),
+    )?.[0];
+    if (!trackId) return apiError(404, 'audio_version_not_found', 'Audio version not found.');
+    const items = audioByTrack.get(trackId)!;
+    audioByTrack.set(
+      trackId,
+      items.map((item) =>
+        item.id === audioId ? { ...item, timeline_count: item.timeline_count + 1 } : item,
+      ),
+    );
+    return HttpResponse.json(
+      {
+        timeline: {
+          id: 'timeline_mock',
+          audio_version_id: audioId,
+          track_id: trackId,
+          version_number: 1,
+          parent_id: null,
+          origin: 'aligner',
+          is_complete: true,
+          is_current: false,
+          created_at: new Date().toISOString(),
+        },
+        timing_counts: { lines_timed: 4, lines_untimed: 0, words_dropped: 0 },
+      },
+      { status: 201 },
+    );
   }),
   http.get(`${BASE}/v1/studio/tracks/:track_id/audio`, ({ params, request }) => {
     const trackId = String(params.track_id);

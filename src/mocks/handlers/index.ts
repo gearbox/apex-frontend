@@ -11,6 +11,7 @@ import { pushHandlers } from './push';
 import { legalHandlers } from './legal';
 import { feedbackHandlers } from './feedback';
 import { studioHandlers } from './studio';
+import { integrationHandlers } from './integrations';
 
 export const handlers = [
   ...authHandlers,
@@ -26,4 +27,5 @@ export const handlers = [
   ...legalHandlers,
   ...feedbackHandlers,
   ...studioHandlers,
+  ...integrationHandlers,
 ];

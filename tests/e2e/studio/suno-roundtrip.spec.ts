@@ -31,8 +31,8 @@ test(
   async ({ authenticatedPage: page, browserName }) => {
     await stubStudio(page, true, true);
     await createTrack(page);
-    await page.getByRole('link', { name: 'Import from Suno' }).first().click();
-    await expect(page.getByRole('heading', { name: 'Import from Suno' })).toBeVisible();
+    await page.getByRole('link', { name: 'Paste from Suno' }).first().click();
+    await expect(page.getByRole('heading', { name: 'Paste from Suno' })).toBeVisible();
     await expectNoSeriousAxeViolations(page);
 
     await page.getByLabel('Style of Music').fill('dream pop');

@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { server } from '../../mocks/server';
 import { MOCK_BASE_URL as BASE } from '../../mocks/config';
 import { ApiRequestError } from '$lib/api/errors';
-import { makeTrackAudio } from '../../mocks/factories/studio';
+import { makeSunoImportOut, makeTrackAudio } from '../../mocks/factories/studio';
 import { studioKeys, studioScopes } from './studio';
 import {
   sunoKeys,
@@ -66,18 +66,21 @@ describe('Suno link queries', () => {
     );
     expect(sunoState({ ...base, data: connected })).toBe('active');
   });
-  it('connection errors refresh the connection and remove songs', () => {
-    const qc = new QueryClient();
-    qc.setQueryData(sunoKeys.songs(), { pages: [] });
-    const invalidate = vi.spyOn(qc, 'invalidateQueries');
-    noteSunoConnectionError(
-      qc,
-      new ApiRequestError({ error: 'suno_reauth_required', message: '', status_code: 409 }),
-    );
-    expect(qc.getQueryData(sunoKeys.songs())).toBeUndefined();
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: sunoKeys.connection() });
-    qc.clear();
-  });
+  it.each(['suno_not_connected', 'suno_reauth_required'])(
+    'connection errors refresh the connection and remove songs: %s',
+    (code) => {
+      const qc = new QueryClient();
+      qc.setQueryData(sunoKeys.songs(), { pages: [] });
+      const invalidate = vi.spyOn(qc, 'invalidateQueries');
+      noteSunoConnectionError(
+        qc,
+        new ApiRequestError({ error: code, message: '', status_code: 409 }),
+      );
+      expect(qc.getQueryData(sunoKeys.songs())).toBeUndefined();
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: sunoKeys.connection() });
+      qc.clear();
+    },
+  );
   it('201 prepends while replay leaves cache alone', () => {
     const qc = new QueryClient();
     const old = {
@@ -106,6 +109,59 @@ describe('Suno link queries', () => {
     expect(updated.pages[0].items[0].id).toBe('new');
     expect(updated.pages[1]).toEqual(old.pages[1]);
     expect(options.scope.id).toBe(studioScopes.track('t'));
+    qc.clear();
+  });
+  it('201 invalidates held assets and reconciles documents only when imported', () => {
+    const qc = new QueryClient();
+    const invalidate = vi.spyOn(qc, 'invalidateQueries').mockResolvedValue(undefined);
+    const options = importSunoSongMutationOptions(qc, 'p', 't');
+    const result = {
+      audio: makeTrackAudio(),
+      documents: null,
+      timing_status: 'skipped' as const,
+      timeline: null,
+      timing_counts: null,
+      reused_asset: true,
+      documents_missing: false,
+    };
+    options.onSuccess({ status: 200, result }, { song_id: 's', documents: 'import' });
+    expect(invalidate).not.toHaveBeenCalled();
+    options.onSuccess({ status: 201, result }, { song_id: 's', documents: 'none' });
+    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).not.toContainEqual(
+      studioKeys.versions('t', 'plan'),
+    );
+    invalidate.mockClear();
+    options.onSuccess({ status: 201, result }, { song_id: 's', documents: 'import' });
+    expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toContainEqual(
+      studioKeys.versions('t', 'plan'),
+    );
+    qc.clear();
+  });
+  it('import queues behind an audio rename', async () => {
+    const qc = new QueryClient();
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let imports = 0;
+    server.use(
+      http.post(`${BASE}/v1/studio/tracks/t/imports/suno-song`, () => {
+        imports++;
+        return HttpResponse.json(makeSunoImportOut(), { status: 201 });
+      }),
+    );
+    const rename = qc
+      .getMutationCache()
+      .build(qc, { scope: { id: studioScopes.track('t') }, mutationFn: () => pending });
+    const renamePromise = rename.execute(undefined);
+    const importing = qc.getMutationCache().build(qc, importSunoSongMutationOptions(qc, 'p', 't'));
+    const importPromise = importing.execute({ song_id: 'song', documents: 'none' });
+    await Promise.resolve();
+    expect(imports).toBe(0);
+    release();
+    await renamePromise;
+    await importPromise;
+    expect(imports).toBe(1);
     qc.clear();
   });
 });

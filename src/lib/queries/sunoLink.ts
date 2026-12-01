@@ -14,7 +14,7 @@ export type SunoSongPage = components['schemas']['SunoSongPageOut'];
 // OpenAPI marks defaulted fields required; the API accepts them omitted.
 type WireImportBody = components['schemas']['SunoSongImportRequest'];
 export type SunoImportBody = Pick<WireImportBody, 'song_id' | 'documents'> &
-  Partial<Pick<WireImportBody, 'timing' | 'confirm_download_credit'>>;
+  Partial<Omit<WireImportBody, 'song_id' | 'documents'>>;
 export type SunoImportOut = components['schemas']['SunoSongImportOut'];
 export type SunoState = 'loading' | 'off' | 'not_connected' | 'reauth' | 'active' | 'error';
 export const sunoKeys = {
@@ -109,6 +109,7 @@ export function disconnectSunoMutationOptions(qc: QueryClient) {
       });
       qc.removeQueries({ queryKey: sunoKeys.songs() });
     },
+    onError: (error: unknown) => noteSunoConnectionError(qc, error),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: sunoKeys.connection() });
     },

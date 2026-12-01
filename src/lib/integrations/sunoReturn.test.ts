@@ -6,6 +6,7 @@ import {
   takeSunoReopen,
   takeSunoReturn,
 } from './sunoReturn';
+import type { SunoReturn } from './sunoReturn';
 
 afterEach(clearSunoReturn);
 
@@ -50,7 +51,8 @@ describe('Suno return fragment', () => {
       '',
       '/app/studio/p/tracks/t?foo=1&bar=2',
     );
-    expect(takeSunoReturn()).toEqual({
+    const captured: SunoReturn | null = takeSunoReturn();
+    expect(captured).toEqual({
       outcome: { kind: 'connected', generateDenied: false },
       path: location.pathname,
       reopenAddAudio: true,

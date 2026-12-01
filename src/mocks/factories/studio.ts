@@ -259,3 +259,43 @@ export function makeSunoImportResult(
     ...overrides,
   };
 }
+
+export function makeSunoConnection(
+  overrides: Partial<components['schemas']['SunoConnectionOut']> = {},
+): components['schemas']['SunoConnectionOut'] {
+  return {
+    connected: false,
+    status: null,
+    scopes: null,
+    connected_at: null,
+    can_generate: false,
+    ...overrides,
+  };
+}
+export function makeSunoSong(
+  overrides: Partial<components['schemas']['SunoSongOut']> = {},
+): components['schemas']['SunoSongOut'] {
+  return {
+    id: 'song_mock',
+    title: 'Suno song',
+    duration_ms: 180000,
+    created_at: new Date().toISOString(),
+    has_lyrics: true,
+    image_url: null,
+    ...overrides,
+  };
+}
+export function makeSunoImportOut(
+  overrides: Partial<components['schemas']['SunoSongImportOut']> = {},
+): components['schemas']['SunoSongImportOut'] {
+  return {
+    audio: makeTrackAudio({ origin: 'suno', external: { provider: 'suno', ref: 'song_mock' } }),
+    documents: null,
+    timing_status: 'skipped',
+    timeline: null,
+    timing_counts: null,
+    reused_asset: false,
+    documents_missing: false,
+    ...overrides,
+  };
+}

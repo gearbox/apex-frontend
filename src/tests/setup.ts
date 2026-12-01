@@ -1,5 +1,6 @@
 import { server } from '../mocks/server';
 import { resetStudioMockStore } from '../mocks/handlers/studio';
+import { resetSunoMockStore } from '../mocks/handlers/integrations';
 import { resetLibraryMockStore } from '../mocks/handlers/library';
 import { afterAll, afterEach, beforeAll, expect, vi } from 'vitest';
 
@@ -37,6 +38,7 @@ beforeAll(() =>
 afterEach(() => {
   server.resetHandlers();
   resetStudioMockStore();
+  resetSunoMockStore();
   resetLibraryMockStore();
   // Drain before asserting, so one failing test cannot leak entries into the next.
   const unhandled = unhandledRequests.splice(0);
