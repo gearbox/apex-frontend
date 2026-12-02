@@ -54,6 +54,8 @@
     enabled: Boolean(artistId),
   }));
   let connectionState = $derived(sunoState(connection));
+  let artistKnown = $derived(project.isSuccess && (!project.data?.artist_id || artist.isSuccess));
+  let artistError = $derived(project.isError || artist.isError);
   const account = createQuery(() =>
     sunoAccountQueryOptions(sunoGenerationAccountEnabled(connectionState)),
   );
@@ -80,13 +82,22 @@
     planVersionNumber: number | null;
     lyricsVersionNumber: number | null;
     instrumental: boolean;
-    artistHasVoice: boolean;
+    artistHasVoice: boolean | null;
   }>();
   let exportPair = $state<{ plan?: string; lyrics?: string } | null>(null);
   let addedAudioId = $state<string | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let destroyed = false;
   let sessionDismissPending = $derived(dismissMutation.isPending);
+
+  $effect(() => {
+    const snapshot = generateSnapshot;
+    if (!snapshot || snapshot.artistHasVoice !== null || !artistKnown) return;
+    generateSnapshot = {
+      ...snapshot,
+      artistHasVoice: Boolean(artist.data?.suno_voice_id),
+    };
+  });
 
   function openAudio(source: 'upload' | 'suno' | 'generate') {
     initialSource = source;
@@ -101,9 +112,14 @@
       planVersionNumber: currentPlan?.version_number ?? null,
       lyricsVersionNumber: track.current_lyrics?.version_number ?? null,
       instrumental: currentPlan?.content.instrumental ?? false,
-      artistHasVoice: Boolean(artist.data?.suno_voice_id),
+      artistHasVoice: artistKnown ? Boolean(artist.data?.suno_voice_id) : null,
     }));
     addAudioOpen = true;
+  }
+
+  async function retryArtist() {
+    const result = await project.refetch();
+    if (result.data?.artist_id) await artist.refetch();
   }
 
   function sunoDeps(): SunoDownloadDeps {
@@ -210,6 +226,8 @@
     {sunoDeps}
     {generationState}
     {account}
+    {artistError}
+    {retryArtist}
     {generateForm}
     {generateSnapshot}
     {submitGeneration}

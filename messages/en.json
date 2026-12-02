@@ -1655,6 +1655,8 @@
   "suno_generate_not_allowed": "Generating spends credits from your own Suno account. {product} sends the selected plan and lyrics to Suno.",
   "suno_generate_plan_not_allowed": "Your Suno plan doesn’t allow custom songs.",
   "suno_generate_error": "Couldn’t load generation settings.",
+  "suno_generate_artist_loading": "Loading the artist…",
+  "suno_generate_artist_error": "Couldn’t load the artist’s voice.",
   "suno_generate_model": "Model",
   "suno_generate_default_model": "Suno’s default",
   "suno_generate_voice_legend": "Voice",

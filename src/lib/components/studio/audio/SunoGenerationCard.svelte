@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ExternalLink } from '@lucide/svelte';
+  import { tick } from 'svelte';
   import { createQuery } from '@tanstack/svelte-query';
   import AudioPlayer from '$lib/components/media/AudioPlayer.svelte';
   import ConfirmDialog from '$lib/components/shared/ConfirmDialog.svelte';
@@ -75,6 +76,17 @@
       : m.suno_song_kept_unknown();
   }
 
+  async function tryKeepingFirstSong() {
+    const song = generation.songs[0];
+    if (!song) return;
+    onselectkeep(generation, song);
+    await tick();
+    document
+      .getElementById(`suno-generation-${generation.id}`)
+      ?.querySelector<HTMLButtonElement>('[data-song-keep-button]:not([disabled])')
+      ?.focus();
+  }
+
   async function runFailureAction(action: 'reconnect' | 'allow_generating') {
     const returnTo = `${studioTrack(projectId, trackId)}?suno=generate`;
     try {
@@ -142,8 +154,7 @@
           <button
             type="button"
             class="text-sm font-semibold text-accent underline"
-            onclick={() => onselectkeep(generation, generation.songs[0]!)}
-            >{m.suno_generation_action_keep()}</button
+            onclick={() => void tryKeepingFirstSong()}>{m.suno_generation_action_keep()}</button
           >
         {/if}
       {:else}
@@ -234,6 +245,7 @@
           {:else}
             <button
               type="button"
+              data-song-keep-button
               disabled={downloadFlow.locked || song.status !== 'complete'}
               title={downloadFlow.locked && downloadFlow.request?.song.id !== song.id
                 ? m.suno_song_keep_locked()

@@ -1655,6 +1655,8 @@
   "suno_generate_not_allowed": "Generisanje troši kredite sa vašeg Suno naloga. {product} šalje izabrani plan i tekst pesme u Suno.",
   "suno_generate_plan_not_allowed": "Vaš Suno plan ne dozvoljava pravljenje prilagođenih pesama.",
   "suno_generate_error": "Nije moguće učitati podešavanja generisanja.",
+  "suno_generate_artist_loading": "Učitavanje izvođača…",
+  "suno_generate_artist_error": "Nije moguće učitati glas izvođača.",
   "suno_generate_model": "Model",
   "suno_generate_default_model": "Suno podrazumevano",
   "suno_generate_voice_legend": "Glas",

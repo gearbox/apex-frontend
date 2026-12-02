@@ -29,7 +29,7 @@
     planVersionNumber: number | null;
     lyricsVersionNumber: number | null;
     instrumental: boolean;
-    artistHasVoice: boolean;
+    artistHasVoice: boolean | null;
   }
   interface AccountQuery {
     data?: SunoAccount | null;
@@ -47,6 +47,8 @@
     openSnapshot,
     generationState,
     account,
+    artistError = false,
+    retryArtist = () => {},
     form,
     connectBlocked = () => false,
     connectWarning = () => m.suno_leave_unsaved(),
@@ -62,6 +64,8 @@
     openSnapshot: OpenSnapshot;
     generationState: SunoGenerationState;
     account: AccountQuery;
+    artistError?: boolean;
+    retryArtist?: () => void;
     form: SunoGenerateForm;
     connectBlocked?: () => boolean;
     connectWarning?: () => string;
@@ -84,7 +88,7 @@
   const hasPlan = $derived(openSnapshot.pair !== null);
   const instrumental = $derived(openSnapshot.instrumental);
   const artistHasVoice = $derived(openSnapshot.artistHasVoice);
-  const artistVoiceApplies = $derived(artistHasVoice && form.values.voice === 'artist');
+  const artistVoiceApplies = $derived(artistHasVoice === true && form.values.voice === 'artist');
 
   $effect(() => {
     const models = account.data?.allowed_models;
@@ -102,7 +106,7 @@
       pair,
       values: { ...values },
       instrumental,
-      artistHasVoice,
+      artistHasVoice: artistHasVoice ?? false,
     });
     if (JSON.stringify(body) !== JSON.stringify(retry.body)) {
       retrySnapshot = null;
@@ -125,11 +129,13 @@
 
   function snapshot(): SunoGenerateSnapshot {
     if (!openSnapshot.pair) throw new Error('A plan is required before generating');
+    if (!instrumental && artistHasVoice === null)
+      throw new Error('The artist voice must be resolved before generating');
     return {
       pair: { ...openSnapshot.pair },
       values: { ...form.values },
       instrumental,
-      artistHasVoice,
+      artistHasVoice: artistHasVoice ?? false,
     };
   }
 
@@ -282,6 +288,19 @@
       <p class="text-sm text-warning">{m.suno_generate_no_plan()}</p>
     {/if}
 
+    {#if !instrumental && artistHasVoice === null}
+      {#if artistError}
+        <p role="alert" class="text-sm text-danger">{m.suno_generate_artist_error()}</p>
+        <button type="button" class="text-sm underline" onclick={retryArtist}
+          >{m.common_retry()}</button
+        >
+      {:else}
+        <p role="status" aria-live="polite" class="text-sm text-text-muted">
+          {m.suno_generate_artist_loading()}
+        </p>
+      {/if}
+    {/if}
+
     <fieldset class="space-y-2" disabled={!hasPlan || form.pending}>
       <label for="suno-generation-model" class="block text-sm font-medium"
         >{m.suno_generate_model()}</label
@@ -319,7 +338,7 @@
         </fieldset>
       {/if}
 
-      {#if account.data?.can.advanced_controls && !instrumental}
+      {#if artistHasVoice !== null && account.data?.can.advanced_controls && !instrumental}
         <fieldset
           class="space-y-2"
           aria-describedby={artistVoiceApplies ? 'suno-voice-note' : undefined}
@@ -378,7 +397,7 @@
       >{/if}
     <button
       type="button"
-      disabled={!hasPlan || form.pending}
+      disabled={!hasPlan || form.pending || (!instrumental && artistHasVoice === null)}
       class="rounded-lg bg-accent px-4 py-2 font-semibold text-bg disabled:opacity-50"
       onclick={submit}>{form.pending ? m.suno_generate_pending() : m.suno_generate_submit()}</button
     >

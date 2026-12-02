@@ -1655,6 +1655,8 @@
   "suno_generate_not_allowed": "Создание песен расходует кредиты вашего аккаунта Suno. {product} отправляет выбранные план и текст песни в Suno.",
   "suno_generate_plan_not_allowed": "Ваш тариф Suno не позволяет создавать собственные песни.",
   "suno_generate_error": "Не удалось загрузить настройки создания.",
+  "suno_generate_artist_loading": "Загрузка артиста…",
+  "suno_generate_artist_error": "Не удалось загрузить голос артиста.",
   "suno_generate_model": "Модель",
   "suno_generate_default_model": "По умолчанию Suno",
   "suno_generate_voice_legend": "Голос",

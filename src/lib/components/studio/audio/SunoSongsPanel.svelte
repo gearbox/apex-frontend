@@ -70,14 +70,13 @@
   let keepTiming = $state(true);
   let keepMakeCurrent = $state(false);
   let now = $state(Date.now());
-  let requestSession: ReturnType<typeof pageSession.capture> | null = null;
-  let requestAuthEpoch = 0;
   let focusedGeneration = $state('');
   let rows = $derived(generations.data?.pages.flatMap((page) => page.items) ?? []);
   let audioVersions = $derived(audioQuery.data?.pages.flatMap((page) => page.items) ?? []);
   let songCount = $derived(rows.reduce((count, generation) => count + generation.songs.length, 0));
   let retrySeconds = $derived(Math.max(0, Math.ceil(((downloadFlow.retryAt ?? now) - now) / 1000)));
   let isKeepRequest = $derived(downloadFlow.request?.kind === 'keep');
+  let keepInProgress = $derived(isKeepRequest && downloadFlow.phase !== 'idle');
 
   onMount(() => {
     const timer = setInterval(() => (now = Date.now()), 1000);
@@ -113,14 +112,9 @@
     keepMakeCurrent = track.current_audio === null;
   }
 
-  function handleOutcome(outcome: SunoDownloadOutcome): void {
-    if (!isAuthEpochCurrent(requestAuthEpoch)) {
-      downloadFlow.reset();
-      return;
-    }
+  function handleOutcome(outcome: SunoDownloadOutcome, active: boolean): void {
     const { response, currentError } = outcome;
     const audio = response.result.audio;
-    const active = requestSession?.active ?? false;
     const title = downloadFlow.request?.trackTitle ?? track.title;
     if (response.status === 200) {
       addToast({
@@ -149,38 +143,47 @@
     downloadFlow.reset();
   }
 
+  async function runKeep(action: () => Promise<SunoDownloadOutcome | null>): Promise<void> {
+    const session = pageSession.capture();
+    const epoch = getAuthEpoch();
+    const outcome = await action();
+    if (!outcome) return;
+    if (!isAuthEpochCurrent(epoch)) {
+      downloadFlow.reset();
+      return;
+    }
+    handleOutcome(outcome, session.active);
+  }
+
   async function startKeep(generation: SunoGeneration, song: SunoSongVersion) {
     if (downloadFlow.locked) return;
     keepTarget = { generation, song };
-    requestSession = pageSession.capture();
-    requestAuthEpoch = getAuthEpoch();
-    const outcome = await downloadFlow.start(
-      {
-        kind: 'keep',
-        trackTitle: track.title,
-        song: {
-          id: song.id,
-          title: song.title ?? m.suno_song_default_title({ number: String(song.position + 1) }),
-          imageUrl: song.image_url,
-          durationMs: song.duration_ms,
+    await runKeep(() =>
+      downloadFlow.start(
+        {
+          kind: 'keep',
+          trackTitle: track.title,
+          song: {
+            id: song.id,
+            title: song.title ?? m.suno_song_default_title({ number: String(song.position + 1) }),
+            imageUrl: song.image_url,
+            durationMs: song.duration_ms,
+          },
+          generationId: generation.id,
+          timing: keepTiming,
+          makeCurrent: keepMakeCurrent,
         },
-        generationId: generation.id,
-        timing: keepTiming,
-        makeCurrent: keepMakeCurrent,
-      },
-      downloadDeps(),
+        downloadDeps(),
+      ),
     );
-    if (outcome) handleOutcome(outcome);
   }
 
   async function confirmKeepCredit() {
-    const outcome = await downloadFlow.confirmCredit(downloadDeps());
-    if (outcome) handleOutcome(outcome);
+    await runKeep(() => downloadFlow.confirmCredit(downloadDeps()));
   }
 
   async function retryKeep() {
-    const outcome = await downloadFlow.retry(downloadDeps());
-    if (outcome) handleOutcome(outcome);
+    await runKeep(() => downloadFlow.retry(downloadDeps()));
   }
 
   function cancelKeepWait() {
@@ -201,7 +204,7 @@
   }
 </script>
 
-{#if generationState !== 'off' && (rows.length > 0 || submitPending)}
+{#if generationState !== 'off' && (rows.length > 0 || submitPending || generations.isLoadingError || keepInProgress)}
   <section class="mt-6 space-y-4" aria-labelledby="suno-songs-heading">
     <header class="flex flex-wrap items-start justify-between gap-3">
       <div class="space-y-1">

@@ -8,12 +8,14 @@ import { makeAudioMediaObject } from '../../../../mocks/factories/media';
 import {
   makeLyricsVersion,
   makePlanVersion,
+  makeSunoAccount,
   makeTrackAudio,
   makeTrackDetail,
   makeSunoImportOut,
 } from '../../../../mocks/factories/studio';
 import { AddAudioFlow } from '$lib/studio/addAudioFlow.svelte';
 import { SunoDownloadFlow, type SunoDownloadDeps } from '$lib/studio/sunoDownloadFlow.svelte';
+import { SunoGenerateForm } from '$lib/studio/sunoGenerateForm.svelte';
 import type { SunoImportResponse } from '$lib/queries/sunoLink';
 import { setSunoMockState } from '../../../../mocks/handlers/integrations';
 import { beginAuthTransition } from '$lib/stores/auth';
@@ -55,38 +57,50 @@ function mount(
     sunoActive?: boolean;
     sunoDeps?: SunoDownloadDeps;
     connectBlocked?: () => boolean;
+    props?: Record<string, unknown>;
   } = {},
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const componentProps = {
+    trackId: 'track-a',
+    projectId: 'project-a',
+    track: options.track ?? makeTrackDetail(),
+    flow: options.flow ?? new AddAudioFlow(),
+    onclose: options.onclose ?? vi.fn(),
+    onadded: options.onadded ?? vi.fn(),
+    ...(options.suno
+      ? {
+          connection: options.sunoActive ? 'active' : 'not_connected',
+          sunoFlow: options.sunoFlow ?? new SunoDownloadFlow(),
+          sunoDeps: () =>
+            options.sunoDeps ?? {
+              importSong: vi.fn(),
+              keepSong: vi.fn(),
+              setCurrent: vi.fn(),
+              wait: vi.fn(),
+            },
+          ...(options.connectBlocked ? { connectBlocked: options.connectBlocked } : {}),
+        }
+      : {}),
+    ...options.props,
+  };
   const view = render(QueryHarness, {
     props: {
       component: AddAudioSheet as Component<object>,
-      componentProps: {
-        trackId: 'track-a',
-        projectId: 'project-a',
-        track: options.track ?? makeTrackDetail(),
-        flow: options.flow ?? new AddAudioFlow(),
-        onclose: options.onclose ?? vi.fn(),
-        onadded: options.onadded ?? vi.fn(),
-        ...(options.suno
-          ? {
-              connection: options.sunoActive ? 'active' : 'not_connected',
-              sunoFlow: options.sunoFlow ?? new SunoDownloadFlow(),
-              sunoDeps: () =>
-                options.sunoDeps ?? {
-                  importSong: vi.fn(),
-                  keepSong: vi.fn(),
-                  setCurrent: vi.fn(),
-                  wait: vi.fn(),
-                },
-              ...(options.connectBlocked ? { connectBlocked: options.connectBlocked } : {}),
-            }
-          : {}),
-      },
+      componentProps,
       client,
     },
   });
-  return { ...view, client };
+  return {
+    ...view,
+    client,
+    update: (nextProps: Record<string, unknown>) =>
+      view.rerender({
+        component: AddAudioSheet as Component<object>,
+        componentProps: { ...componentProps, ...nextProps },
+        client,
+      }),
+  };
 }
 
 function uploaded(id = 'upload-a') {
@@ -120,6 +134,109 @@ describe('AddAudioSheet', () => {
     const { client } = mount();
     expect(screen.queryByRole('tab', { name: 'From Suno' })).toBeNull();
     expect(screen.queryByRole('tab', { name: 'Generate with Suno' })).toBeNull();
+    client.clear();
+  });
+
+  it('?suno=add return keeps the Suno tab while the connection loads', async () => {
+    const { client, update } = mount({
+      suno: true,
+      props: { initialSource: 'suno', connection: 'loading' },
+    });
+    expect(screen.getByRole('status').textContent).toBe(m.common_loading());
+    await update({ connection: 'active' });
+    expect(screen.getByRole('tab', { name: 'From Suno' }).getAttribute('aria-selected')).toBe(
+      'true',
+    );
+    client.clear();
+  });
+
+  it('?suno=generate return keeps the Generate tab while the account loads', async () => {
+    const generatedProps = {
+      initialSource: 'generate',
+      generationState: 'loading',
+      userId: 'user-a',
+      account: {
+        data: makeSunoAccount(),
+        error: null,
+        isPending: false,
+        isRefetchError: false,
+        refetch: vi.fn(),
+      },
+      generateForm: new SunoGenerateForm(),
+      generateSnapshot: {
+        pair: { planVersionId: 'plan-a', lyricsVersionId: null },
+        planVersionNumber: 1,
+        lyricsVersionNumber: null,
+        instrumental: false,
+        artistHasVoice: true,
+      },
+      submitGeneration: vi.fn(),
+    };
+    const { client, update } = mount({ props: generatedProps });
+    expect(screen.getByRole('status').textContent).toBe(m.common_loading());
+    await update({ generationState: 'ready' });
+    expect(
+      screen.getByRole('tab', { name: 'Generate with Suno' }).getAttribute('aria-selected'),
+    ).toBe('true');
+    client.clear();
+  });
+
+  it('falls back to Upload once Suno resolves off', async () => {
+    const generatedProps = {
+      generationState: 'ready',
+      userId: 'user-a',
+      account: {
+        data: makeSunoAccount(),
+        error: null,
+        isPending: false,
+        isRefetchError: false,
+        refetch: vi.fn(),
+      },
+      generateForm: new SunoGenerateForm(),
+      generateSnapshot: {
+        pair: { planVersionId: 'plan-a', lyricsVersionId: null },
+        planVersionNumber: 1,
+        lyricsVersionNumber: null,
+        instrumental: false,
+        artistHasVoice: true,
+      },
+      submitGeneration: vi.fn(),
+    };
+    const { client, update } = mount({
+      suno: true,
+      props: { ...generatedProps, initialSource: 'suno', connection: 'loading' },
+    });
+    await update({ connection: 'off' });
+    expect(screen.getByRole('tab', { name: 'Upload' }).getAttribute('aria-selected')).toBe('true');
+    client.clear();
+  });
+
+  it('shows a loading status while the requested tab resolves', () => {
+    const { client, container } = mount({
+      props: {
+        initialSource: 'generate',
+        generationState: 'loading',
+        userId: 'user-a',
+        account: {
+          data: makeSunoAccount(),
+          error: null,
+          isPending: true,
+          isRefetchError: false,
+          refetch: vi.fn(),
+        },
+        generateForm: new SunoGenerateForm(),
+        generateSnapshot: {
+          pair: { planVersionId: 'plan-a', lyricsVersionId: null },
+          planVersionNumber: 1,
+          lyricsVersionNumber: null,
+          instrumental: false,
+          artistHasVoice: true,
+        },
+        submitGeneration: vi.fn(),
+      },
+    });
+    expect(screen.getByRole('status').textContent).toBe(m.common_loading());
+    expect(container.querySelector('#audio-panel-upload')?.hasAttribute('hidden')).toBe(true);
     client.clear();
   });
 

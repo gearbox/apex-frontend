@@ -59,6 +59,8 @@
     userId,
     generationState = 'off',
     account,
+    artistError = false,
+    retryArtist = () => {},
     generateForm,
     generateSnapshot,
     submitGeneration,
@@ -81,6 +83,8 @@
     connectWarning?: () => string;
     userId?: string;
     generationState?: SunoGenerationState;
+    artistError?: boolean;
+    retryArtist?: () => void;
     account?: {
       data?: SunoAccount | null;
       error: unknown;
@@ -94,7 +98,7 @@
       planVersionNumber: number | null;
       lyricsVersionNumber: number | null;
       instrumental: boolean;
-      artistHasVoice: boolean;
+      artistHasVoice: boolean | null;
     };
     submitGeneration?: (input: {
       key: string;
@@ -122,10 +126,16 @@
       generationState !== 'loading' &&
       Boolean(userId && account && generateForm && generateSnapshot && submitGeneration),
   );
+  const sunoResolved = $derived(connection !== 'loading');
+  const generateResolved = $derived(generationState !== 'loading');
+  const activeResolving = $derived(
+    (activeSource === 'suno' && !sunoResolved) ||
+      (activeSource === 'generate' && !generateResolved),
+  );
   $effect(() => {
     if (
-      (!sunoAvailable && activeSource === 'suno') ||
-      (!generateAvailable && activeSource === 'generate')
+      (activeSource === 'suno' && sunoResolved && !sunoAvailable) ||
+      (activeSource === 'generate' && generateResolved && !generateAvailable)
     ) {
       activeSource = 'upload';
     }
@@ -340,6 +350,9 @@
           >{/if}
       </div>
     {/if}
+    {#if activeResolving}
+      <p role="status" aria-live="polite">{m.common_loading()}</p>
+    {/if}
     <div
       role={sunoAvailable || generateAvailable ? 'tabpanel' : undefined}
       id="audio-panel-upload"
@@ -395,6 +408,8 @@
           openSnapshot={generateSnapshot}
           {generationState}
           {account}
+          {artistError}
+          {retryArtist}
           form={generateForm}
           {connectBlocked}
           {connectWarning}
