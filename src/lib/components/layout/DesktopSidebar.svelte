@@ -25,7 +25,7 @@
   let logoLetter = $derived($appDisplayName.charAt(0).toUpperCase());
 </script>
 
-<aside class="sidebar" class:collapsed>
+<aside class="sidebar" class:collapsed aria-label={m.main_navigation()}>
   <!-- Logo area -->
   <a href={$homeHref} class="sidebar-logo" aria-label={collapsed ? $appDisplayName : undefined}>
     {#if collapsed}

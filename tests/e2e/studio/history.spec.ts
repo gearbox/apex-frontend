@@ -12,9 +12,9 @@ async function createTrack(page: import('@playwright/test').Page) {
 }
 
 async function importSong(page: import('@playwright/test').Page, style: string, lyric: string) {
-  await page.getByRole('link', { name: 'Import from Suno' }).first().click();
+  await page.getByRole('link', { name: 'Paste from Suno' }).first().click();
   await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1\/import$/);
-  await expect(page.getByRole('heading', { name: 'Import from Suno' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Paste from Suno' })).toBeVisible();
   await page.getByLabel('Style of Music').fill(style);
   await page.getByLabel('Lyrics').fill(`[Verse]\n${lyric}`);
   await page.getByRole('button', { name: 'Preview' }).click();

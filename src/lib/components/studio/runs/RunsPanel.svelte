@@ -34,7 +34,11 @@
   const queryClient = useQueryClient();
   const runsQuery = createInfiniteQuery(() => trackRunsInfiniteQueryOptions(queryClient, trackId));
   const cancel = createMutation(() => cancelRunMutationOptions(queryClient, trackId));
-  let runs = $derived(runsQuery.data?.pages.flatMap((page) => page.items) ?? []);
+  let runs = $derived(
+    runsQuery.data?.pages
+      .flatMap((page) => page.items)
+      .filter((run) => run.kind !== 'storyboard') ?? [],
+  );
   let activeRun = $derived(runs.find((run) => isActiveRun(run)) ?? null);
   let recentRuns = $derived(runs.filter((run) => run.id !== activeRun?.id));
   let activeRunQuery = createQuery(() => ({
@@ -66,7 +70,7 @@
   }
 
   function retry(run: StudioRun): void {
-    onretry(run.kind, run);
+    if (run.kind !== 'storyboard') onretry(run.kind, run);
   }
 </script>
 

@@ -147,6 +147,18 @@ describe('translation keys', () => {
     expect(localeKeys('sr')).toEqual(localeKeys('en'));
   });
 
+  it('calls the text import Paste from Suno', () => {
+    const messages = JSON.parse(readFileSync('messages/en.json', 'utf8')) as Record<
+      string,
+      unknown
+    >;
+    expect(
+      Object.values(messages).some(
+        (value) => typeof value === 'string' && value.includes('Import from Suno'),
+      ),
+    ).toBe(false);
+  });
+
   it('references every key statically', () => {
     const referenced = new Set(usage.keys);
     expect(localeKeys('en').filter((key) => !referenced.has(key))).toEqual([]);

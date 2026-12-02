@@ -35,7 +35,7 @@ function row(id: string, number: number, current: boolean, timelineCount = 0) {
 
 function renderPanel(
   items: ReturnType<typeof row>[],
-  options: { current?: boolean; atLimit?: boolean } = {},
+  options: { current?: boolean; atLimit?: boolean; suno?: boolean } = {},
 ) {
   const list = options.atLimit
     ? Array.from({ length: 20 }, (_, index) => row(`row-${index}`, index + 1, false))
@@ -57,7 +57,13 @@ function renderPanel(
   const result = render(QueryHarness, {
     props: {
       component: TrackAudioPanel as Component<object>,
-      componentProps: { projectId: 'project-a', trackId: 'track-a', track, onadd: () => {} },
+      componentProps: {
+        projectId: 'project-a',
+        trackId: 'track-a',
+        track,
+        onadd: () => {},
+        sunoState: options.suno ? 'active' : 'off',
+      },
       client,
     },
   });
@@ -70,6 +76,51 @@ async function expandRows(count: number) {
 }
 
 describe('TrackAudioPanel', () => {
+  it.each([
+    ['suno', 'lyrics', 0, true, true],
+    ['suno', null, 0, true, false],
+    ['suno', 'lyrics', 1, true, false],
+    ['suno', 'lyrics', 0, false, false],
+    ['upload', 'lyrics', 0, true, false],
+  ] as const)(
+    'shows Fetch timing only for eligible audio: %s, %s, %i, enabled %s',
+    async (origin, lyricsId, timelines, enabled, expected) => {
+      const audio = makeTrackAudio({
+        id: 'audio-timing',
+        track_id: 'track-a',
+        origin,
+        external: origin === 'suno' ? { provider: 'suno', ref: 'song' } : null,
+        plan_version_id: 'plan',
+        lyrics_version_id: lyricsId,
+        timeline_count: timelines,
+      });
+      const { client } = renderPanel([audio], { suno: enabled });
+      await screen.findByText('All versions (1)');
+      await fireEvent.click(
+        document.querySelector('#track-audio-row-audio-timing [data-audio-menu]')!,
+      );
+      if (expected)
+        expect(await screen.findByRole('menuitem', { name: 'Fetch timing' })).toBeTruthy();
+      else expect(screen.queryByRole('menuitem', { name: 'Fetch timing' })).toBeNull();
+      client.clear();
+    },
+  );
+  it('shows Suno links and an unreviewed timing draft on imported audio', async () => {
+    const imported = makeTrackAudio({
+      id: 'audio-suno',
+      track_id: 'track-a',
+      origin: 'suno',
+      external: { provider: 'suno', ref: 'song/a' },
+      timeline_count: 1,
+      current_timeline_id: null,
+    });
+    const { client } = renderPanel([imported], { suno: true });
+    await screen.findByText('Timing draft (not reviewed)');
+    const link = screen.getByRole('link', { name: /Open in Suno/ });
+    expect(link.getAttribute('href')).toBe('https://suno.com/song/song%2Fa');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    client.clear();
+  });
   it('shows the empty state and adds the counted limit to the header', async () => {
     const { client } = renderPanel([]);
     expect(await screen.findByText(m.studio_audio_empty())).toBeTruthy();

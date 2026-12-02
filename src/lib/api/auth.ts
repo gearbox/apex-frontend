@@ -30,6 +30,8 @@ import { songDraftStore } from '$lib/studio/songDraftStore';
 import { activityStore } from '$lib/activity/activityStore';
 import { clearRunFormsForUser } from '$lib/studio/runForms.svelte';
 import { clearAddAudioFlowsForUser } from '$lib/studio/addAudioFlow.svelte';
+import { clearSunoReturn } from '$lib/integrations/sunoReturn';
+import { clearSunoImportFlowsForUser } from '$lib/studio/sunoImportFlow.svelte';
 import { parseRateLimitHeaders, endpointKey } from '$lib/api/rateLimit';
 import { updateRateLimit } from '$lib/stores/rateLimit';
 import type { AcceptedDocument } from '$lib/api/legal';
@@ -390,12 +392,14 @@ export async function remintContentCookie(): Promise<ContentCookieRemintResult> 
 }
 
 export async function logout(): Promise<void> {
+  clearSunoReturn();
   const userId = getCurrentUser()?.id;
   if (userId) {
     songDraftStore.clearUser(userId);
     activityStore.clear(userId);
     clearRunFormsForUser(userId);
     clearAddAudioFlowsForUser(userId);
+    clearSunoImportFlowsForUser(userId);
   }
   // Local async work dies before the slower push/logout best-effort operations begin.
   beginAuthTransition();
@@ -428,6 +432,7 @@ export async function logout(): Promise<void> {
     activityStore.clear(userId);
     clearRunFormsForUser(userId);
     clearAddAudioFlowsForUser(userId);
+    clearSunoImportFlowsForUser(userId);
   }
 }
 

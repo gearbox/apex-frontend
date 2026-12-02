@@ -22,15 +22,15 @@
 
   let panel: HTMLDivElement | undefined = $state();
   let opener: HTMLElement | null = null;
+  const FOCUSABLE =
+    'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
   onMount(() => {
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     void tick().then(() => {
       const target = initialFocusSelector
         ? panel?.querySelector<HTMLElement>(initialFocusSelector)
-        : panel?.querySelector<HTMLElement>(
-            'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), summary, [tabindex]:not([tabindex="-1"])',
-          );
+        : focusableElements()[0];
       (target ?? panel)?.focus();
     });
   });
@@ -40,14 +40,19 @@
   });
 
   function focusableElements(): HTMLElement[] {
-    return Array.from(
-      panel?.querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), summary, [tabindex]:not([tabindex="-1"])',
-      ) ?? [],
-    ).filter((element) => !element.hasAttribute('hidden'));
+    return Array.from(panel?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter(
+      (element) => element.closest('[hidden], [inert], dialog') === null,
+    );
+  }
+
+  /** A native dialog inside this sheet owns its own Tab cycle and Escape handling. */
+  function fromNestedDialog(target: EventTarget | null): boolean {
+    const nested = target instanceof Element ? target.closest('dialog') : null;
+    return nested !== null && panel?.contains(nested) === true;
   }
 
   function handleKeydown(event: KeyboardEvent) {
+    if (fromNestedDialog(event.target)) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();

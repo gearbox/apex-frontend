@@ -15,6 +15,7 @@ export function makeArtist(overrides: Partial<MockArtist> = {}): MockArtist {
     style_tags: [],
     global_avoid: [],
     performer_cast_member_id: null,
+    suno_voice_id: null,
     created_at: now,
     updated_at: now,
     ...overrides,
@@ -133,6 +134,7 @@ export function makeTrackAudio(overrides: Partial<MockTrackAudio> = {}): MockTra
     current_timeline_id: null,
     timeline_count: 0,
     timeline_complete: null,
+    storyboard_count: 0,
     created_at: now,
     updated_at: now,
     ...overrides,
@@ -186,8 +188,10 @@ export function makeRun(
     model_key: 'model_mock',
     result_plan_version_id: null,
     result_lyrics_version_id: null,
+    result_storyboard_id: null,
     warnings: [],
     memory_ids_used: [],
+    cast_member_ids_used: [],
     error_code: null,
     error_detail: null,
     llm_calls: 1,
@@ -252,6 +256,46 @@ export function makeSunoImportResult(
     plan_version: null,
     lyrics_version: null,
     created: false,
+    ...overrides,
+  };
+}
+
+export function makeSunoConnection(
+  overrides: Partial<components['schemas']['SunoConnectionOut']> = {},
+): components['schemas']['SunoConnectionOut'] {
+  return {
+    connected: false,
+    status: null,
+    scopes: null,
+    connected_at: null,
+    can_generate: false,
+    ...overrides,
+  };
+}
+export function makeSunoSong(
+  overrides: Partial<components['schemas']['SunoSongOut']> = {},
+): components['schemas']['SunoSongOut'] {
+  return {
+    id: 'song_mock',
+    title: 'Suno song',
+    duration_ms: 180000,
+    created_at: new Date().toISOString(),
+    has_lyrics: true,
+    image_url: null,
+    ...overrides,
+  };
+}
+export function makeSunoImportOut(
+  overrides: Partial<components['schemas']['SunoSongImportOut']> = {},
+): components['schemas']['SunoSongImportOut'] {
+  return {
+    audio: makeTrackAudio({ origin: 'suno', external: { provider: 'suno', ref: 'song_mock' } }),
+    documents: null,
+    timing_status: 'skipped',
+    timeline: null,
+    timing_counts: null,
+    reused_asset: false,
+    documents_missing: false,
     ...overrides,
   };
 }

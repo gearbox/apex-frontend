@@ -44,6 +44,7 @@ src/
 │   │   ├── legalRequired.ts       # Final-response 428 legal re-acceptance detector
 │   │   ├── types.ts               # Generated from backend OpenAPI schema
 │   │   └── schema.json            # Exported OpenAPI schema (source of truth)
+│   ├── integrations/              # sunoReturn.ts (pre-router capture), sunoErrors.ts (mapped copy)
 │   ├── product/                  # Runtime product profiles and build identity
 │   ├── navigation/               # Shared navigation destination registry
 │   ├── stores/
@@ -87,6 +88,7 @@ src/
 │   │   │   ├── Lightbox.svelte       # GalleryGroupDetail; lineage, aspect_ratio, content proxy
 │   │   │   └── InfiniteScrollSentinel.svelte
 │   │   ├── shared/
+│   │   │   ├── ConfirmDialog.svelte      # Focus-managed native confirmation dialog
 │   │   │   ├── ConfirmDeleteModal.svelte # Reusable danger confirmation dialog (z-index 200)
 │   │   │   ├── SwipeToDelete.svelte      # Mobile swipe-left gesture wrapper (touch events only)
 │   │   │   ├── ContextMenu.svelte        # Desktop right-click context menu (z-index 100)
@@ -111,6 +113,7 @@ src/
 │   │   ├── media/
 │   │   │   └── AudioPlayer.svelte          # Shared waveform and compact audio player
 │   │   └── studio/audio/                   # Track audio panel, add sheet, and upload source
+│   │       # TrackAudioSection.svelte owns the per-track flow; SunoAudioTab.svelte imports songs
 │   ├── media/
 │   │   ├── MediaAudio.svelte               # Native audio with protected-content recovery
 │   │   ├── nativeMediaRecovery.svelte.ts   # Shared native video/audio credential recovery
@@ -123,9 +126,11 @@ src/
 │   │   ├── feedback.ts               # Feedback list/detail queries and mutations
 │   │   ├── user.ts                   # userKeys, userStatsQueryOptions, changePassword/logoutAll/deleteAccount mutation options
 │   │   ├── legal.ts                  # Immutable version/current-alias legal query options
-│   │   └── studioTrackAudio.ts        # Track audio versions and scoped mutations
+│   │   ├── studioTrackAudio.ts        # Track audio versions and scoped mutations
+│   │   └── sunoLink.ts                # Suno connection, songs, import, and timing queries
 │   ├── studio/
-│   │   └── addAudioFlow.svelte.ts    # Page-owned upload/attach/current orchestration
+│   │   ├── addAudioFlow.svelte.ts    # Page-owned upload/attach/current orchestration
+│   │   └── sunoImportFlow.svelte.ts  # Per-user and track import/credit/retry state
 │   ├── legal/
 │   │   ├── exactDocuments.svelte.ts  # createExactDocuments(): exact-version prefetch gate for acceptance forms
 │   │   └── signupLegalForm.svelte.ts # Shared legal acceptance gate for password/OAuth signup
@@ -188,6 +193,10 @@ src/
 ### Audio
 
 Only one audio player owns playback at a time. Full players fetch waveform peaks only where a waveform is drawn; compact list rows use `preload="none"` and never request peaks. `MediaAudio` and `MediaVideo` share the native protected-content recovery controller. Library assets held by a studio track show their in-use pin and never show an expiry. Any studio write that creates or releases an asset hold calls `invalidateLibraryAssetMetadata`.
+
+### Suno link
+
+The Suno callback fragment is captured and stripped in `hooks.client.ts` before routing. `queries/sunoLink.ts` sends authorize with `credentials: 'include'`; do not request `generate` outside F2g. The per-track `studio/sunoImportFlow.svelte.ts` snapshots imports, requires the credit dialog before `confirm_download_credit`, and never aborts an in-flight import. `integrations/sunoReturn.ts` and `sunoErrors.ts` handle returns and messages; `TrackAudioSection.svelte` owns the import lifetime, `SunoAudioTab.svelte` supplies the source UI, and `ConfirmDialog.svelte` handles confirmations. The connected-services route is `/app/studio/integrations`.
 
 ### Layered Frontend Architecture
 

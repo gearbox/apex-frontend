@@ -2,7 +2,8 @@
   import { createInfiniteQuery, createQuery } from '@tanstack/svelte-query';
   import { projectsInfiniteQueryOptions } from '$lib/queries/studioProjects';
   import { artistsQueryOptions } from '$lib/queries/studio';
-  import { studioNewProject, studioProject } from '$lib/studio/paths';
+  import { sunoConnectionQueryOptions, sunoState } from '$lib/queries/sunoLink';
+  import { studioIntegrations, studioNewProject, studioProject } from '$lib/studio/paths';
   import { ROUTES } from '$lib/utils/routes';
   import { artistMonogram } from '$lib/studio/artists';
   import InfiniteScrollSentinel from '$lib/components/shared/InfiniteScrollSentinel.svelte';
@@ -11,6 +12,8 @@
   import { locale } from '$lib/stores/locale';
   const projects = createInfiniteQuery(projectsInfiniteQueryOptions);
   const artists = createQuery(artistsQueryOptions);
+  const connection = createQuery(sunoConnectionQueryOptions);
+  let connectionState = $derived(sunoState(connection));
   let items = $derived(projects.data?.pages.flatMap((page) => page.items) ?? []);
   let artistMap = $derived(
     new Map((artists.data?.items ?? []).map((artist) => [artist.id, artist.name])),
@@ -35,6 +38,11 @@
       <h1 class="font-display text-4xl font-bold text-text">{m.studio_title()}</h1>
       <p class="mt-3 text-text-muted">{m.studio_subtitle()}</p>
     </div>
+    {#if connectionState !== 'off' && connectionState !== 'loading'}
+      <a class="rounded-xl border border-border px-5 py-3" href={studioIntegrations()}
+        >{m.studio_integrations_link()}</a
+      >
+    {/if}
     <a class="rounded-xl bg-accent px-5 py-3 font-semibold text-bg" href={studioNewProject()}
       >{m.studio_new_project()}</a
     >

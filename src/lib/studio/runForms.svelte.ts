@@ -124,7 +124,7 @@ export class RunForms {
         autoFill: body.auto_fill,
       };
     }
-    delete this.failed[run.kind];
+    delete this.failed[body.kind];
     return structuredClone(body);
   }
 

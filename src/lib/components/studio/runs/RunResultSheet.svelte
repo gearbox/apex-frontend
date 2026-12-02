@@ -60,7 +60,7 @@
     enabled: Boolean(runId),
   }));
   let resultVersionId = $derived(
-    run.data?.status === 'succeeded'
+    run.data?.status === 'succeeded' && run.data.kind !== 'storyboard'
       ? run.data.kind === 'plan'
         ? run.data.result_plan_version_id
         : run.data.result_lyrics_version_id
@@ -189,7 +189,7 @@
   <Sheet ariaLabel={m.studio_run_result_title()} {onclose} panelClass="max-w-3xl">
     {#if run.isPending}
       <p role="status">{m.common_loading()}</p>
-    {:else if run.isLoadingError || !run.data}
+    {:else if run.isLoadingError || !run.data || run.data.kind === 'storyboard'}
       <h2 class="font-display text-xl font-semibold">{m.studio_run_unavailable_title()}</h2>
       <p class="mt-2 text-sm text-text-muted">{m.studio_run_unavailable()}</p>
       <button

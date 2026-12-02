@@ -205,7 +205,7 @@
 {/snippet}
 
 {#if surface === 'desktop'}
-  <section class="desktop-project-nav" aria-label={m.library_projects()}>
+  <div class="desktop-project-nav">
     <div class="desktop-project-header">
       <button
         type="button"
@@ -236,7 +236,7 @@
         {@render projectRows()}
       </div>
     {/if}
-  </section>
+  </div>
 {:else}
   <section class="mobile-project-nav" aria-labelledby="mobile-projects-heading">
     <div class="mobile-project-header">

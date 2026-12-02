@@ -29,9 +29,14 @@
   import { legalReacceptanceRequired } from '$lib/stores/legal';
   import { feedbackDialog } from '$lib/stores/feedbackDialog.svelte';
   import FeedbackDialog from '$lib/components/feedback/FeedbackDialog.svelte';
+  import { clearSunoReturn, takeSunoReturn } from '$lib/integrations/sunoReturn';
+  import { sunoReturnToast } from '$lib/integrations/sunoErrors';
+  import { sunoKeys } from '$lib/queries/sunoLink';
+  import { addToast } from '$lib/stores/toasts';
 
   let { children }: { children: Snippet } = $props();
   let checking = $state(true);
+  let sunoReturnHandled = false;
 
   const queryClient = useQueryClient();
   // Keeps the shared legal-navigation store in sync with the product's `/current` response.
@@ -46,6 +51,20 @@
     stopPendingPaymentStorageListener = startPendingPaymentsStorageListener();
     if (get(currentAuthStatus) === 'unknown') await initAuth();
     checking = false;
+  });
+
+  $effect(() => {
+    if (checking || $currentAuthStatus === 'unknown' || sunoReturnHandled) return;
+    sunoReturnHandled = true;
+    if ($currentAuthStatus !== 'authenticated') {
+      clearSunoReturn();
+      return;
+    }
+    const result = takeSunoReturn();
+    if (result) {
+      void queryClient.invalidateQueries({ queryKey: sunoKeys.connection() });
+      addToast(sunoReturnToast(result.outcome));
+    }
   });
 
   // SSE lifecycle — connect when authenticated, disconnect when not

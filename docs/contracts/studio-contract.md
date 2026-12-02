@@ -1,9 +1,9 @@
-# Frontend Contract — Media Project Studio (S1-P1 / S1-P1b / S1-P2a / S1-P2b / S1-P2c / S1-P3 / S2a / S3a / Suno link: Studio Foundation, Suno import, Planner and lyrics runs, Artist memories, Artist chat, Cast, Track audio, Timelines, Suno link)
+# Frontend Contract — Media Project Studio (S1-P1 / S1-P1b / S1-P2a / S1-P2b / S1-P2c / S1-P3 / S2a / S3a / Suno link / S2b: Studio Foundation, Suno import, Planner and lyrics runs, Artist memories, Artist chat, Cast, Track audio, Timelines, Suno link, Suno generation)
 
 > **Audience:** `gearbox/apex-frontend` (artists, studio projects, track editor, version history, Suno export and import).
-> **Backend source:** branches `feat/studio-foundation` (migration `055_studio_foundation`), `feat/studio-suno-import` (migration `056_studio_plan_schema_v2`, plan **schema v2**) `feat/studio-planner-runs` (migration `057_studio_runs`), `feat/studio-lyrics-runs` (migration `058_studio_run_inputs`), `feat/studio-artist-memories` (migration `059_studio_artist_memories`) and `feat/studio-artist-chat` (migration `060_studio_artist_chat`) and `feat/studio-cast` (migration `061_studio_cast_asset_holds`) and `feat/studio-track-audio` (migration `062_studio_track_audio`) and `feat/studio-timelines` (migration `063_studio_audio_timelines`) and `feat/studio-suno-link` (migration `064_suno_link`, §17).
+> **Backend source:** branches `feat/studio-foundation` (migration `055_studio_foundation`), `feat/studio-suno-import` (migration `056_studio_plan_schema_v2`, plan **schema v2**) `feat/studio-planner-runs` (migration `057_studio_runs`), `feat/studio-lyrics-runs` (migration `058_studio_run_inputs`), `feat/studio-artist-memories` (migration `059_studio_artist_memories`) and `feat/studio-artist-chat` (migration `060_studio_artist_chat`) and `feat/studio-cast` (migration `061_studio_cast_asset_holds`) and `feat/studio-track-audio` (migration `062_studio_track_audio`) and `feat/studio-timelines` (migration `063_studio_audio_timelines`) and `feat/studio-suno-link` (migration `064_suno_link`, §17) and `feat/studio-suno-generation` (migration `065_suno_generation`, §18).
 > **Authority:** `gen:api` (OpenAPI `schema.json`) is authoritative for **types**. This document is authoritative for **semantics**: limits, normalization, error codes, idempotency, the "current pair" rules and what the Suno export does and does not contain.
-> **Scope of this phase:** artists, a studio profile on a library project, tracks, versioned Plan / Lyrics documents, a deterministic Suno export and its inverse, a deterministic Suno-text import (§10). and — behind a separate switch — LLM **planner runs** that draft a plan, write lyrics or revise them (§11), grounded in an artist's **memories** (§12) — and, behind its own switch, an **artist chat** (§13): "interview your artist", whose answers you can turn into new memories. and a **cast** (§14): people and characters with labelled reference images that the library keeps for as long as they are used. and **track audio** (§15): your own finished tracks, uploaded as audio files and attached to a track as numbered versions, and **timelines** (§16): where each section and lyric line happens in an audio version, with LRC / SRT lyric files; and, behind its own switch, the **Suno link** (§17): a user's own Suno account, whose songs import into tracks with their lyrics, style and Suno's word timing. **No audio generation and no fan channels** — those arrive in later phases and will extend, not break, this contract.
+> **Scope of this phase:** artists, a studio profile on a library project, tracks, versioned Plan / Lyrics documents, a deterministic Suno export and its inverse, a deterministic Suno-text import (§10). and — behind a separate switch — LLM **planner runs** that draft a plan, write lyrics or revise them (§11), grounded in an artist's **memories** (§12) — and, behind its own switch, an **artist chat** (§13): "interview your artist", whose answers you can turn into new memories. and a **cast** (§14): people and characters with labelled reference images that the library keeps for as long as they are used. and **track audio** (§15): your own finished tracks, uploaded as audio files and attached to a track as numbered versions, and **timelines** (§16): where each section and lyric line happens in an audio version, with LRC / SRT lyric files; and, behind its own switch, the **Suno link** (§17): a user's own Suno account, whose songs import into tracks with their lyrics, style and Suno's word timing — and, behind one more switch, **Suno generation** (§18): songs made from a track's plan and lyrics on the user's own Suno credits. **No audio generation on Apex's own account and no fan channels** — those arrive in later phases and will extend, not break, this contract.
 
 ---
 
@@ -22,6 +22,7 @@
 - You can attach **your own audio** to a track (§15): upload the file to the library, then attach it as a numbered, labelled **audio version** (up to 20 per track). Like a cast reference it **pins** its library asset. Nothing costs tokens.
 - You can **time** an audio version (§16): mark when each plan section and, optionally, each lyric line happens, save it as immutable **timeline** versions, and export **LRC / SRT**. The server never invents a time. Free.
 - A user can **connect their own Suno account** (§17) and import a song from it into a track: its audio (`origin: "suno"`), its lyrics and style, and Suno's word timing as a timeline the user reviews before making it current. Free in Apex.
+- A user who also allows spending can **generate songs with Suno** (§18) from a track's plan and lyrics: two songs per request, listened to through Apex, and downloaded only when the user **keeps** one. Their Suno credits pay; free in Apex.
 - A plan has a track-level **`instrumental`** flag (independent of its sections and of the lyrics) and may have **no sections** at all (plan **schema v2**, §2.1).
 - Everything sits behind a feature flag: when studio is off for the product (or globally) **every** `/v1/studio/*` route answers `404`, even before authentication.
 
@@ -66,6 +67,7 @@ interface Artist {
   style_tags: string[];              // ≤ 40 × ≤ 60 — EXPORTED (vocal type, delivery …); an item that reads as a tempo ("120 BPM") is refused, see `reserved_tempo_tag` (§4)
   global_avoid: string[];            // ≤ 40 × ≤ 60 — EXPORTED into Suno's Exclude
   performer_cast_member_id: UUID | null; // the cast member who performs this artist (§14); null = none
+  suno_voice_id: string | null;      // the Suno voice generations use by default (§18); 1–64 of [A-Za-z0-9-], format-checked only
   created_at: ISODateTime;
   updated_at: ISODateTime;
 }
@@ -74,8 +76,9 @@ interface ArtistCreate {             // unknown fields → 400
   persona?: string | null; voice_notes?: string | null; default_language?: string | null;
   aesthetic_references?: string[]; style_tags?: string[]; global_avoid?: string[];
   performer_cast_member_id?: UUID | null;   // must be one of the caller's cast members, else 404 cast_member_not_found
+  suno_voice_id?: string | null;            // a Suno voice id (§18); a wrong shape → 400
 }
-type ArtistPatch = Partial<ArtistCreate>;   // omitted = keep; null clears persona/voice_notes/default_language/performer_cast_member_id
+type ArtistPatch = Partial<ArtistCreate>;   // omitted = keep; null clears persona/voice_notes/default_language/performer_cast_member_id/suno_voice_id
 
 // ----- artist memories (§12) -----------------------------------------------------------
 type MemoryStatus = "active" | "archived";
@@ -225,7 +228,7 @@ All paths are under `/v1/studio`; all need a bearer token and answer `404` when 
 | GET | `/projects/{id}/tracks` | 200 `Track[]` | ordered, not paginated (≤ 64) |
 | POST | `/projects/{id}/tracks` | 201 `Track` | appended; max **64** per project |
 | PUT | `/projects/{id}/tracks/order` | 200 `Track[]` | body `{track_ids}` — the exact set, in the new order; positions become `0..n-1` |
-| GET / PATCH / DELETE | `/tracks/{id}` | 200 `TrackDetail` / 200 `Track` / 204 | delete removes the track's versions too |
+| GET / PATCH / DELETE | `/tracks/{id}` | 200 `TrackDetail` / 200 `Track` / 204 | delete removes the track's versions too; `409 run_in_progress` (§11) or `409 suno_generation_in_progress` (§18) while work on the track is in progress |
 | GET | `/tracks/{id}/versions` | 200 page of `VersionSummary` | `?kind=plan\|lyrics`, `limit` 1–100 (30), newest first |
 | POST | `/tracks/{id}/versions` | **201** created / **200** replay | see §4 |
 | GET | `/versions/{id}` | 200 `PlanVersion \| LyricsVersion` | |
@@ -333,6 +336,8 @@ Version numbers are never reused: after deleting #3, the next version is #4.
 
 Every error is the unified envelope `{error, message, status_code, detail}`. `message` is static English text — use `error` for logic.
 
+When a wait is named, `Retry-After` (seconds) is sent; it and `X-RateLimit-*` are readable by the app's JavaScript cross-origin (`Access-Control-Expose-Headers`).
+
 | Status | `error` | When |
 |---|---|---|
 | 400 | `invalid_cursor` | malformed `cursor` |
@@ -356,6 +361,7 @@ Every error is the unified envelope `{error, message, status_code, detail}`. `me
 | 409 | `memory_limit_reached` | the artist already has 200 **active** memories (creating, or restoring an archived one, §12) |
 | 409 | `project_has_tracks` | disabling studio on a project with tracks |
 | 409 | `track_limit_reached` | 64 tracks |
+| 409 | `suno_generation_in_progress` | deleting a track that has a `queued` or `submitted` Suno generation (§18) |
 | 409 | `plan_required` | lyrics made current without a plan; a `lyrics` run with no plan to write for (§11) |
 | 409 | `lyrics_required` | a `revise_lyrics` run on a track with no lyrics (§11) |
 | 409 | `version_in_use_by_run` | deleting the input of a run in progress (§6) |
@@ -551,17 +557,18 @@ Other statuses: `404` (not your track, any product mismatch, studio off), `400` 
 
 ## 11. Planner runs
 
-A **run** is an asynchronous LLM job on a track. There are three kinds, one wire union on `kind`:
+A **run** is an asynchronous LLM job on a track. There are four kinds in the wire union on `kind`:
 
 | `kind` | What it does | Result |
 |---|---|---|
 | `plan` | the user writes a short *brief*; the model proposes a song structure | a new **plan** version |
 | `lyrics` | the model writes lyrics for a plan version | a new **lyrics** version |
 | `revise_lyrics` | the model rewrites whole sections and/or single lines of existing lyrics, following an instruction | a new **lyrics** version |
+| `storyboard` | the director cuts a music video to an audio version and complete timeline (§19) | a new **storyboard** version |
 
 In every case the server validates what the model returns **exactly as it would validate a document typed by the user**, and saves it as an **ordinary version** (`origin: "llm"`, never made current).
 
-> **Privacy — tell the user.** What a run sends to the **configured LLM provider**: the track title, the project concept, the artist (name, persona, voice notes, style tags, things to avoid, aesthetic references) and the **artist memories the run uses** (title, date, salience, themes, imagery and body: §12); for `plan` the brief and a short summary of the track's current plan; for `lyrics` the **whole plan** (title, idea, tempo, tags, every section with its delivery, tags and notes), the optional brief and the avoid words; for `revise_lyrics` the plan, the **current lyrics**, the targets, the instruction and the avoid words. Nothing else leaves the server; a run is never traced to any third-party observability service. The server never logs any of it.
+> **Privacy — tell the user.** What a run sends to the **configured LLM provider**: the track title, the project concept, the artist (name, persona, voice notes, style tags, things to avoid, aesthetic references) and the **artist memories the run uses** (title, date, salience, themes, imagery and body: §12); for `plan` the brief and a short summary of the track's current plan; for `lyrics` the **whole plan** (title, idea, tempo, tags, every section with its delivery, tags and notes), the optional brief and the avoid words; for `revise_lyrics` the plan, the **current lyrics**, the targets, the instruction and the avoid words. A `storyboard` run also sends audio timing and analysis summaries, the requested aspect ratio, and the selected cast's text fields (§19). Nothing else leaves the server; a run is never traced to any third-party observability service. The server never logs any of it.
 
 ### Gating
 
@@ -594,7 +601,7 @@ Content-Type: application/json
 
 - `brief`: 1–4000 characters. It is NFC-normalized like every studio string, and the 4000 limit is re-checked **after** normalization (`422 document_invalid`, issue `brief` `too_long_after_normalization`; a blank brief is `empty_after_normalization`).
 - `memory_ids` (≤ 50) and `auto_fill` exist on **every** kind and mean the same everywhere; see "Artist memories in a run" below and §12.
-- Unknown fields are refused (`400`) in every kind. `kind` is the discriminant: `plan`, `lyrics` or `revise_lyrics`.
+- Unknown fields are refused (`400`) in every kind. `kind` is the discriminant: `plan`, `lyrics`, `revise_lyrics` or `storyboard` (§19).
 - The response is a **`RunOut`** (below) with `status: "queued"`, `revision: 1`. `202` means "accepted"; the work happens in the background.
 
 #### `kind: "lyrics"` — write lyrics for a plan
@@ -693,7 +700,7 @@ The same `Idempotency-Key` with the same body returns the **same run** with `200
 | `422` | `document_invalid` | the body is invalid after normalization, an input cannot be used (the table above), or a pinned memory cannot be used (the memories table above) — `detail.issues` |
 | `429` | `run_rate_limited` | more than 30 runs accepted in the last hour (configurable). Every **accepted** run counts, however it ends (finished, failed, cancelled, refunded) and **whatever happens to it later: deleting the track, which removes its runs, does not give the allowance back** (a usage ledger the deletes do not reach). A replay of the same `Idempotency-Key` and a `402` count nothing |
 
-`409 run_in_progress` is also what `DELETE /v1/studio/tracks/{id}` answers while the track has an active run (a finished run never blocks a delete; deleting the track removes its runs).
+`409 run_in_progress` is also what `DELETE /v1/studio/tracks/{id}` answers while the track has an active run (a finished run never blocks a delete; deleting the track removes its runs). A Suno generation in progress blocks the delete with its own code, `suno_generation_in_progress` (§18).
 
 ### `RunOut`
 
@@ -706,6 +713,8 @@ The same `Idempotency-Key` with the same body returns the **same run** with `200
   "price_tokens": 1, "model_key": "grok",   // the operator's `LLM_MODELS` key, informational
   "result_plan_version_id": null,     // set when a plan run succeeded
   "result_lyrics_version_id": null,   // set when a lyrics / revise_lyrics run succeeded
+  "result_storyboard_id": null,       // set when a storyboard run succeeded
+  "cast_member_ids_used": [],         // set from the director's cast snapshot at claim
   "warnings": [],                     // [{ "code", "path", "count" }] (path / count null when they do not apply)
   "memory_ids_used": [],              // artist memories the model was given, in prompt order — ids only
   "error_code": null,                 // set when failed (table below)
@@ -1029,7 +1038,7 @@ A reply you stopped *listening* to is **not** a failure: it completes and is cha
 
 ## 14. Cast
 
-A **cast member** is a person, character or performer you keep reference images for. Each member has an optional `description` and a short `appearance` descriptor, up to **12 references** — labelled images from your library — and up to **12 looks**: named subsets of its references ("stage", "1980s", "bald"). Nothing here costs tokens, and **no LLM sees the cast yet** (the planner, chat and runs ignore it; a later phase will use it for video shots).
+A **cast member** is a person, character or performer you keep reference images for. Each member has an optional `description` and a short `appearance` descriptor, up to **12 references** — labelled images from your library — and up to **12 looks**: named subsets of its references ("stage", "1980s", "bald"). Cast management is free. The storyboard director uses the selected cast's text at claim (§19).
 
 ### What a reference does to its asset (read this before building the UI)
 
@@ -1392,7 +1401,7 @@ An audio version or timeline of another user or product, and an unknown one, are
 
 ### Deleting
 
-- A **timeline**: refused while it is current (`409 timeline_is_current`: switch or clear the pointer first) or while other timelines name it as their parent (`409 timeline_has_children`: delete the leaves first). Version numbers are never reused.
+- A **timeline**: refused while it is current (`409 timeline_is_current`: switch or clear the pointer first) or while other timelines name it as their parent (`409 timeline_has_children`: delete the leaves first). Version numbers are never reused. Storyboard citations and active director runs also block deletion (§19).
 - An **audio version** (§15) takes **all** its timelines with it, current one included; so does deleting its track. Warn using `timeline_count`.
 - A plan or lyrics version cannot be deleted while an audio version links it (`409 version_has_audio`), so a timeline never loses its documents.
 - The audio version's **plan / lyrics links are frozen** while it has any timeline (`409 audio_has_timelines`, §15). Delete every timeline to change them, or attach the file again.
@@ -1454,7 +1463,7 @@ Carry me home
 
 ## 17. Suno link
 
-A user connects **their own suno.com account**, browses their Suno library and **imports a song into a track**: its audio as an audio version, its lyrics and style as plan and lyrics versions, and its word timing as a timeline. Apex is registered with Suno under the name **"Synthara"**; Apex itself charges nothing (a Suno **download credit**, if any, is spent at Suno, and only after the user confirms). Apex sends Suno only ids and the sign-in exchange, never the user's content.
+A user connects **their own suno.com account**, browses their Suno library and **imports a song into a track**: its audio as an audio version, its lyrics and style as plan and lyrics versions, and its word timing as a timeline. Apex is registered with Suno under the name **"Synthara"**; Apex itself charges nothing (a Suno **download credit**, if any, is spent at Suno, and only after the user confirms). For everything in this section Apex sends Suno only ids and the sign-in exchange, never the user's content; **generating** songs (§18) does send the content to be sung.
 
 ### Gating
 
@@ -1464,14 +1473,15 @@ A user connects **their own suno.com account**, browses their Suno library and *
 
 Suno's redirect back is a top-level browser navigation, which carries no `Authorization` header, so connecting is two steps:
 
-1. `POST /v1/integrations/suno/authorize` with the user's bearer token, body `{"return_to"?: "/some/app/path"}` (a same-origin path; `400 invalid_return_to` otherwise), **with `credentials: "include"`**: the response sets an `apex_oauth_tx` cookie that binds the flow to this browser. Send it to the **same host as the callback** (`SUNO_REDIRECT_URI`), or the cookie will not come back. → `200 {"authorization_url": "https://…"}` (`503 suno_unavailable` if Suno cannot be reached).
+1. `POST /v1/integrations/suno/authorize` with the user's bearer token, body `{"return_to"?: "/some/app/path", "generate"?: boolean}` (`return_to` is a same-origin path, `400 invalid_return_to` otherwise; `generate: true` also asks to allow spending Suno credits, §18), **with `credentials: "include"`**: the response sets an `apex_oauth_tx` cookie that binds the flow to this browser. Send it to the **same host as the callback** (`SUNO_REDIRECT_URI`), or the cookie will not come back. → `200 {"authorization_url": "https://…"}` (`503 suno_unavailable` if Suno cannot be reached).
 2. Navigate the browser there (`window.location.assign`). The user approves on suno.com.
 
-Suno sends the browser back to Apex, which always answers with a redirect to your app: `<app>` + `return_to` (default **`/studio/integrations`**) with a **fragment**:
+Suno sends the browser back to Apex, which always answers with a redirect to your app: `<app>` + `return_to` (default **`/app/studio/integrations`**) with a **fragment**:
 
 | Fragment | Meaning |
 |---|---|
 | `#suno=connected` | connected |
+| `#suno=connected&suno_generate=denied` | (`generate: true` only) connected, but spending was not allowed: imports work, generating does not |
 | `#suno_error=access_denied` | the user declined (or Suno refused) |
 | `#suno_error=suno_scope_denied` | access was granted without library and download permission: nothing is stored; connect again and allow both |
 | `#suno_error=invalid_state` | the flow expired or was already used (also a reload of the callback): start again |
@@ -1488,6 +1498,7 @@ interface SunoConnection {              // GET /v1/integrations/suno  (Cache-Con
   status: "active" | "reauth_required" | null;   // reauth_required: it no longer works; connect again
   scopes: string | null;                // as Suno granted them (it may add some, e.g. "visuals")
   connected_at: ISODateTime | null;
+  can_generate: boolean;                // the grant includes "credits:spend" (§18)
 }
 ```
 
@@ -1532,6 +1543,7 @@ interface SunoSongImportResult {
   timing_counts: { lines_timed: number; lines_untimed: number; words_dropped: number } | null;
                                         // set for "complete" and "unmatched" only
   reused_asset: boolean;                // the file was already in the library: nothing was downloaded
+  documents_missing: boolean;           // only when keeping a generated song (§18); false here
 }
 ```
 
@@ -1549,7 +1561,7 @@ interface SunoSongImportResult {
 
 **The two "send it again" answers** (always with the **same body**, plus the confirmation once given):
 
-- `409 suno_download_requires_credit` (`detail: {"confirm_field": "confirm_download_credit"}`): downloading this song would spend one of the user's Suno download credits. **Ask the user**; if they agree, send the request with `confirm_download_credit: true`. Never set it without asking. Keep it `true` on any resend that follows.
+- `409 suno_download_requires_credit` (`detail: {"confirm_field": "confirm_download_credit", "download_credits_remaining"?: number}`, the second when Suno says how many are left): downloading this song would spend one of the user's Suno download credits. **Ask the user**; if they agree, send the request with `confirm_download_credit: true`. Never set it without asking. Keep it `true` on any resend that follows.
 - `409 suno_processing` (`Retry-After: 10`): Suno is still preparing the file. Wait and send again.
 
 **Reuse:** if any of your tracks already has this song, its stored file is attached again (`reused_asset: true`): no download, no second credit. **The audio** is stored like any upload (§15): tags and pictures removed, same format and duration rules, and the same typed `422`s (`audio_format_not_supported`, `invalid_audio`, `audio_duration_out_of_range`, …); `502 upstream_error` / `503 service_unavailable` if storage or processing fails.
@@ -1618,3 +1630,399 @@ Also possible on the import: `404 not_found` (not your track), `409 audio_versio
 - Treat the import as one long request (a download and audio processing): show progress, keep the button disabled, and resend only on the two answers above (or after a network error: it is safe, see replay).
 - After an import with `documents: "import"`, refetch the track: its current plan and lyrics changed.
 - Offer "Fetch timing" on `suno` audio versions that link lyrics and have no timeline.
+
+---
+
+## 18. Suno generation
+
+A user who connected Suno **and allowed spending** generates songs **from a track's plan and lyrics**, on **their own Suno credits**. Every request makes **two songs**, which appear as **song versions** of the track — candidates, not audio versions. The user **listens** to them through Apex (nothing is downloaded or stored), then **keeps** the one they like: only then is it downloaded (a Suno **download credit**, after they confirm) and becomes an audio version linked to the exact plan and lyrics it was made from, with Suno's timing. Free in Apex.
+
+**What leaves Apex:** the rendered title, style (the plan's and the artist's tags, and the tempo), styles to avoid and lyrics (with section headers and delivery rows), plus `model`, `vocal_gender` and `voice_id` — sent only on the user's request, only to their own Suno account.
+
+### Gating
+
+`SUNO_GENERATION_ENABLED` (default **off**) on top of the Suno link (§17) and the studio (§1). When any of the three is off, every route below answers `404`, even before authentication, and `authorize {generate: true}` answers `404`. Hide the generation UI on a `404` from `GET /v1/integrations/suno/account`. Mutations are legal-enforced.
+
+### Allowing spending (consent upgrade)
+
+Generating needs Suno's `credits:spend` permission, which is **never** asked for on an ordinary connection. To allow it, connect again (§17) with `generate: true`:
+
+```
+POST /v1/integrations/suno/authorize   {"generate": true, "return_to"?: …}
+```
+
+The callback redirects with `#suno=connected` when connected. If the user allowed the import permissions but **declined spending**, the account is still connected (imports work) and the fragment is `#suno=connected&suno_generate=denied`. `SunoConnection.can_generate` says whether spending is allowed; offer "Allow generating" (the same two steps with `generate: true`) when it is `false`. Connecting again replaces the link (§17).
+
+### Account and voices
+
+Both `Cache-Control: no-store`, passed through, never stored. Errors: `409 suno_not_connected` / `suno_reauth_required`, `403 suno_access_not_enabled`, `429 suno_rate_limited`, `503 suno_unavailable`.
+
+```ts
+interface SunoAccount {                       // GET /v1/integrations/suno/account
+  plan_name: string;
+  credits_remaining: number;                  // song-generation credits
+  download_credits_remaining: number;         // keeping a song may spend one
+  monthly_limit: number;
+  allowed_models: string[];                   // the `model` values you may send
+  can: {
+    generate_custom: boolean;                 // the plan allows it AND the link has credits:spend
+    advanced_controls: boolean;               // styles to avoid, vocal_gender
+    voices: boolean;
+    download: boolean;
+  };
+}
+interface SunoVoicePage {                     // GET /v1/integrations/suno/voices
+  items: { id: string; name: string; image_url: string | null; is_owned: boolean }[];
+  next_cursor: string | null;                 // opaque; anything else sent back is 400 invalid_cursor
+}
+```
+
+`voices?collection=own|loved&cursor&limit&query` (`collection` default `own`; `limit` 1–50, default 20; `query` 1–200 matches a name within the collection, or a voice's id). Offer voices for an artist's `suno_voice_id` (§2) and for a request's `voice_id` from this list only.
+
+### Submit
+
+`POST /v1/studio/tracks/{id}/suno-generations` with a required **`Idempotency-Key`** header (1–128 characters).
+
+```ts
+interface SunoGenerationCreate {              // unknown fields → 400
+  plan_version_id?: UUID | null;              // the pair, as the Suno export takes it (§8): none = the current pair;
+  lyrics_version_id?: UUID | null;            //   a plan alone = no lyrics; lyrics alone = the current plan with them
+  model?: string | null;                      // ^[a-z0-9][a-z0-9.-]{0,31}$; one of allowed_models
+  vocal_gender?: "male" | "female" | null;
+  voice_id?: string | null;                   // omitted = the artist's default voice; null = no voice
+}
+```
+
+**`202`** with the queued `SunoGeneration`; **`200`** when the key replays an earlier submit with the same track and body (as sent: omitting `voice_id` and sending `null` are different bodies); the same key with anything else is `409 idempotency_conflict`. A replay is answered even if the link was disconnected since. The server renders and **freezes** what it will send now: later edits to the plan, lyrics or artist change nothing. The request never calls Suno; Apex submits and polls in the background, **with the page closed too**.
+
+**Voice rules.** Omitted `voice_id`: the project artist's `suno_voice_id`, if any. `null`: no voice. Suno takes a voice **or** a `vocal_gender`: with an artist that has a voice, send `voice_id: null` to use a gender (`422 suno_voice_and_vocal_gender` otherwise). An **instrumental** plan takes **no vocals** (Suno **sings** whenever it is given a voice): the artist's voice is not applied to it, and a named `voice_id` or a `vocal_gender` is `422 suno_vocals_on_instrumental`, with `detail: {"field": "voice_id" | "vocal_gender"}` (`voice_id` when both are sent).
+
+**Refused before anything is sent or counted** (in this order): a conflicting key (a replay is answered at this step, before any other refusal), the connection (`suno_not_connected`, `suno_reauth_required`, `suno_scope_required` with `detail.scope`), the limits, the pair (`plan_required`, `not_found`, `lyrics_incompatible_with_plan`, §8), a field Suno would be sent that is over its limit (`422 suno_fields_over_limit`, `detail.fields` of `title` / `style` / `exclude` / `lyrics`: show the export's counts, §8), a song that is not instrumental without a single lyric line (`422 suno_lyrics_required`; section headers alone are not lyrics), the voice rules, and the song cap.
+
+**Limits:** **20** generations per user per hour (`429 suno_generation_limit`, `Retry-After: 3600`; deleting nothing resets it), at most **3** queued or submitted at once (`409 suno_generation_busy`), and at most **100** song versions per track, counting the two each queued generation will make (`409 suno_song_limit_reached`: dismiss some).
+
+### Generations and songs
+
+```ts
+type SunoGenerationStatus = "queued" | "submitted" | "succeeded" | "failed";
+type SunoSongStatus = "pending" | "streaming" | "complete" | "error";
+
+interface SunoGeneration {
+  id: UUID;
+  track_id: UUID;
+  status: SunoGenerationStatus;
+  error_code: SunoGenerationErrorCode | null; // set exactly when failed (below)
+  detail: { suno_code: string } | null;        // Suno's own code behind suno_request_refused, when it has one
+  plan_version_id: UUID | null;                // what it was made from; null once deleted
+  lyrics_version_id: UUID | null;              // null for no lyrics, or once deleted
+  model: string | null; vocal_gender: "male" | "female" | null; voice_id: string | null;
+  voice_source: "artist" | "request" | "none";
+  created_at: ISODateTime;
+  submitted_at: ISODateTime | null;
+  finished_at: ISODateTime | null;
+  songs: SunoSongVersion[];                    // Suno's order; empty until Suno accepts
+}
+interface SunoSongVersion {
+  id: UUID;
+  generation_id: UUID;
+  position: number;                            // 0, 1
+  status: SunoSongStatus;
+  title: string | null;
+  duration_ms: number | null;                  // once complete
+  image_url: string | null;                    // loaded by the browser from Suno
+  song_url: string | null;                     // "Open in Suno"
+  stream_url: string | null;                   // "/v1/content/suno-songs/{id}" while streaming or complete
+  kept_audio_id: UUID | null;                  // this track's audio version kept from the song
+}
+```
+
+The text that was sent is never returned. The routes (`Cursor` pages newest first; `limit` 1–50, default 20):
+
+| Method | Path | Success |
+|---|---|---|
+| GET | `/v1/studio/tracks/{id}/suno-generations?cursor&limit` | `200 CursorPage<SunoGeneration>` (`400 invalid_cursor`, `404 not_found`) |
+| GET | `/v1/studio/suno-generations/{id}` | `200 SunoGeneration` (`404 not_found`) |
+
+**Lifecycle:** `queued → submitted → succeeded | failed`, or `queued → failed`. `succeeded` when every song settled and at least one is `complete`; `failed` otherwise. A submit that fails for a passing reason is retried for up to **10 minutes** after the request (the same input under the same key, so a retry never pays twice); a submitted generation that has not settled after **15 minutes** fails `suno_generation_timeout`. **A failed generation keeps its songs:** Suno made them on the user's credits and they are in the user's Suno library. A song can finish after its generation timed out; keeping it still works (below).
+
+**`error_code` values** (`SunoGenerationErrorCode`):
+
+| `error_code` | Meaning |
+|---|---|
+| `suno_insufficient_credits` | not enough Suno credits |
+| `suno_feature_not_on_plan` | a requested feature (advanced controls, a voice, a model) is not on the user's Suno plan |
+| `suno_model_not_allowed` | the model is unknown or not on the plan (reserved: until Suno's code for it is recorded, this reads `suno_request_refused`) |
+| `suno_voice_not_found` | Suno does not know the voice (e.g. deleted on suno.com): choose another |
+| `suno_voice_not_ready` | the voice is still processing (reserved, like `suno_model_not_allowed`) |
+| `suno_request_refused` | Suno refused the request; `detail.suno_code` when it gave a code |
+| `suno_rate_limited` | Suno kept limiting requests for the whole retry window |
+| `suno_unavailable` | Suno kept failing for the whole retry window |
+| `suno_reauth_required` | the connection stopped working: connect again |
+| `suno_not_connected` | the account was disconnected |
+| `suno_scope_required` | the connection no longer allows spending: connect with `generate: true` |
+| `suno_generation_failed` | Suno failed both songs |
+| `suno_generation_timeout` | not submitted within the retry window, or not finished within 15 minutes (a song may still finish: try keeping it) |
+| `internal_error` | an unexpected error in Apex |
+
+### Event: `studio.suno_generation.updated`
+
+On the user's SSE channel after every committed change of a generation or its songs:
+
+```ts
+{ generation_id: UUID; track_id: UUID; status: SunoGenerationStatus; revision: number;
+  error_code: SunoGenerationErrorCode | null; songs: { id: UUID; status: SunoSongStatus }[] }
+```
+
+Ids and statuses only. Apply a frame only when its `revision` is greater than the cached one, then refetch the generation for titles and links (delivery is lossy; polling `GET /v1/studio/suno-generations/{id}` is the fallback).
+
+### Listening
+
+`GET /v1/content/suno-songs/{id}` — the `stream_url`. A **same-origin content route**: the content cookie authenticates `<audio src="…">` (no header needed; a bearer token works too). It passes Suno's stream through with your `Range` (`200` or `206`), `Cache-Control: private, no-store`, inline with no file name. Nothing is stored. A song is playable while `streaming` — before Suno finishes it. Errors before the first byte use the normal envelope: `404 not_found` (not your song version), `404 suno_song_not_found` (Suno no longer has it), `409 suno_song_not_ready`, `409 suno_not_connected` / `suno_reauth_required`, `429 suno_rate_limited`, `503 suno_unavailable`. `song_url` opens the song's page on suno.com.
+
+### Keeping a song
+
+`POST /v1/studio/suno-songs/{id}/keep` with `{timing?: boolean = true, confirm_download_credit?: boolean = false}`.
+
+It is **the Suno song import** (§17) with the generation's plan and lyrics, and **answers exactly as it does**: `201 SunoSongImportResult` (`documents: null`), `200` when the track already has the song, and every import error — in particular the two "send it again" answers:
+
+- `409 suno_download_requires_credit` (`detail.confirm_field`, `detail.download_credits_remaining`): a generated song **costs one download credit the first time**. **Ask the user**, showing the remaining credits, then resend with `confirm_download_credit: true`. A song is paid once.
+- `409 suno_processing` (`Retry-After`): send the same body again.
+
+The audio version links **exactly the plan and lyrics the song was made from** (not the track's current pair, which keeping does not change), with Suno's timing as an `aligner` timeline, never current (§17 "Timing"). If those versions were deleted since, the song is still kept, `documents_missing: true` (and `timing_status: "skipped"` without lyrics): say so. Without its plan the audio links nothing; without its lyrics, the plan only.
+
+While a generation is active, only a `complete` song can be kept (`409 suno_song_not_ready`); after it finished or failed, a song Apex last saw unfinished may be kept if Suno has finished it (else the same `409`). A kept song shows `kept_audio_id`. Kept songs count as Suno imports (§17's hourly limit).
+
+### Dismissing a song
+
+`DELETE /v1/studio/suno-songs/{id}` → `204`. Removes the song version from the track; **the song stays in the user's Suno library**, and an audio version kept from it stays. `409 suno_song_pending` while its generation is `queued` or `submitted`; `404 not_found`. Dismissing the last song of a finished generation removes the generation too.
+
+### Deleting a track
+
+`DELETE /v1/studio/tracks/{id}` answers **`409 suno_generation_in_progress`** while the track has a `queued` or `submitted` generation: Suno is making its songs, or already has, on the user's credits, so they are never removed along with the track. Tell the user to **wait for the songs** (it is a different code from `run_in_progress`, the planner's, §11); the lifecycle deadlines above end every generation, as long as Apex's generation worker is running. A `succeeded` or `failed` generation never blocks: it and its song versions go with the track, as audio versions do, and **the songs stay in the user's Suno library**.
+
+### Request errors
+
+| `error` | Status | When | `Retry-After` |
+|---|---|---|---|
+| `idempotency_key_required` | 400 | submit without a usable key | |
+| `suno_not_connected` | 409 | no connection | |
+| `suno_reauth_required` | 409 | connect again | |
+| `suno_scope_required` | 409 | spending not allowed (`detail: {"scope": "credits:spend"}`) | |
+| `idempotency_conflict` | 409 | the key was used with another request | |
+| `suno_generation_limit` | 429 | more than 20 generations in an hour | 3600 |
+| `suno_generation_busy` | 409 | 3 generations are already active | |
+| `suno_song_limit_reached` | 409 | the track has no room for two more songs (`detail.limit`) | |
+| `suno_fields_over_limit` | 422 | `detail.fields` are longer than Suno takes | |
+| `suno_lyrics_required` | 422 | not instrumental, and no lyric line | |
+| `suno_voice_and_vocal_gender` | 422 | a voice and a vocal gender | |
+| `suno_vocals_on_instrumental` | 422 | a voice or a vocal gender for an instrumental plan (`detail.field`: `voice_id` \| `vocal_gender`) | |
+| `suno_song_not_ready` | 409 | keep or listen: Suno has not finished (or failed) the song | |
+| `suno_song_pending` | 409 | dismiss while the generation is active | |
+| `suno_generation_in_progress` | 409 | delete a track while one of its generations is active | |
+
+Also from the pair: `404 not_found`, `409 plan_required`, `409 lyrics_incompatible_with_plan` (§8). Keeping also answers every §17 import error.
+
+### Notes for the UI
+
+- **Show the credits** (`GET …/account`): song credits before generating, download credits before keeping.
+- **Ask before spending a download credit** — never send `confirm_download_credit: true` on your own.
+- Say that **dismissed songs stay in the user's Suno library** (Apex only forgets them).
+- Generation takes about a minute: show the queued and submitted states, let the user leave the page, and play a song as soon as it is `streaming`.
+- Offer `model` from `allowed_models`, and the vocal gender only when `can.advanced_controls`. With a voice chosen (or an artist's default), disable the gender or send `voice_id: null`. For an instrumental plan, offer neither a voice nor a gender.
+- After `documents_missing: true`, say that the plan or lyrics the song was made from were deleted.
+- While a track has a queued or submitted generation, say that it cannot be deleted until the songs arrive; before deleting a track with finished ones, say that songs not kept disappear from Apex and stay in the Suno library.
+
+---
+
+## 19. Storyboards
+
+A storyboard is an immutable shot list for one audio version and one of that audio version's
+complete timelines. The timeline defines the plan and lyrics used to cut the shots. An audio
+version's response includes `current_storyboard_id` and `storyboard_count`, including in
+`TrackDetail.current_audio`.
+
+### Audio analysis
+
+| Method | Path | Success |
+|---|---|---|
+| GET | `/v1/studio/audio/{audio_id}/analysis` | `200` with the stored analysis |
+| POST | `/v1/studio/audio/{audio_id}/analysis/imports/suno` | `201` insert, `200` replacement or replay, `202` partial |
+
+Both routes require Studio and authentication and send `Cache-Control: no-store` on success. The
+import also requires the Suno link feature and the user's connected account. The request has no
+body. Analysis is fetched only on this explicit request, at no token cost. Audio versions sharing
+the same library asset share its cached analysis. Re-import replaces the analysis in place when
+its normalized contents change.
+
+```ts
+interface AudioAnalysis {
+  source: "suno" | "apex";  // S4-BT will add Apex as a writer
+  bpm: number | null;
+  time_signature: number | null;  // beats per bar
+  key: string | null;
+  beats: { t_ms: number; bar: number }[];
+  sections: { start_ms: number; end_ms: number; label: string }[];
+  dropped_beats: number;
+  dropped_sections: number;
+  partial: boolean;
+  created_at: ISODateTime;
+}
+```
+
+Times are rounded to milliseconds. Beats must increase strictly. Beats outside the audio and
+sections with out-of-range or empty spans are dropped and counted. Section labels are limited to
+40 characters. A downbeat has `bar == 1`, regardless of meter.
+
+Suno computes the beats (with the tempo, meter and key) and the sections (with the song's
+duration) separately, and serves each as soon as it is ready. When Suno is still processing but
+supplies beats or sections, the import stores the available parts and returns `partial: true`.
+A partial import may have beats and no sections, and a later import completes it. When Suno
+cannot compute the sections, the completed analysis has beats and no sections, and is stored
+with `partial: false`.
+
+| Error | Status | Condition |
+|---|---|---|
+| `audio_version_not_found` | 404 | The audio is missing or outside the caller's scope |
+| `analysis_not_found` | 404 | No cached analysis for this audio |
+| `audio_not_from_suno` | 409 | The audio version has no Suno source |
+| `suno_analysis_processing` | 409 | Suno has neither part ready yet. Retry after 30 seconds |
+| `suno_analysis_unavailable` | 422 | Suno has no analysis, or it finished without usable beats or sections |
+| `suno_analysis_mismatch` | 422 | Suno reports a duration more than 1 s from the file's. Nothing is stored |
+
+Shared Suno errors and retry headers are as in §17.
+
+### The document
+
+```ts
+interface StoryboardDocument {
+  aspect_ratio: "16:9" | "9:16" | "1:1";
+  style?: string | null;                       // 600 characters
+  scenes: {                                   // 1–48
+    id: UUID;
+    title: string;                            // 1–120 characters
+    setting?: string | null;                   // 600 characters
+    section_id?: UUID | null;                   // a section of the timeline's plan
+    shots: {                                  // 1–40 per scene, 300 total
+      id: UUID;
+      start_ms: number;
+      end_ms: number;
+      description: string;                    // 1–1,500 characters
+      camera?: string | null;                  // 200 characters
+      cast?: { cast_member_id: UUID; look_id?: UUID | null }[]; // at most three
+      render?: "references";                  // default
+    }[];
+  }[];
+}
+```
+
+IDs are unique across scenes and shots. A shot lasts 500–30,000 ms and stays within the
+audio duration. Shots are ordered and may touch across scene boundaries. `is_complete` means
+they cover the whole audio exactly. Gaps are permitted on a version created by the user.
+Cast references are checked when writing a new version. A look must belong to its referenced
+member. Cast members and looks can still be edited or removed afterwards.
+
+The API reports all semantic validation issues in `422 document_invalid`, each with a path and
+code. Timing and identity codes are `duplicate_id`, `shot_out_of_range`, `shot_too_short`,
+`shot_too_long`, `shot_order`, `shot_overlap` and `unknown_section`. Cast codes are
+`cast_member_not_found`, `cast_look_not_found` and `duplicate_cast`. The document limit is
+256 KiB of normalized JSON (`document_too_large`). The total shot limit reports
+`too_many_shots`. Text is normalized before storing and rechecked for
+`empty_after_normalization`, `too_long_after_normalization` and `invalid_character`.
+
+### Versions and routes
+
+| Method | Path | Success |
+|---|---|---|
+| GET | `/v1/studio/audio/{audio_id}/storyboards` | `200` paginated summaries, newest version number first |
+| POST | `/v1/studio/audio/{audio_id}/storyboards` | `201` new version, `200` identical sibling |
+| PUT | `/v1/studio/audio/{audio_id}/storyboards/current` | `200` updated `TrackAudio` |
+| GET | `/v1/studio/storyboards/{storyboard_id}` | `200` full storyboard |
+| DELETE | `/v1/studio/storyboards/{storyboard_id}` | `204` |
+
+List parameters are `limit` (1–50, default 30) and an opaque `cursor`. Create takes
+`{content, timeline_id, parent_id?, make_current?}`. The timeline and parent must belong
+to this audio. `make_current` defaults to false and is honored on replay. The current route
+takes `{storyboard_id}`, with `null` clearing selection. A summary has `id`, `audio_version_id`,
+`timeline_id`, `version_number`, `parent_id`, `origin` (`user` or `director`), `is_complete`,
+`shot_count`, `duration_ms` and `created_at`. Detail also includes `content`.
+
+| Error | Status | Condition |
+|---|---|---|
+| `storyboard_not_found` | 404 | Missing or out-of-scope storyboard or parent |
+| `timeline_not_found` | 404 | Missing or out-of-scope timeline |
+| `timeline_incomplete` | 409 | The cited timeline is incomplete |
+| `storyboard_limit_reached` | 409 | This audio already has 50 storyboard versions. `detail.limit` is 50 |
+| `storyboard_is_current` | 409 | Clear or change the current storyboard before deleting it |
+| `storyboard_has_children` | 409 | Delete descendants first |
+| `timeline_has_storyboards` | 409 | The timeline is cited by storyboard versions. `detail.count` is their number |
+| `audio_in_use_by_run` / `timeline_in_use_by_run` | 409 | An active director run uses that audio or timeline |
+
+Deleting the audio version removes its timelines and storyboards together. Users edit shot
+timings directly in milliseconds.
+
+### Director run
+
+Submit through `POST /v1/studio/tracks/{track_id}/runs` with an `Idempotency-Key` and the §11
+run guards, quotas, billing, status and SSE behavior.
+
+```ts
+interface StoryboardRunRequest {
+  kind: "storyboard";
+  brief: string;                              // 1–4,000 characters
+  aspect_ratio?: "16:9" | "9:16" | "1:1";       // 16:9 by default
+  audio_version_id?: UUID | null;             // defaults to the track's current audio
+  timeline_id?: UUID | null;                   // defaults to the audio's current timeline
+  cast_member_ids?: UUID[] | null;             // up to six distinct owned members
+  memory_ids?: UUID[];
+  auto_fill?: boolean;                        // true by default
+}
+```
+
+Omitting `cast_member_ids` or passing `null` selects the artist's linked performer, when available.
+An empty array selects no cast. A listed id that is not one of your cast members is
+`422 document_invalid` (`cast_member_ids[i]`, `cast_member_not_found`), and a member named a
+second time is `duplicate_cast` at that position. Intake checks the audio, complete timeline, linked plan and
+optional lyrics, cast and memory pins before reserving a token. Missing default audio or timeline
+returns `409 track_has_no_audio` or `409 audio_has_no_timeline`. Audio shorter than 500 ms returns
+`409 audio_too_short_for_storyboard` with `detail.min_ms: 500`, before a run row or reservation is
+created.
+
+| Error | Status | Condition |
+|---|---|---|
+| `audio_too_short_for_storyboard` | 409 | Audio is shorter than the 500 ms minimum shot. `detail.min_ms` is 500 |
+
+The director sees the song plan, timed lyrics, available audio analysis, artist, concept,
+selected memories and cast text (names, descriptions, appearance notes, look names and reference
+labels), and the brief. It selects from server-provided cuts made from section and lyric-line
+starts, analysis section starts, downbeats, and the audio endpoints. Nearby points merge with
+their reasons, preserving reviewed section boundaries. A `fill` reason marks an even, server-owned
+time point added where music offers no cut for a while. The director's cut notes include each
+point's reasons; the model chooses from the menu and cannot invent a time. Downbeat-only points are
+thinned toward a 400-point target. Then fill points split any remaining gap over 8 seconds, aiming
+for 4-second spacing. All other points are retained, so a timeline with more than 400 required
+points can exceed the target.
+
+The run has a 180-second default deadline and a three-call cap. On success,
+`Run.result_storyboard_id` points to a complete storyboard with `origin: "director"`.
+Its timeline is the resolved run input. Its parent is the current storyboard at claim,
+or it is a root if none is selected. If that parent is deleted during the run, the result
+uses the current storyboard at save time and reports `parent_version_replaced`. The user reviews
+the result, then explicitly makes it current. `Run.cast_member_ids_used` lists the members
+included in the prompt, in order.
+
+Cast stays editable and deletable while the director works, and a deletion never discards its
+result. The other run warnings are:
+
+| Code | `count` |
+|---|---|
+| `cast_member_unavailable` | Selected cast members that were deleted before the result was saved. One deleted before the run started is not in the prompt. One deleted while the director worked is removed from the shots that name it. One warning counts both |
+| `cast_look_unavailable` | Looks deleted before the result was saved. The shots keep the member, with `look_id: null` |
+| `cut_menu_thinned` | Downbeat-only cut points left out of the menu |
+
+A shot left with no cast is valid, and the result still covers the whole audio. Because
+`cast_member_ids_used` records the prompt, it can name a member that was removed from the result.
+Only the director's result is treated this way: a version you create must name existing cast and
+looks (`422 document_invalid`).
+
+`storyboard_invalid`, `content_policy_refused` and `storyboard_limit_reached` are refunded run
+failures. The default price is one token.

@@ -1,6 +1,8 @@
 <script lang="ts">
   import { createInfiniteQuery, createMutation, useQueryClient } from '@tanstack/svelte-query';
-  import { AudioLines, MoreHorizontal } from '@lucide/svelte';
+  import { AudioLines, MoreHorizontal, ExternalLink } from '@lucide/svelte';
+  import { fetchSunoTimingMutationOptions, type SunoState } from '$lib/queries/sunoLink';
+  import { sunoErrorMessage } from '$lib/integrations/sunoErrors';
   import { tick, untrack } from 'svelte';
   import type { components } from '$lib/api/types';
   import AudioPlayer from '$lib/components/media/AudioPlayer.svelte';
@@ -34,16 +36,19 @@
     track,
     onadd,
     addedAudioId = null,
+    sunoState = 'off',
   }: {
     projectId: string;
     trackId: string;
     track: TrackDetail;
     onadd: () => void;
     addedAudioId?: string | null;
+    sunoState?: SunoState;
   } = $props();
 
   const qc = useQueryClient();
   const audioQuery = createInfiniteQuery(() => trackAudioInfiniteQueryOptions(trackId));
+  const timingMutation = createMutation(() => fetchSunoTimingMutationOptions(qc, trackId));
   const patchMutation = createMutation(() => patchAudioMutationOptions(qc, trackId));
   const deleteMutation = createMutation(() => deleteAudioMutationOptions(qc, trackId));
   const currentMutation = createMutation(() =>
@@ -173,8 +178,34 @@
     ].join(' ');
   }
 
+  async function fetchTiming(audio: TrackAudio) {
+    try {
+      const result = await timingMutation.mutateAsync(audio.id);
+      const counts = result.timing_counts;
+      addToast({
+        type: 'success',
+        message: `${m.studio_audio_timing_saved()} ${m.suno_timing_complete({ timed: String(counts.lines_timed), total: String(counts.lines_timed + counts.lines_untimed) })}`,
+      });
+    } catch (error) {
+      const message = sunoErrorMessage(error);
+      if (message) addToast({ type: 'error', message });
+    }
+  }
+
   function menuItems(audio: TrackAudio) {
     return [
+      ...(audio.origin === 'suno' &&
+      audio.lyrics_version_id !== null &&
+      audio.timeline_count === 0 &&
+      sunoState !== 'off'
+        ? [
+            {
+              label: m.studio_audio_fetch_timing(),
+              onclick: () => void fetchTiming(audio),
+              pending: timingMutation.isPending && timingMutation.variables === audio.id,
+            },
+          ]
+        : []),
       ...(!audio.is_current
         ? [
             {
@@ -303,6 +334,17 @@
         <span class="rounded-full border border-border px-2 py-0.5 text-xs text-text-muted"
           >{originLabel(track.current_audio)}</span
         >
+        {#if track.current_audio.timeline_count > 0 && track.current_audio.current_timeline_id === null}<span
+            class="text-xs text-warning">{m.studio_audio_timing_draft()}</span
+          >{/if}
+        {#if track.current_audio.origin === 'suno' && track.current_audio.external}<a
+            href={`https://suno.com/song/${encodeURIComponent(track.current_audio.external.ref)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`${m.studio_audio_open_in_suno()} v${track.current_audio.version_number}`}
+            class="inline-flex items-center gap-1 text-xs text-accent"
+            >{m.studio_audio_open_in_suno()} <ExternalLink size={13} aria-hidden="true" /></a
+          >{/if}
         <span class="ml-auto font-mono text-xs tabular-nums text-text-muted"
           >{formatCountdown(track.current_audio.duration_ms)}</span
         >
@@ -380,6 +422,18 @@
                 <span class="rounded-full border border-border px-2 py-0.5 text-xs text-text-muted"
                   >{originLabel(audio)}</span
                 >
+                {#if audio.timeline_count > 0 && audio.current_timeline_id === null}<span
+                    class="text-xs text-warning">{m.studio_audio_timing_draft()}</span
+                  >{/if}
+                {#if audio.origin === 'suno' && audio.external}<a
+                    href={`https://suno.com/song/${encodeURIComponent(audio.external.ref)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`${m.studio_audio_open_in_suno()} v${audio.version_number}`}
+                    class="inline-flex items-center gap-1 text-xs text-accent"
+                    >{m.studio_audio_open_in_suno()}
+                    <ExternalLink size={13} aria-hidden="true" /></a
+                  >{/if}
                 <span class="text-xs text-text-dim">{formatRelativeDate(audio.created_at)}</span>
                 <span class="ml-auto font-mono text-xs tabular-nums text-text-muted"
                   >{formatCountdown(audio.duration_ms)}</span

@@ -130,7 +130,7 @@ describe('read-only track', () => {
     const client = show();
     const emptyPlan = await screen.findByText(/No plan yet/);
     expect(
-      within(emptyPlan.closest('p')!).getByRole('link', { name: 'Import from Suno' }),
+      within(emptyPlan.closest('p')!).getByRole('link', { name: 'Paste from Suno' }),
     ).toBeTruthy();
     expect(screen.queryByText('No lyrics yet')).toBeNull();
     client.clear();

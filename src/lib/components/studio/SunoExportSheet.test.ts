@@ -140,7 +140,7 @@ it('links a missing plan response to the import page', async () => {
   );
   const { client } = mount();
   expect(await screen.findByText(/This track has no plan yet/)).toBeTruthy();
-  expect(screen.getByRole('link', { name: 'Import from Suno' }).getAttribute('href')).toBe(
+  expect(screen.getByRole('link', { name: 'Paste from Suno' }).getAttribute('href')).toBe(
     '/app/studio/p1/tracks/t1/import',
   );
   client.clear();

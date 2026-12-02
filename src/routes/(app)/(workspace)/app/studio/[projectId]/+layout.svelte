@@ -74,7 +74,10 @@
       <button onclick={() => void project.refetch()}>{m.studio_retry()}</button>
     </p>{/if}
   <div class="flex min-h-0 flex-1">
-    <aside class="hidden w-80 shrink-0 overflow-y-auto border-r border-border md:block">
+    <aside
+      aria-label={m.studio_tracks()}
+      class="hidden w-80 shrink-0 overflow-y-auto border-r border-border md:block"
+    >
       <TrackColumn projectId={id} instance="desktop" />
     </aside>
     <div class="workspace-scroll min-w-0 flex-1 overflow-y-auto">
