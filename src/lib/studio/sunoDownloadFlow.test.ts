@@ -1,15 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  SunoImportFlow,
+  SunoDownloadFlow,
   SUNO_PROCESSING_MAX_RESENDS,
-  clearAllSunoImportFlowsForTesting,
-  clearSunoImportFlowsForUser,
-  getSunoImportFlow,
-} from './sunoImportFlow.svelte';
-import type { SunoImportDeps, SunoImportPhase, SunoImportRequest } from './sunoImportFlow.svelte';
+  clearAllSunoDownloadFlowsForTesting,
+  clearSunoDownloadFlowsForUser,
+  getSunoDownloadFlow,
+} from './sunoDownloadFlow.svelte';
+import type {
+  SunoDownloadDeps,
+  SunoDownloadPhase,
+  SunoDownloadRequest,
+} from './sunoDownloadFlow.svelte';
 import type { SunoImportResponse } from '$lib/queries/sunoLink';
 
-const request: SunoImportRequest = {
+const request: SunoDownloadRequest = {
+  kind: 'import',
   trackTitle: 'Track',
   song: { id: 'song', title: 'Song', imageUrl: null, durationMs: 1000 },
   documents: 'import',
@@ -17,18 +22,23 @@ const request: SunoImportRequest = {
   makeCurrent: false,
 };
 const response = { status: 201, result: { audio: { id: 'audio' } } } as SunoImportResponse;
-afterEach(clearAllSunoImportFlowsForTesting);
-function deps(importSong: SunoImportDeps['importSong']): SunoImportDeps {
-  return { importSong, setCurrent: vi.fn(), wait: vi.fn().mockResolvedValue(undefined) };
+afterEach(clearAllSunoDownloadFlowsForTesting);
+function deps(importSong: SunoDownloadDeps['importSong']): SunoDownloadDeps {
+  return {
+    importSong,
+    keepSong: vi.fn(),
+    setCurrent: vi.fn(),
+    wait: vi.fn().mockResolvedValue(undefined),
+  };
 }
 
-describe('SunoImportFlow', () => {
+describe('SunoDownloadFlow', () => {
   it('sign-out clears only the departing user’s flows', () => {
-    const departing = getSunoImportFlow('user-a', 'track');
-    const other = getSunoImportFlow('user-b', 'track');
-    clearSunoImportFlowsForUser('user-a');
-    expect(getSunoImportFlow('user-a', 'track')).not.toBe(departing);
-    expect(getSunoImportFlow('user-b', 'track')).toBe(other);
+    const departing = getSunoDownloadFlow('user-a', 'track');
+    const other = getSunoDownloadFlow('user-b', 'track');
+    clearSunoDownloadFlowsForUser('user-a');
+    expect(getSunoDownloadFlow('user-a', 'track')).not.toBe(departing);
+    expect(getSunoDownloadFlow('user-b', 'track')).toBe(other);
   });
   it('resends reuse the snapshot body, adding credit only after confirmation', async () => {
     const send = vi
@@ -39,8 +49,8 @@ describe('SunoImportFlow', () => {
       })
       .mockRejectedValueOnce({ error: 'suno_processing', retry_after_seconds: 2 })
       .mockResolvedValue(response);
-    const flow = new SunoImportFlow();
-    const initial: SunoImportPhase = flow.phase;
+    const flow = new SunoDownloadFlow();
+    const initial: SunoDownloadPhase = flow.phase;
     expect(initial).toBe('idle');
     const api = deps(send);
     expect(await flow.start(request, api)).toBeNull();
@@ -58,9 +68,39 @@ describe('SunoImportFlow', () => {
     expect(api.wait).toHaveBeenCalledWith(2000, expect.any(AbortSignal));
     expect(flow.phase).toBe('done');
   });
+  it('keeps a generated song with only timing, and adds credit approval after confirmation', async () => {
+    const keepSong = vi
+      .fn()
+      .mockRejectedValueOnce({
+        error: 'suno_download_requires_credit',
+        detail: { download_credits_remaining: 3 },
+      })
+      .mockResolvedValue(response);
+    const api = deps(vi.fn());
+    api.keepSong = keepSong;
+    const flow = new SunoDownloadFlow();
+    const keepRequest: SunoDownloadRequest = {
+      kind: 'keep',
+      trackTitle: 'Track',
+      song: { id: 'generated-song', title: 'Generated song', imageUrl: null, durationMs: 180_000 },
+      generationId: 'generation',
+      timing: true,
+      makeCurrent: false,
+    };
+    expect(await flow.start(keepRequest, api)).toBeNull();
+    expect(flow.phase).toBe('needs_credit');
+    expect(api.importSong).not.toHaveBeenCalled();
+    expect(keepSong.mock.calls[0]).toEqual(['generated-song', { timing: true }]);
+    await flow.confirmCredit(api);
+    expect(keepSong.mock.calls[1]).toEqual([
+      'generated-song',
+      { timing: true, confirm_download_credit: true },
+    ]);
+    expect(flow.phase).toBe('done');
+  });
   it('does not resend a second credit request', async () => {
     const send = vi.fn().mockRejectedValue({ error: 'suno_download_requires_credit' });
-    const flow = new SunoImportFlow();
+    const flow = new SunoDownloadFlow();
     const api = deps(send);
     await flow.start(request, api);
     await flow.confirmCredit(api);
@@ -70,7 +110,7 @@ describe('SunoImportFlow', () => {
   });
   it('limits processing resends and restarts the budget on retry', async () => {
     const send = vi.fn().mockRejectedValue({ error: 'suno_processing', retry_after_seconds: 100 });
-    const flow = new SunoImportFlow();
+    const flow = new SunoDownloadFlow();
     const api = deps(send);
     await flow.start(request, api);
     expect(send).toHaveBeenCalledTimes(SUNO_PROCESSING_MAX_RESENDS + 1);
@@ -89,16 +129,16 @@ describe('SunoImportFlow', () => {
       .mockRejectedValueOnce({ error: 'suno_processing', retry_after_seconds: retryAfter })
       .mockResolvedValue(response);
     const api = deps(send);
-    await new SunoImportFlow().start(request, api);
+    await new SunoDownloadFlow().start(request, api);
     expect(api.wait).toHaveBeenCalledWith(expected, expect.any(AbortSignal));
   });
   it('does not make a replayed version current', async () => {
     const api = deps(vi.fn().mockResolvedValue({ ...response, status: 200 }));
-    await new SunoImportFlow().start({ ...request, makeCurrent: true }, api);
+    await new SunoDownloadFlow().start({ ...request, makeCurrent: true }, api);
     expect(api.setCurrent).not.toHaveBeenCalled();
   });
   it('keeps a successful version when making it current fails', async () => {
-    const flow = new SunoImportFlow();
+    const flow = new SunoDownloadFlow();
     const api = deps(vi.fn().mockResolvedValue(response));
     api.setCurrent = vi.fn().mockRejectedValue(new Error('current failed'));
     const outcome = await flow.start({ ...request, makeCurrent: true }, api);
@@ -112,7 +152,7 @@ describe('SunoImportFlow', () => {
       resolve = done;
     });
     const send = vi.fn().mockReturnValue(pending);
-    const flow = new SunoImportFlow();
+    const flow = new SunoDownloadFlow();
     const api = deps(send);
     const started = flow.start(request, api);
     expect(flow.locked).toBe(true);
@@ -125,7 +165,7 @@ describe('SunoImportFlow', () => {
   });
 
   it('stops only the wait and keeps the request retryable', async () => {
-    const flow = new SunoImportFlow();
+    const flow = new SunoDownloadFlow();
     const send = vi.fn().mockRejectedValue({ error: 'suno_processing' });
     const api = deps(send);
     api.wait = vi.fn(

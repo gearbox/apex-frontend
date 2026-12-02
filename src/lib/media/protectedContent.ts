@@ -1,7 +1,7 @@
 import { BUILD_PRODUCT_ID } from '$lib/product/build';
 import { API_BASE_URL } from '$lib/utils/constants';
 
-export type ProtectedContentSource = 'output' | 'upload';
+export type ProtectedContentSource = 'output' | 'upload' | 'suno-song';
 
 declare const protectedContentBrand: unique symbol;
 
@@ -18,17 +18,19 @@ export interface ProtectedContentUrl {
 const apiOrigin = new URL(API_BASE_URL).origin;
 
 /**
- * Exactly one opaque identifier segment below the two content collections. The backend currently
+ * Exactly one opaque identifier segment below the three content collections. The backend currently
  * uses UUIDs, but variants and fixtures use other safe slugs; the shape, not the ID format, is the
  * trust boundary here.
  */
-const PROTECTED_CONTENT_PATH = /^\/v1\/content\/(outputs|uploads)\/([A-Za-z0-9][A-Za-z0-9._-]*)$/;
+const PROTECTED_CONTENT_PATH =
+  /^\/v1\/content\/(outputs|uploads|suno-songs)\/([A-Za-z0-9][A-Za-z0-9._-]*)$/;
 
 /** Anything a URL parser could normalize into a different request than the string suggests. */
 const DISALLOWED_CHARACTERS = /[?#\\\s%@]/;
 
 /**
- * Strict resolver for `MediaObject` URLs. Accepts a root-relative `/v1/content/{outputs|uploads}/{id}`
+ * Strict resolver for protected media URLs. Accepts a root-relative
+ * `/v1/content/{outputs|uploads|suno-songs}/{id}`
  * path, or the same path as an absolute URL on the configured API origin. Everything else —
  * foreign origins, protocol-relative URLs, embedded credentials, query strings, fragments, dot
  * segments, or any other API path — resolves to null and must never become a network request.
@@ -61,7 +63,7 @@ export function parseProtectedContentUrl(value: string): ProtectedContentUrl | n
 
   return {
     url: `${apiOrigin}${path}`,
-    source: match[1] === 'outputs' ? 'output' : 'upload',
+    source: match[1] === 'outputs' ? 'output' : match[1] === 'uploads' ? 'upload' : 'suno-song',
   } as ProtectedContentUrl;
 }
 

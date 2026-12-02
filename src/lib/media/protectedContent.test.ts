@@ -16,6 +16,7 @@ describe('parseProtectedContentUrl', () => {
     ['/v1/content/uploads/upload_mock_001', 'upload'],
     ['/v1/content/outputs/vid_mock_001_poster_md', 'output'],
     ['/v1/content/outputs/abc.v2', 'output'],
+    ['/v1/content/suno-songs/123e4567-e89b-12d3-a456-426614174000', 'suno-song'],
   ] as const)('resolves root-relative %s to the API origin', (path, source) => {
     expect(parseProtectedContentUrl(path)).toEqual({ url: `${ORIGIN}${path}`, source });
   });
@@ -23,6 +24,11 @@ describe('parseProtectedContentUrl', () => {
   it('accepts the canonical same-API-origin absolute URL', () => {
     const url = `${ORIGIN}/v1/content/outputs/out-1`;
     expect(parseProtectedContentUrl(url)).toEqual({ url, source: 'output' });
+  });
+
+  it('accepts the canonical absolute Suno song stream URL', () => {
+    const url = `${ORIGIN}/v1/content/suno-songs/123e4567-e89b-12d3-a456-426614174000`;
+    expect(parseProtectedContentUrl(url)).toEqual({ url, source: 'suno-song' });
   });
 
   it.each([
@@ -52,6 +58,12 @@ describe('parseProtectedContentUrl', () => {
     '/v1/content/outputs/',
     '/v1/content/outputs',
     '/v1/content/jobs/out-1',
+    '/v1/content/suno/123e4567-e89b-12d3-a456-426614174000',
+    '/v1/content/suno-songs/123e4567-e89b-12d3-a456-426614174000?x',
+    '/v1/content/suno-songs/123e4567-e89b-12d3-a456-426614174000#x',
+    '/v1/content/suno-songs/../song',
+    '/v1/content/suno-songs/a%2Fb',
+    'https://foreign.test/v1/content/suno-songs/123e4567-e89b-12d3-a456-426614174000',
     '/v1/content/outputs/out-1/extra',
     '/v1/content/outputs/../uploads/out-1',
     '/v1/content/../users/me',

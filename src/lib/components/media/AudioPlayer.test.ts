@@ -52,6 +52,16 @@ function renderPlayer(media: MediaObject, variant: 'full' | 'compact', label?: s
   });
 }
 
+function renderStreamPlayer(stream: { url: string; durationMs: number | null }) {
+  return render(QueryHarness, {
+    props: {
+      component: AudioPlayer as Component<object>,
+      componentProps: { stream, variant: 'compact' },
+      client: client(),
+    },
+  });
+}
+
 function setDuration(audioElement: HTMLAudioElement, value: number): void {
   Object.defineProperty(audioElement, 'duration', { configurable: true, value });
   audioElement.dispatchEvent(new Event('durationchange'));
@@ -85,6 +95,46 @@ describe('AudioPlayer', () => {
     );
     expect(peakRequests).toBe(0);
     unmount();
+  });
+
+  it('stream playback stays lazy, avoids peaks, and disables seeking until duration is finite', async () => {
+    let peakRequests = 0;
+    server.use(
+      http.get(`${MOCK_BASE_URL}/v1/library/assets/:assetRef/peaks`, () => {
+        peakRequests += 1;
+        return HttpResponse.json({ version: 1, buckets: 1024, level: 'overview', peaks: [] });
+      }),
+    );
+    const { container, getByRole } = renderStreamPlayer({
+      url: '/v1/content/suno-songs/song-stream',
+      durationMs: null,
+    });
+    const audioElement = container.querySelector('audio')!;
+    expect(audioElement.getAttribute('preload')).toBe('none');
+    setDuration(audioElement, Number.POSITIVE_INFINITY);
+    const slider = getByRole('slider');
+    expect(slider.getAttribute('aria-disabled')).toBe('true');
+    expect(slider.getAttribute('aria-valuetext')).toBe('00:00');
+    await fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    expect(slider.getAttribute('aria-valuenow')).toBe('0');
+    slider.getBoundingClientRect = () => ({
+      x: 0,
+      y: 0,
+      left: 0,
+      right: 100,
+      top: 0,
+      bottom: 10,
+      width: 100,
+      height: 10,
+      toJSON: () => ({}),
+    });
+    await fireEvent.pointerDown(slider, { clientX: 60, pointerId: 1 });
+    expect(slider.getAttribute('aria-valuenow')).toBe('0');
+    setDuration(audioElement, 120);
+    await waitFor(() => expect(slider.getAttribute('aria-disabled')).toBeNull());
+    await fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    expect(slider.getAttribute('aria-valuenow')).toBe('5');
+    expect(peakRequests).toBe(0);
   });
 
   it('seeks with the keyboard and by pointer', async () => {

@@ -113,7 +113,7 @@ src/
 │   │   ├── media/
 │   │   │   └── AudioPlayer.svelte          # Shared waveform and compact audio player
 │   │   └── studio/audio/                   # Track audio panel, add sheet, and upload source
-│   │       # TrackAudioSection.svelte owns the per-track flow; SunoAudioTab.svelte imports songs
+│   │       # TrackAudioSection.svelte owns per-track import, generation and keep flows
 │   ├── media/
 │   │   ├── MediaAudio.svelte               # Native audio with protected-content recovery
 │   │   ├── nativeMediaRecovery.svelte.ts   # Shared native video/audio credential recovery
@@ -127,10 +127,11 @@ src/
 │   │   ├── user.ts                   # userKeys, userStatsQueryOptions, changePassword/logoutAll/deleteAccount mutation options
 │   │   ├── legal.ts                  # Immutable version/current-alias legal query options
 │   │   ├── studioTrackAudio.ts        # Track audio versions and scoped mutations
-│   │   └── sunoLink.ts                # Suno connection, songs, import, and timing queries
+│   │   ├── sunoLink.ts                # Suno connection, songs, import, and timing queries
+│   │   └── sunoGeneration.ts          # Account, generation, keep, dismiss, event-cache queries
 │   ├── studio/
 │   │   ├── addAudioFlow.svelte.ts    # Page-owned upload/attach/current orchestration
-│   │   └── sunoImportFlow.svelte.ts  # Per-user and track import/credit/retry state
+│   │   └── sunoDownloadFlow.svelte.ts # Per-user and track import/keep/credit/retry state
 │   ├── legal/
 │   │   ├── exactDocuments.svelte.ts  # createExactDocuments(): exact-version prefetch gate for acceptance forms
 │   │   └── signupLegalForm.svelte.ts # Shared legal acceptance gate for password/OAuth signup
@@ -196,7 +197,7 @@ Only one audio player owns playback at a time. Full players fetch waveform peaks
 
 ### Suno link
 
-The Suno callback fragment is captured and stripped in `hooks.client.ts` before routing. `queries/sunoLink.ts` sends authorize with `credentials: 'include'`; do not request `generate` outside F2g. The per-track `studio/sunoImportFlow.svelte.ts` snapshots imports, requires the credit dialog before `confirm_download_credit`, and never aborts an in-flight import. `integrations/sunoReturn.ts` and `sunoErrors.ts` handle returns and messages; `TrackAudioSection.svelte` owns the import lifetime, `SunoAudioTab.svelte` supplies the source UI, and `ConfirmDialog.svelte` handles confirmations. The connected-services route is `/app/studio/integrations`.
+The Suno callback fragment is captured and stripped in `hooks.client.ts` before routing. `queries/sunoLink.ts` sends authorize with `credentials: 'include'`; request `generate: true` only from an Allow generating action. `studio/sunoDownloadFlow.svelte.ts` owns one import or keep per track, snapshots the request, requires explicit credit confirmation before sending `confirm_download_credit`, and never aborts an in-flight download. `queries/sunoGeneration.ts` owns account and generation queries, mutation cache merges, and revision guarded event updates. `integrations/sunoReturn.ts` handles add and generate return markers. Generation streams use the protected content resolver's `suno-songs` collection and play through `MediaAudio`/`AudioPlayer`'s `stream` input. `TrackAudioSection.svelte` owns the per-track flows; `SunoAudioTab.svelte`, `GenerateSunoTab.svelte`, and `SunoSongsPanel.svelte` provide the source, generation, and keep surfaces. The connected-services route is `/app/studio/integrations`.
 
 ### Layered Frontend Architecture
 

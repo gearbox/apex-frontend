@@ -64,6 +64,8 @@ type MockLyricsVersion = components['schemas']['LyricsVersionDetail'];
 export type MockVersionSummary = components['schemas']['VersionSummary'];
 type MockSunoExport = components['schemas']['SunoExportOut'];
 type MockSunoImportResult = components['schemas']['SunoImportOut'];
+type MockSunoGeneration = components['schemas']['SunoGenerationOut'];
+type MockSunoSongVersion = components['schemas']['SunoSongVersionOut'];
 export function makeProjectProfile(
   overrides: Partial<MockProjectProfile> = {},
 ): MockProjectProfile {
@@ -272,6 +274,19 @@ export function makeSunoConnection(
     ...overrides,
   };
 }
+export function makeSunoAccount(
+  overrides: Partial<components['schemas']['SunoAccountOut']> = {},
+): components['schemas']['SunoAccountOut'] {
+  return {
+    plan_name: 'Premier',
+    credits_remaining: 1200,
+    download_credits_remaining: 5,
+    monthly_limit: 2500,
+    allowed_models: ['V5'],
+    can: { generate_custom: false, advanced_controls: true, voices: true, download: true },
+    ...overrides,
+  };
+}
 export function makeSunoSong(
   overrides: Partial<components['schemas']['SunoSongOut']> = {},
 ): components['schemas']['SunoSongOut'] {
@@ -282,6 +297,52 @@ export function makeSunoSong(
     created_at: new Date().toISOString(),
     has_lyrics: true,
     image_url: null,
+    ...overrides,
+  };
+}
+export function makeSunoSongVersion(
+  overrides: Partial<MockSunoSongVersion> = {},
+): MockSunoSongVersion {
+  const generationId = overrides.generation_id ?? 'suno_generation_mock_001';
+  const songId = overrides.id ?? 'suno_song_mock_001';
+  return {
+    id: songId,
+    generation_id: generationId,
+    position: 0,
+    status: 'complete',
+    title: 'Generated Suno song',
+    duration_ms: 180_000,
+    image_url: null,
+    song_url: `https://suno.com/song/${songId}`,
+    stream_url: `/v1/content/suno-songs/${songId}`,
+    kept_audio_id: null,
+    ...overrides,
+  };
+}
+export function makeSunoGeneration(
+  overrides: Partial<MockSunoGeneration> = {},
+): MockSunoGeneration {
+  const id = overrides.id ?? 'suno_generation_mock_001';
+  const now = new Date().toISOString();
+  return {
+    id,
+    track_id: 'track_mock_001',
+    status: 'succeeded',
+    error_code: null,
+    detail: null,
+    plan_version_id: 'plan_mock_001',
+    lyrics_version_id: 'lyrics_mock_001',
+    model: null,
+    vocal_gender: null,
+    voice_id: null,
+    voice_source: 'none',
+    created_at: now,
+    submitted_at: now,
+    finished_at: now,
+    songs: [
+      makeSunoSongVersion({ id: `${id}_song_1`, generation_id: id, position: 0 }),
+      makeSunoSongVersion({ id: `${id}_song_2`, generation_id: id, position: 1 }),
+    ],
     ...overrides,
   };
 }

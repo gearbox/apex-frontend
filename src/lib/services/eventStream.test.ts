@@ -23,7 +23,7 @@ import { pushNudge } from '$lib/stores/pushNudge.svelte';
 import { fetchPendingPaymentTransactions } from './pendingPaymentReconciliation';
 import { clearAuth, setAuth } from '$lib/stores/auth';
 import { makeUserProfile } from '../../mocks/factories/user';
-import { makeRun, makeTrackDetail } from '../../mocks/factories/studio';
+import { makeRun, makeSunoGeneration, makeTrackDetail } from '../../mocks/factories/studio';
 import { activityStore } from '$lib/activity/activityStore';
 import { studioKeys } from '$lib/queries/studio';
 import { runKeys } from '$lib/queries/studioRuns';
@@ -1521,6 +1521,35 @@ describe('EventStreamService — finished studio runs', () => {
 
   const recorded = () => activityStore.list('user-a').map((entry) => entry.runId);
   const flush = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+  it('the disconnected watcher refetches active Suno generations without a mounted panel', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const generation = makeSunoGeneration({
+      id: 'suno-gen-watch',
+      track_id: 'track-1',
+      status: 'submitted',
+    });
+    client.setQueryData(studioKeys.sunoGenerations('track-1'), {
+      pages: [{ items: [generation], limit: 20, has_more: false, next_cursor: null }],
+      pageParams: [null],
+    });
+    let reads = 0;
+    server.use(
+      http.get('http://localhost:8000/v1/studio/suno-generations/suno-gen-watch', () => {
+        reads += 1;
+        return HttpResponse.json({ ...generation, status: 'succeeded' });
+      }),
+    );
+    service = new EventStreamService({ queryClient: client, userId: 'user-a' });
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.waitFor(() => expect(reads).toBe(1));
+    expect(client.getQueryData(studioKeys.sunoGeneration(generation.id))).toMatchObject({
+      status: 'succeeded',
+    });
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(reads).toBe(1);
+  });
 
   it('reconciliation after reconnect announces runs that finished while away', async () => {
     cacheInTrackList(activeRun('run-1', 4));

@@ -25,6 +25,37 @@ export const storageHandlers = [
     HttpResponse.json({ upload_count: 6, output_count: 14, total_bytes: 3145728, total_mb: 3 }),
   ),
 
+  http.get(`${BASE}/v1/content/suno-songs/:song_id`, ({ request }) => {
+    const bytes = new Uint8Array(16_384);
+    for (let index = 0; index < bytes.length; index += 1) bytes[index] = index % 255;
+    const range = request.headers.get('Range');
+    const match = range ? /^bytes=(\d+)-(\d*)$/u.exec(range) : null;
+    if (match) {
+      const start = Math.min(Number(match[1]), bytes.length - 1);
+      const end = Math.min(match[2] ? Number(match[2]) : bytes.length - 1, bytes.length - 1);
+      if (end < start) return new HttpResponse(null, { status: 416 });
+      return new HttpResponse(bytes.slice(start, end + 1), {
+        status: 206,
+        headers: {
+          'Content-Type': 'audio/mpeg',
+          'Accept-Ranges': 'bytes',
+          'Content-Range': `bytes ${start}-${end}/${bytes.length}`,
+          'Content-Length': String(end - start + 1),
+          'Cache-Control': 'private, no-store',
+        },
+      });
+    }
+    return new HttpResponse(bytes, {
+      status: 200,
+      headers: {
+        'Content-Type': 'audio/mpeg',
+        'Accept-Ranges': 'bytes',
+        'Content-Length': String(bytes.length),
+        'Cache-Control': 'private, no-store',
+      },
+    });
+  }),
+
   // Read multipart text rather than calling request.formData(): MSW's Node
   // interceptor can hang on jsdom File bodies, while text parsing is covered by
   // upload.test.ts's frame-lineage request coverage.

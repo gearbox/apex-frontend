@@ -2,7 +2,12 @@
   import { tick } from 'svelte';
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
-  import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
+  import {
+    createMutation,
+    createQuery,
+    useQueryClient,
+    type InfiniteData,
+  } from '@tanstack/svelte-query';
   import { MoreHorizontal } from '@lucide/svelte';
   import ContextMenu from '$lib/components/shared/ContextMenu.svelte';
   import Sheet from '$lib/components/shared/Sheet.svelte';
@@ -29,6 +34,13 @@
   } from '$lib/studio/formErrors';
   import { codePointLength } from '$lib/studio/text';
   import { STUDIO_LIMITS } from '$lib/studio/limits';
+  import { studioKeys } from '$lib/queries/studio';
+  import {
+    isActiveGeneration,
+    type GenerationPage,
+    type SunoGeneration,
+  } from '$lib/queries/sunoGeneration';
+  import { appDisplayName } from '$lib/stores/product';
   import { isDesktop } from '$lib/utils/breakpoints';
   import type { components } from '$lib/api/types';
   import * as m from '$paraglide/messages';
@@ -51,8 +63,16 @@
   let renameForm = $state<HTMLFormElement | undefined>();
   let deleting = $state<Track | null>(null);
   let error = $state('');
+  let deletingGenerations = $state<SunoGeneration[]>([]);
   let renaming = $state(false);
   let tracks = $derived(query.data ?? []);
+  function sunoGenerations(trackId: string): SunoGeneration[] {
+    const cached = qc.getQueryData<InfiniteData<GenerationPage>>(
+      studioKeys.sunoGenerations(trackId),
+    );
+    return cached?.pages.flatMap((page) => page.items) ?? [];
+  }
+  let hasActiveSunoGeneration = $derived(deletingGenerations.some(isActiveGeneration));
   let createIssues = $derived(fieldIssues(validationIssues(create.error), 'title'));
   let renameIssues = $derived(fieldIssues(validationIssues(rename.error), 'title'));
   let createTooLong = $derived(codePointLength(title) > STUDIO_LIMITS.trackTitle);
@@ -151,6 +171,7 @@
         variant: 'danger' as const,
         onclick: () => {
           deleting = track;
+          deletingGenerations = sunoGenerations(track.id);
           error = '';
         },
       },
@@ -186,6 +207,7 @@
   }
   async function deleteTrack() {
     if (!deleting) return;
+    if (hasActiveSunoGeneration) return;
     const id = deleting.id;
     try {
       await remove.mutateAsync({ id });
@@ -343,11 +365,18 @@
     }}
     ><div class="space-y-4 p-5">
       <p>{m.studio_delete_track_confirm({ title: deleting.title })}</p>
+      {#if hasActiveSunoGeneration}<p class="text-sm text-warning">
+          {m.studio_track_suno_active_delete()}
+        </p>{/if}
+      {#if deletingGenerations.length > 0}<p class="text-sm text-text-muted">
+          {m.studio_track_suno_unkept_delete({ product: $appDisplayName })}
+        </p>{/if}
       {#if error}<p role="alert" class="text-danger">{error}</p>{/if}
       <SheetActions
         primaryLabel={m.studio_delete()}
         primaryVariant="danger"
         pending={remove.isPending}
+        primaryDisabled={hasActiveSunoGeneration}
         oncancel={() => {
           deleting = null;
           error = '';

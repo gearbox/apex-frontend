@@ -45,44 +45,69 @@
   {:else}
     <ol class="mt-5 space-y-2">
       {#each entries as entry (entry.id)}
-        {@const kind = runKindLabel(entry.runKind)}
-        {@const label =
-          entry.status === 'succeeded'
-            ? m.activity_ready({
-                kind,
-                track: entry.trackTitle,
-                time: formatRelativeDate(entry.at),
-              })
-            : entry.status === 'failed'
-              ? m.activity_failed({
-                  kind,
-                  track: entry.trackTitle,
-                  time: formatRelativeDate(entry.at),
-                })
-              : m.activity_cancelled({
-                  kind,
-                  track: entry.trackTitle,
-                  time: formatRelativeDate(entry.at),
-                })}
         <li>
-          {#if entry.projectId}
-            <a
-              href={`${studioTrack(entry.projectId, entry.trackId)}?run=${encodeURIComponent(entry.runId)}`}
-              class="block rounded-xl border border-border p-4 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent"
-              onclick={onclose}
-            >
-              <span class="font-medium">{label}</span>
-              {#if entry.status !== 'succeeded'}<span class="ml-2 text-xs text-text-muted"
-                  >{m.studio_run_refunded()}</span
-                >{/if}
-            </a>
+          {#if entry.kind === 'studio_run'}
+            {@const kind = runKindLabel(entry.runKind)}
+            {@const label =
+              entry.status === 'succeeded'
+                ? m.activity_ready({
+                    kind,
+                    track: entry.trackTitle,
+                    time: formatRelativeDate(entry.at),
+                  })
+                : entry.status === 'failed'
+                  ? m.activity_failed({
+                      kind,
+                      track: entry.trackTitle,
+                      time: formatRelativeDate(entry.at),
+                    })
+                  : m.activity_cancelled({
+                      kind,
+                      track: entry.trackTitle,
+                      time: formatRelativeDate(entry.at),
+                    })}
+            {#if entry.projectId}
+              <a
+                href={`${studioTrack(entry.projectId, entry.trackId)}?run=${encodeURIComponent(entry.runId)}`}
+                class="block rounded-xl border border-border p-4 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent"
+                onclick={onclose}
+              >
+                <span class="font-medium">{label}</span>
+                {#if entry.status !== 'succeeded'}<span class="ml-2 text-xs text-text-muted"
+                    >{m.studio_run_refunded()}</span
+                  >{/if}
+              </a>
+            {:else}
+              <div class="rounded-xl border border-border p-4">
+                <span class="font-medium">{label}</span>
+                {#if entry.status !== 'succeeded'}<span class="ml-2 text-xs text-text-muted"
+                    >{m.studio_run_refunded()}</span
+                  >{/if}
+              </div>
+            {/if}
           {:else}
-            <div class="rounded-xl border border-border p-4">
-              <span class="font-medium">{label}</span>
-              {#if entry.status !== 'succeeded'}<span class="ml-2 text-xs text-text-muted"
-                  >{m.studio_run_refunded()}</span
-                >{/if}
-            </div>
+            {@const label =
+              entry.status === 'succeeded'
+                ? m.activity_suno_ready({
+                    count: String(entry.readySongs),
+                    track: entry.trackTitle,
+                    time: formatRelativeDate(entry.at),
+                  })
+                : m.activity_suno_failed({
+                    track: entry.trackTitle,
+                    time: formatRelativeDate(entry.at),
+                  })}
+            {#if entry.projectId}
+              <a
+                href={`${studioTrack(entry.projectId, entry.trackId)}?suno_generation=${encodeURIComponent(entry.generationId)}`}
+                class="block rounded-xl border border-border p-4 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent"
+                onclick={onclose}><span class="font-medium">{label}</span></a
+              >
+            {:else}
+              <div class="rounded-xl border border-border p-4">
+                <span class="font-medium">{label}</span>
+              </div>
+            {/if}
           {/if}
         </li>
       {/each}

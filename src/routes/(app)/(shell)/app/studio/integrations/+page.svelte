@@ -7,6 +7,11 @@
     sunoConnectionQueryOptions,
     sunoState,
   } from '$lib/queries/sunoLink';
+  import {
+    sunoAccountQueryOptions,
+    sunoGenerationAccountEnabled,
+    sunoGenerationState,
+  } from '$lib/queries/sunoGeneration';
   import { sunoErrorMessage } from '$lib/integrations/sunoErrors';
   import { isAppDirty } from '$lib/services/appDirty';
   import { appDisplayName } from '$lib/stores/product';
@@ -16,22 +21,32 @@
   const connection = createQuery(sunoConnectionQueryOptions);
   const disconnect = createMutation(() => disconnectSunoMutationOptions(qc));
   let connectionState = $derived(sunoState(connection));
+  const account = createQuery(() =>
+    sunoAccountQueryOptions(sunoGenerationAccountEnabled(connectionState)),
+  );
+  let generationState = $derived(sunoGenerationState(connectionState, connection.data, account));
   let leave = $state(false);
   let confirming = $state(false);
   let disconnecting = $state(false);
   let connecting = $state(false);
+  let allowGenerateAfterConfirm = $state(false);
   let error = $state('');
-  async function connect() {
+  async function connect(generate = false) {
     leave = false;
     connecting = true;
     error = '';
     try {
-      await startSunoConnect('/app/studio/integrations');
+      await startSunoConnect('/app/studio/integrations', { generate });
     } catch (cause) {
       error = sunoErrorMessage(cause);
     } finally {
       connecting = false;
     }
+  }
+  function requestConnect(generate = false) {
+    allowGenerateAfterConfirm = generate;
+    if (isAppDirty()) leave = true;
+    else void connect(generate);
   }
   async function remove() {
     if (disconnecting) return;
@@ -71,6 +86,45 @@
             >{m.common_retry()}</button
           >
         </p>{/if}
+      {#if generationState !== 'off' && generationState !== 'loading'}
+        <section
+          class="space-y-2 rounded-xl border border-border p-4"
+          aria-labelledby="suno-generating-heading"
+        >
+          <h3 id="suno-generating-heading" class="font-semibold">{m.suno_generating_title()}</h3>
+          <p>
+            {generationState === 'ready' || generationState === 'plan_not_allowed'
+              ? m.suno_generating_allowed()
+              : m.suno_generating_not_allowed()}
+          </p>
+          {#if generationState === 'not_allowed'}
+            <button
+              type="button"
+              class="rounded-lg border border-border px-3 py-2"
+              disabled={connecting}
+              onclick={() => requestConnect(true)}>{m.suno_generating_allow()}</button
+            >
+          {/if}
+          {#if account.data}
+            <p class="text-sm text-text-muted">
+              {m.suno_account_plan({ plan: account.data.plan_name })}
+            </p>
+            <p class="text-sm text-text-muted">
+              {m.suno_credits_songs({ count: String(account.data.credits_remaining) })}
+            </p>
+            <p class="text-sm text-text-muted">
+              {m.suno_credits_downloads({ count: String(account.data.download_credits_remaining) })}
+            </p>
+          {:else if account.isRefetchError}
+            <p role="status" class="text-sm text-warning">
+              {m.studio_refresh_error()}
+              <button class="underline" onclick={() => void account.refetch()}
+                >{m.common_retry()}</button
+              >
+            </p>
+          {/if}
+        </section>
+      {/if}
       {#if error && !confirming}<p role="alert" class="text-danger">{error}</p>{/if}
       {#if connectionState === 'active' || connectionState === 'reauth'}<button
           type="button"
@@ -81,7 +135,7 @@
           type="button"
           class="rounded-lg bg-accent px-4 py-2 text-bg disabled:opacity-50"
           disabled={connecting}
-          onclick={() => (isAppDirty() ? (leave = true) : void connect())}
+          onclick={() => requestConnect(false)}
           >{connecting
             ? m.suno_connecting()
             : connectionState === 'reauth'
@@ -112,5 +166,5 @@
     confirmLabel={m.suno_leave_confirm()}
     isPending={connecting}
     oncancel={() => (leave = false)}
-    onconfirm={() => void connect()}
+    onconfirm={() => void connect(allowGenerateAfterConfirm)}
   />{/if}

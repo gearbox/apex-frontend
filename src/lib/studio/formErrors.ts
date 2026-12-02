@@ -216,9 +216,14 @@ export function trackSaveError(error: unknown): string {
 }
 export function trackDeleteError(error: unknown): string {
   if (error == null || isHandledGlobally(error)) return '';
-  return studioError(error)?.error === 'run_in_progress'
-    ? m.studio_track_busy()
-    : m.studio_save_error();
+  switch (studioError(error)?.error) {
+    case 'run_in_progress':
+      return m.studio_track_busy();
+    case 'suno_generation_in_progress':
+      return m.studio_track_suno_active_delete();
+    default:
+      return m.studio_save_error();
+  }
 }
 export function trackReorderError(error: unknown): string {
   if (error == null || isHandledGlobally(error)) return '';

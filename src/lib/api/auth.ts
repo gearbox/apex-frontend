@@ -31,7 +31,9 @@ import { activityStore } from '$lib/activity/activityStore';
 import { clearRunFormsForUser } from '$lib/studio/runForms.svelte';
 import { clearAddAudioFlowsForUser } from '$lib/studio/addAudioFlow.svelte';
 import { clearSunoReturn } from '$lib/integrations/sunoReturn';
-import { clearSunoImportFlowsForUser } from '$lib/studio/sunoImportFlow.svelte';
+import { clearSunoDownloadFlowsForUser } from '$lib/studio/sunoDownloadFlow.svelte';
+import { clearSunoGenerateFormsForUser } from '$lib/studio/sunoGenerateForm.svelte';
+import { clearSunoGenerationRevisions } from '$lib/queries/sunoGeneration';
 import { parseRateLimitHeaders, endpointKey } from '$lib/api/rateLimit';
 import { updateRateLimit } from '$lib/stores/rateLimit';
 import type { AcceptedDocument } from '$lib/api/legal';
@@ -399,7 +401,9 @@ export async function logout(): Promise<void> {
     activityStore.clear(userId);
     clearRunFormsForUser(userId);
     clearAddAudioFlowsForUser(userId);
-    clearSunoImportFlowsForUser(userId);
+    clearSunoDownloadFlowsForUser(userId);
+    clearSunoGenerateFormsForUser(userId);
+    clearSunoGenerationRevisions();
   }
   // Local async work dies before the slower push/logout best-effort operations begin.
   beginAuthTransition();
@@ -432,7 +436,9 @@ export async function logout(): Promise<void> {
     activityStore.clear(userId);
     clearRunFormsForUser(userId);
     clearAddAudioFlowsForUser(userId);
-    clearSunoImportFlowsForUser(userId);
+    clearSunoDownloadFlowsForUser(userId);
+    clearSunoGenerateFormsForUser(userId);
+    clearSunoGenerationRevisions();
   }
 }
 

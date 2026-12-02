@@ -7,7 +7,7 @@ import { invalidateAfterUpload, invalidateLibraryAssetMetadata } from './library
 import { studioKeys, studioScopes } from './studio';
 import { studioMutationKeys } from './studioTracks';
 import { reconcileTrackAudio, upsertAudio, type AudioPage } from './studioTrackAudio';
-import { reconcileTrackDocuments } from './studioVersions';
+import { reconcileTrackDocuments } from './studioDocumentReconcile';
 
 export type SunoConnection = components['schemas']['SunoConnectionOut'];
 export type SunoSongPage = components['schemas']['SunoSongPageOut'];
@@ -21,6 +21,7 @@ export const sunoKeys = {
   all: ['suno'] as const,
   connection: () => [...sunoKeys.all, 'connection'] as const,
   songs: () => [...sunoKeys.all, 'songs'] as const,
+  account: () => [...sunoKeys.all, 'account'] as const,
 };
 export function sunoConnectionQueryOptions() {
   return {
@@ -76,18 +77,21 @@ export function sunoSongsInfiniteQueryOptions() {
 }
 export async function startSunoConnect(
   returnTo: string,
-  navigate: (url: string) => void = (url) => window.location.assign(url),
+  options: { generate?: boolean; navigate?: (url: string) => void } = {},
 ): Promise<void> {
   const return_to = safeReturnPath(returnTo);
   if (!return_to) throw new Error('Invalid Suno return path');
   // The OpenAPI generator marks the backend's defaulted `generate` required; omit it deliberately.
-  const body = { return_to } as components['schemas']['SunoAuthorizeRequest'];
+  const body = {
+    return_to,
+    ...(options.generate === true ? { generate: true } : {}),
+  } as components['schemas']['SunoAuthorizeRequest'];
   const { data, error, response } = await apiClient.POST('/v1/integrations/suno/authorize', {
     body,
     credentials: 'include',
   });
   if (error) throwApiError(error, 'Could not connect Suno', response.status, response.headers);
-  navigate(data.authorization_url);
+  (options.navigate ?? ((url) => window.location.assign(url)))(data.authorization_url);
 }
 export function disconnectSunoMutationOptions(qc: QueryClient) {
   return {
@@ -119,6 +123,20 @@ export interface SunoImportResponse {
   status: 200 | 201;
   result: SunoImportOut;
 }
+export function applySunoAudioResult(
+  qc: QueryClient,
+  projectId: string,
+  trackId: string,
+  response: SunoImportResponse,
+): void {
+  if (response.status !== 201) return;
+  qc.setQueryData<InfiniteData<AudioPage>>(studioKeys.audio(trackId), (old) =>
+    upsertAudio(old, response.result.audio, { prepend: true }),
+  );
+  invalidateLibraryAssetMetadata(qc);
+  if (!response.result.reused_asset) invalidateAfterUpload(qc);
+  reconcileTrackAudio(qc, projectId, trackId);
+}
 export function importSunoSongMutationOptions(qc: QueryClient, projectId: string, trackId: string) {
   return {
     mutationKey: studioMutationKeys.trackAudio(trackId),
@@ -133,17 +151,12 @@ export function importSunoSongMutationOptions(qc: QueryClient, projectId: string
         throwApiError(error, 'Could not import Suno song', response.status, response.headers);
       return { status: response.status as 200 | 201, result: data };
     },
-    onSuccess: ({ status, result }: SunoImportResponse, body: SunoImportBody) => {
-      if (status !== 201) return;
-      qc.setQueryData<InfiniteData<AudioPage>>(studioKeys.audio(trackId), (old) =>
-        upsertAudio(old, result.audio, { prepend: true }),
-      );
-      invalidateLibraryAssetMetadata(qc);
-      if (!result.reused_asset) invalidateAfterUpload(qc);
+    onSuccess: (response: SunoImportResponse, body: SunoImportBody) => {
+      if (response.status !== 201) return;
+      applySunoAudioResult(qc, projectId, trackId, response);
       if (body.documents === 'import') reconcileTrackDocuments(qc, projectId, trackId);
     },
     onError: (error: unknown) => noteSunoConnectionError(qc, error),
-    onSettled: () => reconcileTrackAudio(qc, projectId, trackId),
   };
 }
 export function fetchSunoTimingMutationOptions(qc: QueryClient, trackId: string) {

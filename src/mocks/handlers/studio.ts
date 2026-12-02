@@ -12,8 +12,10 @@ import {
   makeLyricsVersion,
   makeVersionSummary,
   makeSunoExport,
+  makeSunoGeneration,
   makeSunoImportResult,
   makeSunoImportOut,
+  makeSunoSongVersion,
   type MockProjectProfile,
   type MockTrack,
   type MockArtist,
@@ -31,6 +33,7 @@ type MemoryPatch = components['schemas']['MemoryPatch'];
 type MockPlanVersion = components['schemas']['PlanVersionDetail'];
 type MockLyricsVersion = components['schemas']['LyricsVersionDetail'];
 type MockVersion = MockPlanVersion | MockLyricsVersion;
+type MockSunoGeneration = components['schemas']['SunoGenerationOut'];
 
 let artists: MockArtist[] = [];
 let memories: MockMemory[] = [];
@@ -46,7 +49,104 @@ let nextSectionId = 1;
 let audioByTrack = new Map<string, components['schemas']['TrackAudioOut'][]>();
 let nextAudioId = 1;
 const sunoAttempts = new Map<string, number>();
+let sunoGenerations = new Map<string, MockSunoGeneration[]>();
+let sunoIdempotency = new Map<
+  string,
+  { trackId: string; body: string; generation: MockSunoGeneration }
+>();
+let nextSunoGenerationId = 1;
+let nextSunoSongId = 1;
+let autoAdvanceSunoGenerations = import.meta.env.DEV;
 let nextAudioVersionByTrack = new Map<string, number>();
+
+function storeSunoGeneration(generation: MockSunoGeneration): void {
+  const forTrack = sunoGenerations.get(generation.track_id) ?? [];
+  const index = forTrack.findIndex((item) => item.id === generation.id);
+  if (index >= 0) forTrack[index] = generation;
+  else forTrack.unshift(generation);
+  sunoGenerations.set(generation.track_id, forTrack);
+}
+
+export function setSunoMockAutoAdvance(value: boolean): void {
+  autoAdvanceSunoGenerations = value;
+}
+
+export function advanceSunoGeneration(
+  id: string,
+  to?: 'submitted' | 'streaming' | 'complete' | 'failed',
+  errorCode: components['schemas']['SunoGenerationErrorCode'] = 'suno_generation_failed',
+): MockSunoGeneration | null {
+  const generation = [...sunoGenerations.values()].flat().find((item) => item.id === id);
+  if (!generation) return null;
+  const target =
+    to ??
+    (generation.status === 'queued'
+      ? 'submitted'
+      : generation.songs.some((song) => song.status === 'pending')
+        ? 'streaming'
+        : 'complete');
+  const now = new Date().toISOString();
+  let updated: MockSunoGeneration;
+  if (target === 'submitted') {
+    updated = {
+      ...generation,
+      status: 'submitted',
+      submitted_at: now,
+      songs: [
+        makeSunoSongVersion({
+          id: `suno_song_mock_${nextSunoSongId++}`,
+          generation_id: id,
+          position: 0,
+          status: 'pending',
+          duration_ms: null,
+          stream_url: null,
+        }),
+        makeSunoSongVersion({
+          id: `suno_song_mock_${nextSunoSongId++}`,
+          generation_id: id,
+          position: 1,
+          status: 'pending',
+          duration_ms: null,
+          stream_url: null,
+        }),
+      ],
+    };
+  } else if (target === 'streaming') {
+    updated = {
+      ...generation,
+      status: 'submitted',
+      songs: generation.songs.map((song) => ({
+        ...song,
+        status: 'streaming',
+        stream_url: `/v1/content/suno-songs/${song.id}`,
+      })),
+    };
+  } else if (target === 'failed') {
+    updated = {
+      ...generation,
+      status: 'failed',
+      error_code: errorCode,
+      detail: errorCode === 'suno_request_refused' ? { suno_code: 'MOCK_REFUSED' } : null,
+      finished_at: now,
+      songs: generation.songs.map((song) => ({ ...song, status: 'error' })),
+    };
+  } else {
+    updated = {
+      ...generation,
+      status: 'succeeded',
+      error_code: null,
+      finished_at: now,
+      songs: generation.songs.map((song) => ({
+        ...song,
+        status: 'complete',
+        duration_ms: 180_000,
+        stream_url: `/v1/content/suno-songs/${song.id}`,
+      })),
+    };
+  }
+  storeSunoGeneration(updated);
+  return updated;
+}
 export function setStudioMockLibraryName(id: string, name: string): void {
   libraryNames.set(id, name);
   profiles = profiles.map((profile) =>
@@ -77,6 +177,11 @@ export function resetStudioMockStore(): void {
   audioByTrack = new Map();
   nextAudioId = 1;
   sunoAttempts.clear();
+  sunoGenerations = new Map();
+  sunoIdempotency = new Map();
+  nextSunoGenerationId = 1;
+  nextSunoSongId = 1;
+  autoAdvanceSunoGenerations = import.meta.env.DEV;
   nextAudioVersionByTrack = new Map();
 }
 
@@ -355,6 +460,241 @@ export const studioHandlers = [
     return item
       ? HttpResponse.json(trackDetail(item))
       : apiError(404, 'not_found', 'Track not found.');
+  }),
+  http.post(`${BASE}/v1/studio/tracks/:track_id/suno-generations`, async ({ params, request }) => {
+    const trackId = String(params.track_id);
+    const track = tracks.find((item) => item.id === trackId);
+    if (!track) return apiError(404, 'not_found', 'Track not found.');
+    const idempotencyKey = request.headers.get('Idempotency-Key');
+    if (!idempotencyKey)
+      return apiError(400, 'idempotency_key_required', 'An idempotency key is required.');
+    const body = (await request.json()) as components['schemas']['SunoGenerationCreate'];
+    const serializedBody = JSON.stringify(body);
+    const prior = sunoIdempotency.get(idempotencyKey);
+    if (prior) {
+      if (prior.trackId !== trackId || prior.body !== serializedBody)
+        return apiError(
+          409,
+          'idempotency_conflict',
+          'The idempotency key was used with another request.',
+        );
+      return HttpResponse.json(prior.generation, { status: 200 });
+    }
+    const plan = versions.find(
+      (version) =>
+        version.kind === 'plan' &&
+        version.id === body.plan_version_id &&
+        version.track_id === trackId,
+    ) as MockPlanVersion | undefined;
+    if (!plan) return apiError(409, 'plan_required', 'A current plan is required.');
+    if (plan.content.title.toLowerCase().includes('too-long'))
+      return HttpResponse.json(
+        {
+          error: 'suno_fields_over_limit',
+          message: 'Suno fields exceed the limit.',
+          status_code: 422,
+          detail: { fields: ['style'] },
+        },
+        { status: 422 },
+      );
+    const lyrics = body.lyrics_version_id
+      ? (versions.find(
+          (version) =>
+            version.kind === 'lyrics' &&
+            version.id === body.lyrics_version_id &&
+            version.track_id === trackId,
+        ) as MockLyricsVersion | undefined)
+      : undefined;
+    if (body.lyrics_version_id && !lyrics)
+      return apiError(404, 'not_found', 'Lyrics version not found.');
+    if (lyrics && !pairCompatible(plan, lyrics))
+      return apiError(
+        409,
+        'lyrics_incompatible_with_plan',
+        'Lyrics are incompatible with the plan.',
+      );
+    const allGenerations = [...sunoGenerations.values()].flat();
+    if (
+      allGenerations.filter((item) => item.status === 'queued' || item.status === 'submitted')
+        .length >= 3
+    )
+      return apiError(409, 'suno_generation_busy', 'Three Suno generations are already active.');
+    const songCount = allGenerations
+      .filter((item) => item.track_id === trackId)
+      .reduce(
+        (total, item) =>
+          total + item.songs.length + (item.status === 'queued' && !item.songs.length ? 2 : 0),
+        0,
+      );
+    if (songCount + 2 > 100)
+      return HttpResponse.json(
+        {
+          error: 'suno_song_limit_reached',
+          message: 'The track has reached its Suno song limit.',
+          status_code: 409,
+          detail: { limit: 100 },
+        },
+        { status: 409 },
+      );
+    const artistId = profiles.find(
+      (profile) => profile.library_project_id === track.library_project_id,
+    )?.artist_id;
+    const artistVoiceId = artists.find((artist) => artist.id === artistId)?.suno_voice_id ?? null;
+    const usesArtistVoice = body.voice_id === undefined && Boolean(artistVoiceId);
+    const id = `suno_generation_mock_${String(nextSunoGenerationId++).padStart(3, '0')}`;
+    const generation = makeSunoGeneration({
+      id,
+      track_id: trackId,
+      status: 'queued',
+      error_code: null,
+      detail: null,
+      plan_version_id: plan.id,
+      lyrics_version_id: lyrics?.id ?? null,
+      model: body.model ?? null,
+      vocal_gender: body.vocal_gender ?? null,
+      voice_id:
+        body.voice_id === undefined ? (usesArtistVoice ? artistVoiceId : null) : body.voice_id,
+      voice_source: usesArtistVoice ? 'artist' : body.voice_id ? 'request' : 'none',
+      created_at: new Date().toISOString(),
+      submitted_at: null,
+      finished_at: null,
+      songs: [],
+    });
+    storeSunoGeneration(generation);
+    sunoIdempotency.set(idempotencyKey, { trackId, body: serializedBody, generation });
+    return HttpResponse.json(generation, { status: 202 });
+  }),
+  http.get(`${BASE}/v1/studio/tracks/:track_id/suno-generations`, ({ params, request }) => {
+    const trackId = String(params.track_id);
+    if (!tracks.some((item) => item.id === trackId))
+      return apiError(404, 'not_found', 'Track not found.');
+    if (autoAdvanceSunoGenerations) {
+      for (const generation of sunoGenerations.get(trackId) ?? []) {
+        if (generation.status === 'queued') advanceSunoGeneration(generation.id, 'submitted');
+        else if (
+          generation.status === 'submitted' &&
+          generation.songs.some((song) => song.status === 'pending')
+        )
+          advanceSunoGeneration(generation.id, 'streaming');
+        else if (
+          generation.status === 'submitted' &&
+          generation.songs.some((song) => song.status === 'streaming')
+        )
+          advanceSunoGeneration(generation.id, 'complete');
+      }
+    }
+    const items = [...(sunoGenerations.get(trackId) ?? [])].sort((a, b) =>
+      b.created_at.localeCompare(a.created_at),
+    );
+    return HttpResponse.json(cursorPage(items, new URL(request.url), 20));
+  }),
+  http.get(`${BASE}/v1/studio/suno-generations/:generation_id`, ({ params }) => {
+    if (autoAdvanceSunoGenerations) {
+      const current = [...sunoGenerations.values()]
+        .flat()
+        .find((item) => item.id === params.generation_id);
+      if (current?.status === 'queued') advanceSunoGeneration(current.id, 'submitted');
+      else if (
+        current?.status === 'submitted' &&
+        current.songs.some((song) => song.status === 'pending')
+      )
+        advanceSunoGeneration(current.id, 'streaming');
+      else if (
+        current?.status === 'submitted' &&
+        current.songs.some((song) => song.status === 'streaming')
+      )
+        advanceSunoGeneration(current.id, 'complete');
+    }
+    const generation = [...sunoGenerations.values()]
+      .flat()
+      .find((item) => item.id === params.generation_id);
+    return generation
+      ? HttpResponse.json(generation)
+      : apiError(404, 'not_found', 'Suno generation not found.');
+  }),
+  http.delete(`${BASE}/v1/studio/suno-songs/:song_id`, ({ params }) => {
+    for (const [trackId, items] of sunoGenerations) {
+      const generation = items.find((item) =>
+        item.songs.some((song) => song.id === params.song_id),
+      );
+      if (!generation) continue;
+      if (generation.status === 'queued' || generation.status === 'submitted')
+        return apiError(
+          409,
+          'suno_song_pending',
+          'A song cannot be dismissed while Suno is making it.',
+        );
+      storeSunoGeneration({
+        ...generation,
+        songs: generation.songs.filter((song) => song.id !== params.song_id),
+      });
+      void trackId;
+      return new HttpResponse(null, { status: 204 });
+    }
+    return apiError(404, 'not_found', 'Suno song not found.');
+  }),
+  http.post(`${BASE}/v1/studio/suno-songs/:song_id/keep`, async ({ params, request }) => {
+    const songId = String(params.song_id);
+    const generation = [...sunoGenerations.values()]
+      .flat()
+      .find((item) => item.songs.some((song) => song.id === songId));
+    if (!generation) return apiError(404, 'not_found', 'Suno song not found.');
+    const song = generation.songs.find((item) => item.id === songId)!;
+    if (song.status !== 'complete')
+      return apiError(409, 'suno_song_not_ready', 'A song must finish before it can be kept.');
+    const body = (await request.json()) as components['schemas']['SunoSongKeepRequest'];
+    const trackId = generation.track_id;
+    const existing = audioByTrack.get(trackId) ?? [];
+    const previous = existing.find(
+      (audio) => audio.origin === 'suno' && audio.external?.ref === songId,
+    );
+    if (previous)
+      return HttpResponse.json(makeSunoImportOut({ audio: previous, reused_asset: true }), {
+        status: 200,
+      });
+    if (songId.includes('credit-') && !body.confirm_download_credit)
+      return HttpResponse.json(
+        {
+          error: 'suno_download_requires_credit',
+          message: 'Confirmation required.',
+          status_code: 409,
+          detail: { confirm_field: 'confirm_download_credit', download_credits_remaining: 4 },
+        },
+        { status: 409 },
+      );
+    if (songId.includes('processing-')) {
+      const key = `${trackId}:${songId}`;
+      const attempts = sunoAttempts.get(key) ?? 0;
+      sunoAttempts.set(key, attempts + 1);
+      if (attempts < 2)
+        return HttpResponse.json(
+          { error: 'suno_processing', message: 'Processing.', status_code: 409 },
+          {
+            status: 409,
+            headers: { 'Retry-After': '1', 'Access-Control-Expose-Headers': 'Retry-After' },
+          },
+        );
+    }
+    if (existing.length >= 20)
+      return apiError(409, 'audio_version_limit_reached', 'Audio version limit reached.');
+    const number = nextAudioVersionByTrack.get(trackId) ?? 1;
+    nextAudioVersionByTrack.set(trackId, number + 1);
+    const audio = makeTrackAudio({
+      id: `audio_mock_${String(nextAudioId++).padStart(3, '0')}`,
+      track_id: trackId,
+      version_number: number,
+      origin: 'suno',
+      external: { provider: 'suno', ref: songId },
+      is_current: false,
+    });
+    audioByTrack.set(trackId, [...existing, audio]);
+    storeSunoGeneration({
+      ...generation,
+      songs: generation.songs.map((item) =>
+        item.id === songId ? { ...item, kept_audio_id: audio.id } : item,
+      ),
+    });
+    return HttpResponse.json(makeSunoImportOut({ audio, reused_asset: false }), { status: 201 });
   }),
   http.get(`${BASE}/v1/studio/tracks/:track_id/versions`, ({ params, request }) => {
     const trackId = String(params.track_id);
@@ -939,6 +1279,16 @@ export const studioHandlers = [
   http.delete(`${BASE}/v1/studio/tracks/:track_id`, ({ params }) => {
     const item = tracks.find((track) => track.id === params.track_id);
     if (!item) return apiError(404, 'not_found', 'Track not found.');
+    if (
+      (sunoGenerations.get(String(params.track_id)) ?? []).some(
+        (generation) => generation.status === 'queued' || generation.status === 'submitted',
+      )
+    )
+      return apiError(
+        409,
+        'suno_generation_in_progress',
+        'Suno is still making songs for this track.',
+      );
     tracks = tracks.filter((track) => track.id !== params.track_id);
     if (item)
       profiles = profiles.map((profile) =>

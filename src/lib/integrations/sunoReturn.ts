@@ -13,7 +13,7 @@ export type SunoReturnOutcome =
 export interface SunoReturn {
   outcome: SunoReturnOutcome;
   path: string;
-  reopenAddAudio: boolean;
+  reopenSource: 'suno' | 'generate' | null;
 }
 
 const errorCodes = new Set<SunoLinkErrorCode>([
@@ -26,7 +26,7 @@ const errorCodes = new Set<SunoLinkErrorCode>([
   'internal_error',
 ]);
 let captured: SunoReturn | null = null;
-let reopenPath: string | null = null;
+let reopenTarget: { path: string; source: 'suno' | 'generate' } | null = null;
 
 export function parseSunoFragment(hash: string): SunoReturnOutcome | null {
   const params = new URLSearchParams(hash.replace(/^#/, ''));
@@ -55,9 +55,10 @@ export function captureSunoReturn(
   if (!fragment.has('suno') && !fragment.has('suno_error')) return;
   const outcome = parseSunoFragment(loc.hash);
   const search = new URLSearchParams(loc.search);
-  const reopenAddAudio = search.get('suno') === 'add';
-  captured = outcome ? { outcome, path: loc.pathname, reopenAddAudio } : null;
-  reopenPath = outcome && reopenAddAudio ? loc.pathname : null;
+  const source = search.get('suno');
+  const reopenSource = source === 'add' ? 'suno' : source === 'generate' ? 'generate' : null;
+  captured = outcome ? { outcome, path: loc.pathname, reopenSource } : null;
+  reopenTarget = outcome && reopenSource ? { path: loc.pathname, source: reopenSource } : null;
   search.delete('suno');
   const rest = search.toString();
   h.replaceState(h.state, '', loc.pathname + (rest ? `?${rest}` : ''));
@@ -69,13 +70,14 @@ export function takeSunoReturn(): SunoReturn | null {
   return result;
 }
 
-export function takeSunoReopen(path: string): boolean {
-  if (reopenPath !== path) return false;
-  reopenPath = null;
-  return true;
+export function takeSunoReopen(path: string): 'suno' | 'generate' | null {
+  if (reopenTarget?.path !== path) return null;
+  const source = reopenTarget.source;
+  reopenTarget = null;
+  return source;
 }
 
 export function clearSunoReturn(): void {
   captured = null;
-  reopenPath = null;
+  reopenTarget = null;
 }

@@ -9,12 +9,16 @@
     currentTime,
     duration,
     peaks = null,
+    disabled = false,
+    elapsedLabel,
     onseek,
   }: {
     variant: 'full' | 'compact';
     currentTime: number;
     duration: number;
     peaks?: readonly number[] | null;
+    disabled?: boolean;
+    elapsedLabel?: string;
     onseek: (time: number) => void;
   } = $props();
 
@@ -24,7 +28,7 @@
   const progress = $derived(duration > 0 ? Math.min(1, Math.max(0, currentTime / duration)) : 0);
 
   function seekTo(time: number) {
-    if (!Number.isFinite(duration) || duration <= 0) return;
+    if (disabled || !Number.isFinite(duration) || duration <= 0) return;
     onseek(Math.min(duration, Math.max(0, time)));
   }
 
@@ -33,13 +37,13 @@
       event.currentTarget instanceof HTMLElement
         ? event.currentTarget.getBoundingClientRect()
         : null;
-    if (!rect || rect.width <= 0 || duration <= 0) return;
+    if (disabled || !rect || rect.width <= 0 || duration <= 0) return;
     const fraction = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
     seekTo(fraction * duration);
   }
 
   function handlePointerDown(event: PointerEvent) {
-    if (duration <= 0) return;
+    if (disabled || duration <= 0) return;
     event.preventDefault();
     dragging = true;
     if (event.currentTarget instanceof HTMLElement && event.currentTarget.setPointerCapture) {
@@ -49,11 +53,11 @@
   }
 
   function handlePointerMove(event: PointerEvent) {
-    if (dragging) seekFromPointer(event);
+    if (!disabled && dragging) seekFromPointer(event);
   }
 
   function handlePointerUp(event: PointerEvent) {
-    if (!dragging) return;
+    if (disabled || !dragging) return;
     seekFromPointer(event);
     dragging = false;
     if (
@@ -65,6 +69,7 @@
   }
 
   function handleKeydown(event: KeyboardEvent) {
+    if (disabled) return;
     let next: number | null = null;
     switch (event.key) {
       case 'ArrowLeft':
@@ -102,10 +107,12 @@
   aria-valuemin={0}
   aria-valuemax={duration}
   aria-valuenow={currentTime}
-  aria-valuetext={m.audio_position({
-    elapsed: formatCountdown(currentTime * 1000),
-    total: formatCountdown(duration * 1000),
-  })}
+  aria-valuetext={elapsedLabel ??
+    m.audio_position({
+      elapsed: formatCountdown(currentTime * 1000),
+      total: formatCountdown(duration * 1000),
+    })}
+  aria-disabled={disabled ? 'true' : undefined}
   tabindex="0"
   onkeydown={handleKeydown}
   onpointerdown={handlePointerDown}

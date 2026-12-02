@@ -1,10 +1,9 @@
-export type ActivityKind = 'studio_run';
-export type ActivityRunKind = 'plan' | 'lyrics' | 'revise_lyrics';
-export type ActivityRunStatus = 'succeeded' | 'failed' | 'cancelled';
+type ActivityRunKind = 'plan' | 'lyrics' | 'revise_lyrics';
+type ActivityRunStatus = 'succeeded' | 'failed' | 'cancelled';
 
-export interface ActivityEntry {
+export interface ActivityRunEntry {
   id: string;
-  kind: ActivityKind;
+  kind: 'studio_run';
   at: string;
   read: boolean;
   runId: string;
@@ -15,6 +14,23 @@ export interface ActivityEntry {
   projectId: string;
   trackTitle: string;
 }
+
+export interface ActivitySunoGenerationEntry {
+  id: string;
+  kind: 'suno_generation';
+  at: string;
+  read: boolean;
+  generationId: string;
+  /** Keeps the legacy run activity shape safely readable by older consumers. */
+  runId?: undefined;
+  status: 'succeeded' | 'failed';
+  readySongs: number;
+  trackId: string;
+  projectId: string;
+  trackTitle: string;
+}
+
+export type ActivityEntry = ActivityRunEntry | ActivitySunoGenerationEntry;
 
 export type ActivityAddResult = 'saved' | 'session_only' | 'duplicate';
 
@@ -59,18 +75,31 @@ function keyFor(userId: string): string {
 function isActivityEntry(value: unknown): value is ActivityEntry {
   if (!value || typeof value !== 'object') return false;
   const entry = value as Record<string, unknown>;
-  return (
+  const common =
     typeof entry.id === 'string' &&
-    entry.kind === 'studio_run' &&
     typeof entry.at === 'string' &&
     !Number.isNaN(Date.parse(entry.at)) &&
     typeof entry.read === 'boolean' &&
-    typeof entry.runId === 'string' &&
-    (entry.runKind === 'plan' || entry.runKind === 'lyrics' || entry.runKind === 'revise_lyrics') &&
-    (entry.status === 'succeeded' || entry.status === 'failed' || entry.status === 'cancelled') &&
     typeof entry.trackId === 'string' &&
     typeof entry.projectId === 'string' &&
-    typeof entry.trackTitle === 'string'
+    typeof entry.trackTitle === 'string';
+  if (!common) return false;
+  if (entry.kind === 'studio_run') {
+    return (
+      typeof entry.runId === 'string' &&
+      (entry.runKind === 'plan' ||
+        entry.runKind === 'lyrics' ||
+        entry.runKind === 'revise_lyrics') &&
+      (entry.status === 'succeeded' || entry.status === 'failed' || entry.status === 'cancelled')
+    );
+  }
+  return (
+    entry.kind === 'suno_generation' &&
+    typeof entry.generationId === 'string' &&
+    (entry.status === 'succeeded' || entry.status === 'failed') &&
+    typeof entry.readySongs === 'number' &&
+    Number.isInteger(entry.readySongs) &&
+    entry.readySongs >= 0
   );
 }
 
