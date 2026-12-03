@@ -36,7 +36,7 @@ function canonical(value: unknown): string {
   if (value && typeof value === 'object') {
     const record = value as Record<string, unknown>;
     return `{${Object.keys(record)
-      .sort()
+      .sort((a, b) => a.localeCompare(b))
       .map((key) => `${JSON.stringify(key)}:${canonical(record[key])}`)
       .join(',')}}`;
   }

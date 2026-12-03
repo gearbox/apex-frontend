@@ -91,4 +91,36 @@ describe('Suno generation announcements', () => {
       clearSunoGenerationRevisions();
     }
   });
+
+  it('an uncached terminal frame creates one Activity entry with its ready songs', async () => {
+    clearSunoGenerationRevisions();
+    const queryClient = new QueryClient();
+    const handlers = deps(null);
+    let announcement = Promise.resolve();
+    const unsubscribe = onSunoGenerationFinished((generation) => {
+      announcement = announceTerminalSunoGeneration(generation, handlers);
+    });
+    const payload: SunoGenerationUpdatedPayload = {
+      generation_id: 'gen-uncached-frame-announcement',
+      track_id: 'track-uncached-frame-announcement',
+      status: 'succeeded',
+      revision: 1,
+      error_code: null,
+      songs: [
+        { id: 'frame-song-1', status: 'complete' },
+        { id: 'frame-song-2', status: 'complete' },
+      ],
+    };
+    try {
+      expect(upsertGenerationFromEvent(queryClient, payload)).toBe('unknown');
+      await announcement;
+      expect(handlers.activity.list('user-1')).toMatchObject([
+        { generationId: payload.generation_id, readySongs: 2 },
+      ]);
+    } finally {
+      unsubscribe();
+      queryClient.clear();
+      clearSunoGenerationRevisions();
+    }
+  });
 });

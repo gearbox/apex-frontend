@@ -190,6 +190,7 @@ export function sunoGenerationsInfiniteQueryOptions(trackId: string, qc?: QueryC
     queryKey: listKey(trackId),
     enabled: Boolean(trackId),
     initialPageParam: null as string | null,
+    gcTime: 30 * 60_000,
     staleTime: 0,
     retry: (count: number, error: unknown) => !isNoRetryError(error) && count < 2,
     queryFn: async ({ pageParam }: { pageParam: string | null }): Promise<GenerationPage> => {
@@ -219,6 +220,7 @@ export function sunoGenerationQueryOptions(qc: QueryClient, id: string) {
   return {
     queryKey: studioKeys.sunoGeneration(id),
     enabled: Boolean(id),
+    gcTime: 30 * 60_000,
     staleTime: 0,
     retry: (count: number, error: unknown) => !isNoRetryError(error) && count < 2,
     queryFn: async () => {
@@ -284,6 +286,16 @@ export function upsertGenerationFromEvent(
   }
   if (!detail && !prior) {
     void qc.invalidateQueries({ queryKey: generationsKey });
+    if (isTerminalStatus(payload.status)) {
+      notifySunoGenerationFinished({
+        id: payload.generation_id,
+        track_id: payload.track_id,
+        status: payload.status,
+        error_code: payload.error_code,
+        detail: null,
+        songs: payload.songs,
+      });
+    }
     return 'unknown';
   }
   void qc.invalidateQueries({ queryKey: detailKey, exact: true });

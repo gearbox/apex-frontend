@@ -74,6 +74,18 @@ describe('Suno return fragment', () => {
     expect(takeSunoReopen(location.pathname)).toBe('generate');
     expect(takeSunoReopen(location.pathname)).toBeNull();
   });
+  it('strips prototype property markers without selecting a reopen source', () => {
+    const history = { state: null, replaceState: vi.fn() } as unknown as History;
+    const location = {
+      pathname: '/app/studio/p/tracks/t',
+      search: '?foo=1&suno=constructor',
+      hash: '#suno=connected',
+    } as Location;
+    captureSunoReturn(location, history);
+    expect(history.replaceState).toHaveBeenCalledWith(null, '', '/app/studio/p/tracks/t?foo=1');
+    expect(takeSunoReturn()?.reopenSource).toBeNull();
+    expect(takeSunoReopen(location.pathname)).toBeNull();
+  });
   it('leaves OAuth and unrelated fragments alone but strips an invalid Suno value', () => {
     const history = { state: null, replaceState: vi.fn() } as unknown as History;
     captureSunoReturn(

@@ -12,6 +12,35 @@ type SunoGenerationStatus = components['schemas']['SunoGenerationStatus'];
 type SunoSongStatus = components['schemas']['SunoSongStatus'];
 type SunoGenerationErrorCode = components['schemas']['SunoGenerationErrorCode'];
 
+const SUNO_GENERATION_STATUSES: ReadonlySet<string> = new Set([
+  'queued',
+  'submitted',
+  'succeeded',
+  'failed',
+]);
+const SUNO_SONG_STATUSES: ReadonlySet<string> = new Set([
+  'pending',
+  'streaming',
+  'complete',
+  'error',
+]);
+const SUNO_GENERATION_ERROR_CODES: ReadonlySet<string> = new Set([
+  'suno_insufficient_credits',
+  'suno_feature_not_on_plan',
+  'suno_model_not_allowed',
+  'suno_voice_not_found',
+  'suno_voice_not_ready',
+  'suno_request_refused',
+  'suno_rate_limited',
+  'suno_unavailable',
+  'suno_reauth_required',
+  'suno_not_connected',
+  'suno_scope_required',
+  'suno_generation_failed',
+  'suno_generation_timeout',
+  'internal_error',
+]);
+
 /* ─── SSE Event Names ─── */
 export const SSE_EVENTS = {
   JOB_STATUS: 'job.status_changed',
@@ -238,36 +267,18 @@ export function isSunoGenerationUpdatedPayload(
   data: unknown,
 ): data is SunoGenerationUpdatedPayload {
   if (!isRecord(data)) return false;
-  const generationStatuses: readonly string[] = ['queued', 'submitted', 'succeeded', 'failed'];
-  const songStatuses: readonly string[] = ['pending', 'streaming', 'complete', 'error'];
-  const errorCodes: readonly string[] = [
-    'suno_insufficient_credits',
-    'suno_feature_not_on_plan',
-    'suno_model_not_allowed',
-    'suno_voice_not_found',
-    'suno_voice_not_ready',
-    'suno_request_refused',
-    'suno_rate_limited',
-    'suno_unavailable',
-    'suno_reauth_required',
-    'suno_not_connected',
-    'suno_scope_required',
-    'suno_generation_failed',
-    'suno_generation_timeout',
-    'internal_error',
-  ];
   return (
     typeof data.generation_id === 'string' &&
     data.generation_id.length > 0 &&
     typeof data.track_id === 'string' &&
     data.track_id.length > 0 &&
     typeof data.status === 'string' &&
-    generationStatuses.includes(data.status) &&
+    SUNO_GENERATION_STATUSES.has(data.status) &&
     typeof data.revision === 'number' &&
     Number.isInteger(data.revision) &&
     data.revision > 0 &&
     (data.error_code === null ||
-      (typeof data.error_code === 'string' && errorCodes.includes(data.error_code))) &&
+      (typeof data.error_code === 'string' && SUNO_GENERATION_ERROR_CODES.has(data.error_code))) &&
     Array.isArray(data.songs) &&
     data.songs.every(
       (song: unknown) =>
@@ -275,7 +286,7 @@ export function isSunoGenerationUpdatedPayload(
         typeof song.id === 'string' &&
         song.id.length > 0 &&
         typeof song.status === 'string' &&
-        songStatuses.includes(song.status),
+        SUNO_SONG_STATUSES.has(song.status),
     )
   );
 }

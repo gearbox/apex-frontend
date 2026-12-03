@@ -28,6 +28,17 @@ const errorCodes = new Set<SunoLinkErrorCode>([
 let captured: SunoReturn | null = null;
 let reopenTarget: { path: string; source: 'suno' | 'generate' } | null = null;
 
+function reopenSourceFor(value: string | null): 'suno' | 'generate' | null {
+  switch (value) {
+    case 'add':
+      return 'suno';
+    case 'generate':
+      return 'generate';
+    default:
+      return null;
+  }
+}
+
 export function parseSunoFragment(hash: string): SunoReturnOutcome | null {
   const params = new URLSearchParams(hash.replace(/^#/, ''));
   if (params.has('suno_error')) {
@@ -55,8 +66,7 @@ export function captureSunoReturn(
   if (!fragment.has('suno') && !fragment.has('suno_error')) return;
   const outcome = parseSunoFragment(loc.hash);
   const search = new URLSearchParams(loc.search);
-  const source = search.get('suno');
-  const reopenSource = source === 'add' ? 'suno' : source === 'generate' ? 'generate' : null;
+  const reopenSource = reopenSourceFor(search.get('suno'));
   captured = outcome ? { outcome, path: loc.pathname, reopenSource } : null;
   reopenTarget = outcome && reopenSource ? { path: loc.pathname, source: reopenSource } : null;
   search.delete('suno');

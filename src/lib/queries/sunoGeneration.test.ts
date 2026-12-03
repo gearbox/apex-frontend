@@ -108,6 +108,13 @@ describe('Suno generation queries', () => {
     ).toBe(false);
   });
 
+  it('generation queries keep in-flight generations for 30 minutes', () => {
+    const qc = new QueryClient();
+    expect(sunoGenerationQueryOptions(qc, 'generation').gcTime).toBe(30 * 60_000);
+    expect(sunoGenerationsInfiniteQueryOptions('track').gcTime).toBe(30 * 60_000);
+    qc.clear();
+  });
+
   it('fetches a generation detail and merges REST terminal transitions', async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const previous = makeSunoGeneration({
@@ -245,6 +252,58 @@ describe('Suno generation queries', () => {
           songs: payload.songs,
         }),
       );
+    } finally {
+      unsubscribe();
+      qc.clear();
+    }
+  });
+
+  it('a terminal frame for an uncached generation is still announced', async () => {
+    const qc = new QueryClient();
+    const finish = vi.fn();
+    const { onSunoGenerationFinished } = await import('$lib/studio/sunoGenerationTransitions');
+    const unsubscribe = onSunoGenerationFinished(finish);
+    const payload: SunoGenerationUpdatedPayload = {
+      generation_id: 'gen-uncached-terminal',
+      track_id: 'track-uncached-terminal',
+      status: 'succeeded',
+      revision: 1,
+      error_code: null,
+      songs: [{ id: 'frame-song', status: 'complete' }],
+    };
+    try {
+      expect(upsertGenerationFromEvent(qc, payload)).toBe('unknown');
+      expect(finish).toHaveBeenCalledTimes(1);
+      expect(finish).toHaveBeenCalledWith({
+        id: payload.generation_id,
+        track_id: payload.track_id,
+        status: payload.status,
+        error_code: payload.error_code,
+        detail: null,
+        songs: payload.songs,
+      });
+    } finally {
+      unsubscribe();
+      qc.clear();
+    }
+  });
+
+  it('a non-terminal frame for an uncached generation announces nothing', async () => {
+    const qc = new QueryClient();
+    const finish = vi.fn();
+    const { onSunoGenerationFinished } = await import('$lib/studio/sunoGenerationTransitions');
+    const unsubscribe = onSunoGenerationFinished(finish);
+    const payload: SunoGenerationUpdatedPayload = {
+      generation_id: 'gen-uncached-active',
+      track_id: 'track-uncached-active',
+      status: 'submitted',
+      revision: 1,
+      error_code: null,
+      songs: [{ id: 'frame-song', status: 'streaming' }],
+    };
+    try {
+      expect(upsertGenerationFromEvent(qc, payload)).toBe('unknown');
+      expect(finish).not.toHaveBeenCalled();
     } finally {
       unsubscribe();
       qc.clear();

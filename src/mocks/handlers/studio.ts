@@ -34,6 +34,24 @@ type MockPlanVersion = components['schemas']['PlanVersionDetail'];
 type MockLyricsVersion = components['schemas']['LyricsVersionDetail'];
 type MockVersion = MockPlanVersion | MockLyricsVersion;
 type MockSunoGeneration = components['schemas']['SunoGenerationOut'];
+type SunoGenerationCreate = components['schemas']['SunoGenerationCreate'];
+
+function mockVoiceId(
+  body: SunoGenerationCreate,
+  usesArtistVoice: boolean,
+  artistVoiceId: string | null,
+): string | null {
+  if (body.voice_id !== undefined) return body.voice_id;
+  return usesArtistVoice ? artistVoiceId : null;
+}
+
+function mockVoiceSource(
+  body: SunoGenerationCreate,
+  usesArtistVoice: boolean,
+): 'artist' | 'request' | 'none' {
+  if (usesArtistVoice) return 'artist';
+  return body.voice_id ? 'request' : 'none';
+}
 
 let artists: MockArtist[] = [];
 let memories: MockMemory[] = [];
@@ -552,9 +570,8 @@ export const studioHandlers = [
       lyrics_version_id: lyrics?.id ?? null,
       model: body.model ?? null,
       vocal_gender: body.vocal_gender ?? null,
-      voice_id:
-        body.voice_id === undefined ? (usesArtistVoice ? artistVoiceId : null) : body.voice_id,
-      voice_source: usesArtistVoice ? 'artist' : body.voice_id ? 'request' : 'none',
+      voice_id: mockVoiceId(body, usesArtistVoice, artistVoiceId),
+      voice_source: mockVoiceSource(body, usesArtistVoice),
       created_at: new Date().toISOString(),
       submitted_at: null,
       finished_at: null,
@@ -613,7 +630,7 @@ export const studioHandlers = [
       : apiError(404, 'not_found', 'Suno generation not found.');
   }),
   http.delete(`${BASE}/v1/studio/suno-songs/:song_id`, ({ params }) => {
-    for (const [trackId, items] of sunoGenerations) {
+    for (const items of sunoGenerations.values()) {
       const generation = items.find((item) =>
         item.songs.some((song) => song.id === params.song_id),
       );
@@ -628,7 +645,6 @@ export const studioHandlers = [
         ...generation,
         songs: generation.songs.filter((song) => song.id !== params.song_id),
       });
-      void trackId;
       return new HttpResponse(null, { status: 204 });
     }
     return apiError(404, 'not_found', 'Suno song not found.');
