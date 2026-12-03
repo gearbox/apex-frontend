@@ -213,6 +213,44 @@ describe('Suno generation queries', () => {
     qc.clear();
   });
 
+  it('a terminal frame announces its own songs when the cache had none', async () => {
+    const qc = new QueryClient();
+    const queued = makeSunoGeneration({
+      id: 'gen-frame-empty',
+      track_id: 'track-frame-empty',
+      status: 'queued',
+      songs: [],
+    });
+    qc.setQueryData(studioKeys.sunoGeneration(queued.id), queued);
+    const finish = vi.fn();
+    const { onSunoGenerationFinished } = await import('$lib/studio/sunoGenerationTransitions');
+    const unsubscribe = onSunoGenerationFinished(finish);
+    const payload: SunoGenerationUpdatedPayload = {
+      generation_id: queued.id,
+      track_id: queued.track_id,
+      status: 'succeeded',
+      revision: 1,
+      error_code: null,
+      songs: [
+        { id: 'frame-song-1', status: 'complete' },
+        { id: 'frame-song-2', status: 'complete' },
+      ],
+    };
+    try {
+      expect(upsertGenerationFromEvent(qc, payload)).toBe('applied');
+      expect(finish).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: queued.id,
+          status: 'succeeded',
+          songs: payload.songs,
+        }),
+      );
+    } finally {
+      unsubscribe();
+      qc.clear();
+    }
+  });
+
   it('keep uses the shared audio mutation key and never reconciles documents', () => {
     const qc = new QueryClient();
     const invalidate = vi.spyOn(qc, 'invalidateQueries').mockResolvedValue(undefined);

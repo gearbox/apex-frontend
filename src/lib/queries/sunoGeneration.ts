@@ -289,17 +289,15 @@ export function upsertGenerationFromEvent(
   void qc.invalidateQueries({ queryKey: detailKey, exact: true });
   void qc.invalidateQueries({ queryKey: generationsKey });
   if (isTerminalStatus(payload.status)) {
-    const patched = prior ? applyPatch(prior) : detail ? applyPatch(detail) : null;
-    notifySunoGenerationFinished(
-      patched ?? {
-        id: payload.generation_id,
-        track_id: payload.track_id,
-        status: payload.status,
-        error_code: payload.error_code,
-        detail: null,
-        songs: payload.songs,
-      },
-    );
+    const base = prior ?? detail;
+    notifySunoGenerationFinished({
+      ...(base
+        ? applyPatch(base)
+        : { id: payload.generation_id, track_id: payload.track_id, detail: null }),
+      status: payload.status,
+      error_code: payload.error_code,
+      songs: payload.songs,
+    });
   }
   return 'applied';
 }

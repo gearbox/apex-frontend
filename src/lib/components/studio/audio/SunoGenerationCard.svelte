@@ -7,7 +7,11 @@
   import { startSunoConnect } from '$lib/queries/sunoLink';
   import { isAppDirty } from '$lib/services/appDirty';
   import { sunoErrorMessage } from '$lib/integrations/sunoErrors';
-  import type { SunoGeneration, SunoSongVersion } from '$lib/queries/sunoGeneration';
+  import {
+    isActiveGeneration,
+    type SunoGeneration,
+    type SunoSongVersion,
+  } from '$lib/queries/sunoGeneration';
   import type { SunoDownloadFlow } from '$lib/studio/sunoDownloadFlow.svelte';
   import { studioTrack } from '$lib/studio/paths';
   import { versionQueryOptions } from '$lib/queries/studioVersions';
@@ -55,7 +59,7 @@
   let dismissError = $state('');
   let pendingConnect = $state<'reconnect' | 'allow_generating' | null>(null);
   let connectError = $state('');
-  const active = $derived(generation.status === 'queued' || generation.status === 'submitted');
+  const active = $derived(isActiveGeneration(generation));
   const planVersion = createQuery(() => ({
     ...versionQueryOptions(generation.plan_version_id ?? ''),
     enabled: Boolean(generation.plan_version_id),
@@ -76,14 +80,25 @@
       : m.suno_song_kept_unknown();
   }
 
+  /** §18: active generations expose only complete songs; terminal ones may still be finishing. */
+  function canKeep(song: SunoSongVersion): boolean {
+    if (song.kept_audio_id !== null) return false;
+    if (isActiveGeneration(generation)) return song.status === 'complete';
+    return song.status !== 'error';
+  }
+
+  const firstKeepable = $derived(generation.songs.find(canKeep) ?? null);
+
   async function tryKeepingFirstSong() {
-    const song = generation.songs[0];
+    const song = firstKeepable;
     if (!song) return;
     onselectkeep(generation, song);
     await tick();
     document
       .getElementById(`suno-generation-${generation.id}`)
-      ?.querySelector<HTMLButtonElement>('[data-song-keep-button]:not([disabled])')
+      ?.querySelector<HTMLButtonElement>(
+        `[data-song-id="${song.id}"] [data-song-keep-button]:not([disabled])`,
+      )
       ?.focus();
   }
 
@@ -150,7 +165,7 @@
             onclick={() => requestFailureAction('allow_generating')}
             >{m.suno_generation_action_allow()}</button
           >
-        {:else if failureAction === 'try_keeping' && generation.songs[0]}
+        {:else if failureAction === 'try_keeping' && firstKeepable}
           <button
             type="button"
             class="text-sm font-semibold text-accent underline"
@@ -194,7 +209,7 @@
 
   <ul class="space-y-3">
     {#each generation.songs as song (song.id)}
-      <li class="space-y-2 rounded-lg border border-border/70 p-3">
+      <li data-song-id={song.id} class="space-y-2 rounded-lg border border-border/70 p-3">
         <div class="flex items-center gap-3">
           {#if song.image_url && !brokenCovers.includes(song.id)}
             <img
@@ -246,7 +261,7 @@
             <button
               type="button"
               data-song-keep-button
-              disabled={downloadFlow.locked || song.status !== 'complete'}
+              disabled={downloadFlow.locked || !canKeep(song)}
               title={downloadFlow.locked && downloadFlow.request?.song.id !== song.id
                 ? m.suno_song_keep_locked()
                 : undefined}

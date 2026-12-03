@@ -98,31 +98,99 @@ describe('SunoGenerationCard', () => {
     client.clear();
   });
 
-  it('try keeping focuses the first Keep button', async () => {
+  it('a timed-out generation lets its unfinished songs be kept', () => {
+    const songs = [
+      makeSunoSongVersion({ id: 'song-error', status: 'error' }),
+      makeSunoSongVersion({ id: 'song-streaming', status: 'streaming' }),
+    ];
+    const { client, container } = mount(
+      makeGeneration({
+        status: 'failed',
+        error_code: 'suno_generation_timeout',
+        songs,
+      }),
+    );
+    expect(
+      Array.from(container.querySelectorAll<HTMLButtonElement>('[data-song-keep-button]')).map(
+        (button) => button.disabled,
+      ),
+    ).toEqual([true, false]);
+    client.clear();
+  });
+
+  it('a pending song of a failed generation can be kept', () => {
+    const pendingSong = makeSunoSongVersion({ id: 'song-pending', status: 'pending' });
+    const { client, container } = mount(makeGeneration({ status: 'failed', songs: [pendingSong] }));
+    expect(container.querySelector<HTMLButtonElement>('[data-song-keep-button]')?.disabled).toBe(
+      false,
+    );
+    client.clear();
+  });
+
+  it('an active generation keeps only complete songs', () => {
+    const { client, container } = mount(
+      makeGeneration({
+        status: 'submitted',
+        songs: [
+          makeSunoSongVersion({ id: 'song-streaming', status: 'streaming' }),
+          makeSunoSongVersion({ id: 'song-complete', status: 'complete' }),
+        ],
+      }),
+    );
+    expect(
+      Array.from(container.querySelectorAll<HTMLButtonElement>('[data-song-keep-button]')).map(
+        (button) => button.disabled,
+      ),
+    ).toEqual([true, false]);
+    client.clear();
+  });
+
+  it('Try keeping selects the first keepable song and focuses its Keep', async () => {
     const onselectkeep = vi.fn();
-    const firstSong = makeSunoSongVersion({
-      id: 'song-a',
+    const errorSong = makeSunoSongVersion({
+      id: 'song-error',
       generation_id: 'generation-a',
       position: 0,
-      title: 'First song',
-      status: 'complete',
+      title: 'Errored song',
+      status: 'error',
+    });
+    const streamingSong = makeSunoSongVersion({
+      id: 'song-streaming',
+      generation_id: 'generation-a',
+      position: 1,
+      title: 'Streaming song',
+      status: 'streaming',
     });
     const { client } = mount(
       makeGeneration({
         status: 'failed',
         error_code: 'suno_generation_timeout',
-        songs: [firstSong],
+        songs: [errorSong, streamingSong],
       }),
       onselectkeep,
     );
     await fireEvent.click(screen.getByRole('button', { name: m.suno_generation_action_keep() }));
     await waitFor(() =>
-      expect(document.activeElement).toBe(document.querySelector('[data-song-keep-button]')),
+      expect(document.activeElement).toBe(
+        document.querySelector('[data-song-id="song-streaming"] [data-song-keep-button]'),
+      ),
     );
     expect(onselectkeep).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'generation-a' }),
-      firstSong,
+      streamingSong,
     );
+    client.clear();
+  });
+
+  it('does not show Try keeping when every song errored', () => {
+    const { client } = mount(
+      makeGeneration({
+        status: 'failed',
+        error_code: 'suno_generation_timeout',
+        songs: [makeSunoSongVersion({ id: 'song-error', status: 'error' })],
+      }),
+    );
+    expect(screen.queryByRole('button', { name: m.suno_generation_action_keep() })).toBeNull();
     client.clear();
   });
 });

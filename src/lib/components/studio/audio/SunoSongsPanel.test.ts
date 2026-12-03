@@ -6,6 +6,7 @@ import type { Component } from 'svelte';
 import QueryHarness from '../../../../tests/QueryHarness.svelte';
 import { MOCK_BASE_URL as BASE } from '../../../../mocks/config';
 import { server } from '../../../../mocks/server';
+import { ApiRequestError } from '$lib/api/errors';
 import {
   makeCursorPage,
   makeSunoAccount,
@@ -266,6 +267,41 @@ describe('SunoSongsPanel', () => {
         }),
       ),
     );
+    client.clear();
+  });
+
+  it('suno_song_not_ready on a terminal song shows the text and leaves Keep enabled', async () => {
+    const lateSong = makeSunoSongVersion({
+      id: 'late-song',
+      generation_id: 'generation-a',
+      status: 'streaming',
+    });
+    const keepSong = vi.fn().mockRejectedValue(
+      new ApiRequestError({
+        error: 'suno_song_not_ready',
+        message: 'The song is not ready yet',
+        status_code: 409,
+      }),
+    );
+    const terminal = generation({
+      status: 'failed',
+      error_code: 'suno_generation_timeout',
+      songs: [lateSong],
+    });
+    const { client } = mount({
+      generations: [terminal],
+      downloadDeps: () => ({
+        importSong: vi.fn(),
+        keepSong,
+        setCurrent: vi.fn().mockResolvedValue(undefined),
+        wait: vi.fn(),
+      }),
+    });
+    const card = (await screen.findByText(lateSong.title!)).closest('article')!;
+    await clickKeep(card);
+    expect(await screen.findByText(m.suno_error_song_not_ready())).toBeTruthy();
+    expect(keepSong).toHaveBeenCalledOnce();
+    expect(card.querySelector<HTMLButtonElement>('[data-song-keep-button]')?.disabled).toBe(false);
     client.clear();
   });
 

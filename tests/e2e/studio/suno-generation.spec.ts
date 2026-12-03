@@ -40,7 +40,7 @@ type FixtureSong = {
   id: string;
   generation_id: string;
   position: number;
-  status: 'pending' | 'streaming' | 'complete' | 'failed';
+  status: 'pending' | 'streaming' | 'complete' | 'error';
   title: string;
   duration_ms: number | null;
   image_url: string | null;
@@ -605,13 +605,26 @@ test('@cross-browser failed generations show the timeout text and Try keeping ac
   const failed = fixtureGeneration({
     status: 'failed',
     error_code: 'suno_generation_timeout',
-    songs: [fixtureSong('late-song', 'Late Suno result')],
+    songs: [
+      fixtureSong('errored-song', 'Errored Suno result', 'error'),
+      fixtureSong('late-song', 'Late Suno result', 'streaming'),
+    ],
   });
   await prepareTrack(page, { generations: () => [failed] });
   await expect(
     page.getByText('Suno took too long. A song may still finish: try keeping it.'),
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Try keeping it' })).toBeVisible();
+  const tryKeeping = page.getByRole('button', { name: 'Try keeping it' });
+  await expect(tryKeeping).toBeVisible();
+  await tryKeeping.click();
+  const card = page.locator('#suno-generation-generation-1');
+  const lateSong = card.locator('li').filter({ hasText: 'Late Suno result' });
+  const keepButton = lateSong.locator('[data-song-keep-button]');
+  await expect(keepButton).toBeFocused();
+  await expect(keepButton).toBeEnabled();
+  await keepButton.click();
+  await lateSong.getByRole('button', { name: 'Keep' }).last().click();
+  await expect(lateSong.getByRole('button', { name: 'Kept · audio v1' })).toBeVisible();
 });
 
 test('@cross-browser track deletion is blocked while Suno is generating', async ({

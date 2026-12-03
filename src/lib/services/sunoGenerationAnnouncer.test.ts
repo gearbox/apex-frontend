@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
+import { QueryClient } from '@tanstack/svelte-query';
+import type { SunoGenerationUpdatedPayload } from '$lib/api/events';
 import { createMemoryActivityStore } from '$lib/activity/activityStore';
 import { makeSunoGeneration } from '../../mocks/factories/studio';
+import { studioKeys } from '$lib/queries/studio';
+import {
+  clearSunoGenerationRevisions,
+  upsertGenerationFromEvent,
+} from '$lib/queries/sunoGeneration';
+import { onSunoGenerationFinished } from '$lib/studio/sunoGenerationTransitions';
 import { announceTerminalSunoGeneration } from './sunoGenerationAnnouncer';
 
 function deps(visibleTrack: string | null) {
@@ -43,5 +51,44 @@ describe('Suno generation announcements', () => {
         },
       }),
     );
+  });
+
+  it('a terminal frame adds an Activity entry with every ready song', async () => {
+    clearSunoGenerationRevisions();
+    const queued = makeSunoGeneration({
+      id: 'gen-frame-announcement',
+      track_id: 'track-frame-announcement',
+      status: 'queued',
+      songs: [],
+    });
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(studioKeys.sunoGeneration(queued.id), queued);
+    const handlers = deps(null);
+    let announcement = Promise.resolve();
+    const unsubscribe = onSunoGenerationFinished((generation) => {
+      announcement = announceTerminalSunoGeneration(generation, handlers);
+    });
+    const payload: SunoGenerationUpdatedPayload = {
+      generation_id: queued.id,
+      track_id: queued.track_id,
+      status: 'succeeded',
+      revision: 1,
+      error_code: null,
+      songs: [
+        { id: 'frame-song-1', status: 'complete' },
+        { id: 'frame-song-2', status: 'complete' },
+      ],
+    };
+    try {
+      expect(upsertGenerationFromEvent(queryClient, payload)).toBe('applied');
+      await announcement;
+      expect(handlers.activity.list('user-1')).toMatchObject([
+        { generationId: queued.id, readySongs: 2 },
+      ]);
+    } finally {
+      unsubscribe();
+      queryClient.clear();
+      clearSunoGenerationRevisions();
+    }
   });
 });
