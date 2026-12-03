@@ -299,6 +299,7 @@
             >
             <button
               type="button"
+              data-keep-confirm
               disabled={downloadFlow.locked}
               class="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-bg disabled:opacity-50"
               onclick={() => onkeep(generation, song)}>{m.suno_song_keep()}</button

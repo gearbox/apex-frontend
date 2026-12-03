@@ -145,6 +145,58 @@ function fixtureAudio(id = 'suno-audio') {
   };
 }
 
+function keepResult(audio: ReturnType<typeof fixtureAudio>) {
+  return {
+    audio,
+    documents: null,
+    timing_status: 'skipped',
+    timeline: null,
+    timing_counts: null,
+    reused_asset: false,
+    documents_missing: false,
+  };
+}
+
+function creditRequired() {
+  return {
+    status: 409,
+    data: {
+      error: 'suno_download_requires_credit',
+      message: 'Credit required',
+      status_code: 409,
+      detail: { confirm_field: 'confirm_download_credit', download_credits_remaining: 4 },
+    },
+  };
+}
+
+/** A fake server whose generations and audio lists reflect keeps, as the real one does. */
+function keepAwareFixture(initial: FixtureGeneration[], options: { requireCredit?: boolean } = {}) {
+  let generations = initial;
+  const audios: ReturnType<typeof fixtureAudio>[] = [];
+  const keepBodies: Array<{ songId: string; body: Record<string, unknown> }> = [];
+  return {
+    audios: () => audios,
+    generations: () => generations,
+    setGenerations: (next: FixtureGeneration[]) => {
+      generations = next;
+    },
+    keepBodies,
+    keep: (songId: string, body: Record<string, unknown>) => {
+      keepBodies.push({ songId, body });
+      if (options.requireCredit && !body.confirm_download_credit) return creditRequired();
+      const audio = { ...fixtureAudio(), external: { provider: 'suno', ref: songId } };
+      audios.push(audio);
+      generations = generations.map((generation) => ({
+        ...generation,
+        songs: generation.songs.map((song) =>
+          song.id === songId ? { ...song, kept_audio_id: audio.id } : song,
+        ),
+      }));
+      return { status: 201, data: keepResult(audio) };
+    },
+  };
+}
+
 async function configureSuno(
   page: import('@playwright/test').Page,
   options: {
@@ -506,52 +558,19 @@ test('@cross-browser polls generation progress and keeps streaming playback seek
 test('@cross-browser keeps a song after credit confirmation and highlights its audio row', async ({
   authenticatedPage: page,
 }) => {
-  let created: FixtureGeneration | null = null;
-  const audios: ReturnType<typeof fixtureAudio>[] = [];
-  const audio = fixtureAudio();
+  const f = keepAwareFixture([], { requireCredit: true });
   const generated = fixtureGeneration({ id: 'generation-1' });
-  const keepBodies: Array<Record<string, unknown>> = [];
   let keepCalls = 0;
   await prepareTrack(page, {
-    generations: () => (created ? [created] : []),
-    audios: () => audios,
+    generations: f.generations,
+    audios: f.audios,
     submit: () => {
-      created = generated;
+      f.setGenerations([generated]);
       return { data: generated, status: 202 };
     },
     keep: (songId, body) => {
       keepCalls++;
-      keepBodies.push(body);
-      if (!body.confirm_download_credit)
-        return {
-          status: 409,
-          data: {
-            error: 'suno_download_requires_credit',
-            message: 'Credit required',
-            status_code: 409,
-            detail: { confirm_field: 'confirm_download_credit', download_credits_remaining: 4 },
-          },
-        };
-      const keptAudio = { ...audio, external: { provider: 'suno', ref: songId } };
-      audios.push(keptAudio);
-      created = {
-        ...generated,
-        songs: generated.songs.map((song) =>
-          song.id === songId ? { ...song, kept_audio_id: keptAudio.id } : song,
-        ),
-      };
-      return {
-        status: 201,
-        data: {
-          audio: keptAudio,
-          documents: null,
-          timing_status: 'skipped',
-          timeline: null,
-          timing_counts: null,
-          reused_asset: false,
-          documents_missing: false,
-        },
-      };
+      return f.keep(songId, body);
     },
   });
   const sheet = await openGenerateTab(page);
@@ -560,7 +579,7 @@ test('@cross-browser keeps a song after credit confirmation and highlights its a
   await expect(card.getByText('Generated song one')).toBeVisible();
   const songRow = card.locator('li').filter({ hasText: 'Generated song one' });
   await songRow.locator('[data-song-keep-button]').click();
-  await songRow.getByRole('button', { name: 'Keep' }).last().click();
+  await songRow.locator('[data-keep-confirm]').click();
   const creditDialog = page.getByRole('dialog', { name: 'Use a Suno download credit?' });
   await expect(creditDialog.getByText('Download credits left: 4')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -569,14 +588,20 @@ test('@cross-browser keeps a song after credit confirmation and highlights its a
   await expect(card.getByText('Generated song one')).toBeVisible();
 
   await songRow.locator('[data-song-keep-button]').click();
-  await songRow.getByRole('button', { name: 'Keep' }).last().click();
+  await songRow.locator('[data-keep-confirm]').click();
+  const refetched = page.waitForResponse(
+    (response) =>
+      response.url().includes('/v1/studio/tracks/t1/suno-generations') &&
+      response.request().method() === 'GET',
+  );
   await creditDialog.getByRole('button', { name: 'Use a credit' }).click();
+  await refetched;
   await expect(songRow.getByRole('button', { name: 'Kept · audio v1' })).toBeVisible();
   await expect(page.locator('#track-audio-row-suno-audio')).toHaveClass(/bg-accent\/10/);
   expect(keepCalls).toBe(3);
-  expect(keepBodies[0]).not.toHaveProperty('confirm_download_credit');
-  expect(keepBodies[1]).not.toHaveProperty('confirm_download_credit');
-  expect(keepBodies[2]).toMatchObject({ confirm_download_credit: true, timing: true });
+  expect(f.keepBodies[0]?.body).not.toHaveProperty('confirm_download_credit');
+  expect(f.keepBodies[1]?.body).not.toHaveProperty('confirm_download_credit');
+  expect(f.keepBodies[2]?.body).toMatchObject({ confirm_download_credit: true, timing: true });
 });
 
 test('@cross-browser dismiss removes a song and confirms it stays in the Suno library', async ({
@@ -610,7 +635,8 @@ test('@cross-browser failed generations show the timeout text and Try keeping ac
       fixtureSong('late-song', 'Late Suno result', 'streaming'),
     ],
   });
-  await prepareTrack(page, { generations: () => [failed] });
+  const f = keepAwareFixture([failed]);
+  await prepareTrack(page, { generations: f.generations, audios: f.audios, keep: f.keep });
   await expect(
     page.getByText('Suno took too long. A song may still finish: try keeping it.'),
   ).toBeVisible();
@@ -622,9 +648,15 @@ test('@cross-browser failed generations show the timeout text and Try keeping ac
   const keepButton = lateSong.locator('[data-song-keep-button]');
   await expect(keepButton).toBeFocused();
   await expect(keepButton).toBeEnabled();
-  await keepButton.click();
-  await lateSong.getByRole('button', { name: 'Keep' }).last().click();
+  const refetched = page.waitForResponse(
+    (response) =>
+      response.url().includes('/v1/studio/tracks/t1/suno-generations') &&
+      response.request().method() === 'GET',
+  );
+  await lateSong.locator('[data-keep-confirm]').click();
+  await refetched;
   await expect(lateSong.getByRole('button', { name: 'Kept · audio v1' })).toBeVisible();
+  expect(f.keepBodies.map((keep) => keep.songId)).toEqual(['late-song']);
 });
 
 test('@cross-browser track deletion is blocked while Suno is generating', async ({
@@ -699,7 +731,7 @@ test('@cross-browser axe covers the Generate tab, Suno panel, and keep credit di
   const card = page.locator('#suno-generation-generation-1');
   const songRow = card.locator('li').filter({ hasText: 'Generated song one' });
   await songRow.getByRole('button', { name: 'Keep' }).click();
-  await songRow.getByRole('button', { name: 'Keep' }).last().click();
+  await songRow.locator('[data-keep-confirm]').click();
   await expect(page.getByRole('dialog', { name: 'Use a Suno download credit?' })).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
