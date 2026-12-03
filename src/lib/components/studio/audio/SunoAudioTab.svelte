@@ -17,7 +17,7 @@
     sunoImportErrorMessage,
     sunoRetryable,
   } from '$lib/integrations/sunoErrors';
-  import type { SunoImportFlow, SunoImportRequest } from '$lib/studio/sunoImportFlow.svelte';
+  import type { SunoDownloadFlow, SunoDownloadRequest } from '$lib/studio/sunoDownloadFlow.svelte';
   import { studioIntegrations, studioProjectSettings, studioTrack } from '$lib/studio/paths';
   import { projectQueryOptions } from '$lib/queries/studioProjects';
   import { validationIssues } from '$lib/studio/formErrors';
@@ -48,11 +48,11 @@
     connection: SunoState;
     connectionRefreshError?: boolean;
     retryConnection?: () => void;
-    flow: SunoImportFlow;
+    flow: SunoDownloadFlow;
     connectBlocked: () => boolean;
     connectWarning?: () => string;
     replayCount?: number;
-    onimport: (request: SunoImportRequest) => void;
+    onimport: (request: SunoDownloadRequest) => void;
     onconfirmcredit: () => void;
     onretry: () => void;
   } = $props();
@@ -64,29 +64,34 @@
   }));
   let picked = $state<Song | null>(null);
   let documents = $state<'import' | 'current' | 'none'>(
-    untrack(() => flow.request?.documents ?? 'import'),
+    untrack(() => (flow.request?.kind === 'import' ? flow.request.documents : 'import')),
   );
-  let timing = $state(untrack(() => flow.request?.timing ?? true));
-  let makeCurrent = $state(untrack(() => flow.request?.makeCurrent ?? false));
+  let timing = $state(
+    untrack(() => (flow.request?.kind === 'import' ? flow.request.timing : true)),
+  );
+  let makeCurrent = $state(
+    untrack(() => (flow.request?.kind === 'import' ? flow.request.makeCurrent : false)),
+  );
   let connectError = $state('');
   let connecting = $state(false);
   let confirmLeave = $state(false);
   let brokenCovers = $state<string[]>([]);
   let now = $state(Date.now());
   let rows = $derived(songs.data?.pages.flatMap((page) => page.items) ?? []);
+  let importRequest = $derived(flow.request?.kind === 'import' ? flow.request : null);
   let showingStep = $derived(
-    Boolean(picked || flow.locked || (flow.phase === 'failed' && flow.request)),
+    Boolean(picked || (importRequest && (flow.locked || flow.phase === 'failed'))),
   );
   let activeSong = $derived(
     picked ??
-      rows.find((song) => song.id === flow.request?.song.id) ??
-      (flow.request
+      rows.find((song) => song.id === importRequest?.song.id) ??
+      (importRequest
         ? {
-            id: flow.request.song.id,
-            title: flow.request.song.title,
-            image_url: flow.request.song.imageUrl,
-            duration_ms: flow.request.song.durationMs,
-            has_lyrics: flow.request.documents !== 'none',
+            id: importRequest.song.id,
+            title: importRequest.song.title,
+            image_url: importRequest.song.imageUrl,
+            duration_ms: importRequest.song.durationMs,
+            has_lyrics: importRequest.documents !== 'none',
             created_at: '',
           }
         : null),
@@ -116,7 +121,7 @@
       documents = 'none';
   });
   function choose(song: Song) {
-    if (song.duration_ms === null) return;
+    if (song.duration_ms === null || flow.locked) return;
     picked = song;
     documents = song.has_lyrics ? 'import' : 'none';
     timing = true;
@@ -126,6 +131,7 @@
   function submit() {
     if (!activeSong || activeSong.duration_ms === null || flow.locked) return;
     onimport({
+      kind: 'import',
       trackTitle: track.title,
       song: {
         id: activeSong.id,
@@ -216,13 +222,19 @@
               >{m.common_retry()}</button
             >
           </p>{/if}
+        {#if flow.request?.kind === 'keep' && flow.locked}<p
+            role="status"
+            class="rounded-lg border border-border p-3"
+          >
+            {m.suno_keep_another_in_progress()}
+          </p>{/if}
         {#if !rows.length}<p>{m.suno_songs_empty()}</p>{/if}
         <ul class="space-y-2">
           {#each rows as song (song.id)}
             <li>
               <button
                 type="button"
-                disabled={song.duration_ms === null}
+                disabled={song.duration_ms === null || flow.locked}
                 onclick={() => choose(song)}
                 class="flex w-full items-center gap-3 rounded-lg border border-border p-2 text-left disabled:opacity-50"
               >
@@ -351,7 +363,7 @@
     >{m.suno_manage_connection()}</a
   >
 </div>
-{#if flow.phase === 'needs_credit'}<ConfirmDialog
+{#if flow.phase === 'needs_credit' && flow.request?.kind === 'import'}<ConfirmDialog
     title={m.suno_credit_title()}
     message={m.suno_credit_message()}
     confirmLabel={m.suno_credit_confirm()}

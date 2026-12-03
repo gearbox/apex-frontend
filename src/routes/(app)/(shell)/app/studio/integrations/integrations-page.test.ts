@@ -4,14 +4,34 @@ import { QueryClient } from '@tanstack/svelte-query';
 import { http, HttpResponse } from 'msw';
 import type { Component } from 'svelte';
 import QueryHarness from '../../../../../../tests/QueryHarness.svelte';
-import { setSunoMockState } from '../../../../../../mocks/handlers/integrations';
+import {
+  resetSunoMockStore,
+  setSunoAccountMissing,
+  setSunoMockState,
+} from '../../../../../../mocks/handlers/integrations';
+import { makeSunoConnection } from '../../../../../../mocks/factories/studio';
 import { MOCK_BASE_URL as BASE } from '../../../../../../mocks/config';
 import { server } from '../../../../../../mocks/server';
 import { sunoKeys } from '$lib/queries/sunoLink';
 import IntegrationsPage from './+page.svelte';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetSunoMockStore();
+});
 describe('Connected services', () => {
+  it('hides the generation row when the account endpoint reports feature off', async () => {
+    setSunoMockState(makeSunoConnection({ connected: true, status: 'active' }));
+    setSunoAccountMissing();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(QueryHarness, {
+      props: { component: IntegrationsPage as Component<object>, componentProps: {}, client },
+    });
+    await screen.findByRole('button', { name: 'Disconnect' });
+    expect(screen.queryByText('Generating songs')).toBeNull();
+    client.clear();
+  });
+
   it('confirms disconnect, clears songs, and shows not connected', async () => {
     setSunoMockState({
       connected: true,

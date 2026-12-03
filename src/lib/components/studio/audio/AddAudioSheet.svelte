@@ -4,13 +4,20 @@
   import Sheet from '$lib/components/shared/Sheet.svelte';
   import UploadAudioTab from './UploadAudioTab.svelte';
   import SunoAudioTab from './SunoAudioTab.svelte';
+  import GenerateSunoTab from './GenerateSunoTab.svelte';
   import type { SunoState } from '$lib/queries/sunoLink';
   import type {
-    SunoImportDeps,
-    SunoImportFlow,
-    SunoImportRequest,
-    SunoImportOutcome,
-  } from '$lib/studio/sunoImportFlow.svelte';
+    SunoAccount,
+    SunoGenerationState,
+    SunoGenerationCreate,
+  } from '$lib/queries/sunoGeneration';
+  import type { SunoGenerateForm } from '$lib/studio/sunoGenerateForm.svelte';
+  import type {
+    SunoDownloadDeps,
+    SunoDownloadFlow,
+    SunoDownloadRequest,
+    SunoDownloadOutcome,
+  } from '$lib/studio/sunoDownloadFlow.svelte';
   import { sunoTimingStatusLine } from '$lib/integrations/sunoErrors';
   import { getAuthEpoch, isAuthEpochCurrent } from '$lib/stores/authLifecycle';
   import { uploadMedia } from '$lib/api/upload';
@@ -49,6 +56,16 @@
     sunoDeps,
     connectBlocked = () => false,
     connectWarning = () => m.suno_leave_unsaved(),
+    userId,
+    generationState = 'off',
+    account,
+    artistError = false,
+    retryArtist = () => {},
+    generateForm,
+    generateSnapshot,
+    submitGeneration,
+    onexport,
+    onscoperequired = () => {},
   }: {
     trackId: string;
     projectId: string;
@@ -56,45 +73,93 @@
     flow: AddAudioFlow;
     onclose: () => void;
     onadded: (audio: TrackAudio) => void;
-    initialSource?: 'upload' | 'suno';
+    initialSource?: 'upload' | 'suno' | 'generate';
     connection?: SunoState;
     connectionRefreshError?: boolean;
     retryConnection?: () => void;
-    sunoFlow?: SunoImportFlow;
-    sunoDeps?: () => SunoImportDeps;
+    sunoFlow?: SunoDownloadFlow;
+    sunoDeps?: () => SunoDownloadDeps;
     connectBlocked?: () => boolean;
     connectWarning?: () => string;
+    userId?: string;
+    generationState?: SunoGenerationState;
+    artistError?: boolean;
+    retryArtist?: () => void;
+    account?: {
+      data?: SunoAccount | null;
+      error: unknown;
+      isPending: boolean;
+      isRefetchError: boolean;
+      refetch: () => Promise<unknown>;
+    };
+    generateForm?: SunoGenerateForm;
+    generateSnapshot?: {
+      pair: { planVersionId: string; lyricsVersionId: string | null } | null;
+      planVersionNumber: number | null;
+      lyricsVersionNumber: number | null;
+      instrumental: boolean;
+      artistHasVoice: boolean | null;
+    };
+    submitGeneration?: (input: {
+      key: string;
+      body: SunoGenerationCreate;
+    }) => Promise<{ status: 200 | 202; generation: components['schemas']['SunoGenerationOut'] }>;
+    onexport?: (pair: { planVersionId: string; lyricsVersionId: string | null } | null) => void;
+    onscoperequired?: () => void;
   } = $props();
 
   onMount(() => {
     if (!flow.busy && flow.phase !== 'attach_failed') flow.reset();
   });
 
-  let activeSource = $state<'upload' | 'suno'>(
-    untrack(() => (sunoFlow?.locked ? 'suno' : initialSource)),
+  let activeSource = $state<'upload' | 'suno' | 'generate'>(
+    untrack(() =>
+      sunoFlow?.locked && sunoFlow.request?.kind === 'import' ? 'suno' : initialSource,
+    ),
   );
   let replayCount = $state(0);
   let sunoAvailable = $derived(
     connection !== 'off' && connection !== 'loading' && Boolean(sunoFlow && sunoDeps),
   );
+  let generateAvailable = $derived(
+    generationState !== 'off' &&
+      generationState !== 'loading' &&
+      Boolean(userId && account && generateForm && generateSnapshot && submitGeneration),
+  );
+  const sunoResolved = $derived(connection !== 'loading');
+  const generateResolved = $derived(generationState !== 'loading');
+  const activeResolving = $derived(
+    (activeSource === 'suno' && !sunoResolved) ||
+      (activeSource === 'generate' && !generateResolved),
+  );
   $effect(() => {
-    if (!sunoAvailable && connection !== 'loading') activeSource = 'upload';
+    if (
+      (activeSource === 'suno' && sunoResolved && !sunoAvailable) ||
+      (activeSource === 'generate' && generateResolved && !generateAvailable)
+    ) {
+      activeSource = 'upload';
+    }
   });
   $effect(() => {
-    if (sunoAvailable && sunoFlow?.phase === 'needs_credit') activeSource = 'suno';
+    if (sunoAvailable && sunoFlow?.phase === 'needs_credit' && sunoFlow.request?.kind === 'import')
+      activeSource = 'suno';
   });
 
   async function tabKey(event: KeyboardEvent) {
-    if (!sunoAvailable || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    const tabs: Array<'upload' | 'suno' | 'generate'> = [
+      'upload',
+      ...(sunoAvailable ? ['suno' as const] : []),
+      ...(generateAvailable ? ['generate' as const] : []),
+    ];
+    if (tabs.length < 2 || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
+    const index = tabs.indexOf(activeSource);
     activeSource =
       event.key === 'Home'
-        ? 'upload'
+        ? tabs[0]!
         : event.key === 'End'
-          ? 'suno'
-          : activeSource === 'upload'
-            ? 'suno'
-            : 'upload';
+          ? tabs[tabs.length - 1]!
+          : tabs[(index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length]!;
     await tick();
     document.getElementById(`audio-tab-${activeSource}`)?.focus();
   }
@@ -194,7 +259,7 @@
     acknowledgeDone();
     onclose();
   }
-  async function handleSuno(action: () => Promise<SunoImportOutcome | null>): Promise<void> {
+  async function handleSuno(action: () => Promise<SunoDownloadOutcome | null>): Promise<void> {
     if (!sunoFlow) return;
     const session = pageSession.capture();
     const authEpoch = getAuthEpoch();
@@ -233,7 +298,7 @@
     }
     sunoFlow.reset();
   }
-  function submitSuno(request: SunoImportRequest): void {
+  function submitSuno(request: SunoDownloadRequest): void {
     if (!sunoFlow || !sunoDeps) return;
     void handleSuno(() => sunoFlow!.start(request, sunoDeps!()));
   }
@@ -251,7 +316,7 @@
         {m.common_close()}
       </button>
     </div>
-    {#if sunoAvailable}
+    {#if sunoAvailable || generateAvailable}
       <div role="tablist" aria-label={m.studio_audio_add_title()} class="flex gap-2">
         <button
           id="audio-tab-upload"
@@ -263,22 +328,35 @@
           tabindex={activeSource === 'upload' ? 0 : -1}
           onclick={() => (activeSource = 'upload')}>{m.studio_audio_source_upload()}</button
         >
-        <button
-          id="audio-tab-suno"
-          type="button"
-          role="tab"
-          onkeydown={tabKey}
-          aria-selected={activeSource === 'suno'}
-          aria-controls="audio-panel-suno"
-          tabindex={activeSource === 'suno' ? 0 : -1}
-          onclick={() => (activeSource = 'suno')}>{m.studio_audio_source_suno()}</button
-        >
+        {#if sunoAvailable}<button
+            id="audio-tab-suno"
+            type="button"
+            role="tab"
+            onkeydown={tabKey}
+            aria-selected={activeSource === 'suno'}
+            aria-controls="audio-panel-suno"
+            tabindex={activeSource === 'suno' ? 0 : -1}
+            onclick={() => (activeSource = 'suno')}>{m.studio_audio_source_suno()}</button
+          >{/if}
+        {#if generateAvailable}<button
+            id="audio-tab-generate"
+            type="button"
+            role="tab"
+            onkeydown={tabKey}
+            aria-selected={activeSource === 'generate'}
+            aria-controls="audio-panel-generate"
+            tabindex={activeSource === 'generate' ? 0 : -1}
+            onclick={() => (activeSource = 'generate')}>{m.studio_audio_source_generate()}</button
+          >{/if}
       </div>
     {/if}
+    {#if activeResolving}
+      <p role="status" aria-live="polite">{m.common_loading()}</p>
+    {/if}
     <div
-      role={sunoAvailable ? 'tabpanel' : undefined}
+      role={sunoAvailable || generateAvailable ? 'tabpanel' : undefined}
       id="audio-panel-upload"
-      aria-labelledby={sunoAvailable ? 'audio-tab-upload' : undefined}
+      aria-labelledby={sunoAvailable || generateAvailable ? 'audio-tab-upload' : undefined}
       hidden={activeSource !== 'upload'}
     >
       <UploadAudioTab
@@ -312,6 +390,33 @@
           onimport={submitSuno}
           onconfirmcredit={() => void handleSuno(() => sunoFlow!.confirmCredit(sunoDeps!()))}
           onretry={() => void handleSuno(() => sunoFlow!.retry(sunoDeps!()))}
+        />
+      </div>
+    {/if}
+    {#if generateAvailable && userId && account && generateForm && generateSnapshot && submitGeneration}
+      <div
+        role="tabpanel"
+        id="audio-panel-generate"
+        aria-labelledby="audio-tab-generate"
+        hidden={activeSource !== 'generate'}
+      >
+        <GenerateSunoTab
+          {projectId}
+          {trackId}
+          {track}
+          {userId}
+          openSnapshot={generateSnapshot}
+          {generationState}
+          {account}
+          {artistError}
+          {retryArtist}
+          form={generateForm}
+          {connectBlocked}
+          {connectWarning}
+          {submitGeneration}
+          {onclose}
+          onexport={(pair) => onexport?.(pair)}
+          {onscoperequired}
         />
       </div>
     {/if}

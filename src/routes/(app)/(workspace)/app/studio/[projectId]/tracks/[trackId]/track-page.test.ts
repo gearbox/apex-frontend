@@ -13,6 +13,9 @@ import {
   makeLyricsVersion,
   makeRun,
   makeTrackAudio,
+  makeSunoConnection,
+  makeSunoGeneration,
+  makeSunoSongVersion,
 } from '../../../../../../../../mocks/factories/studio';
 import { makeAudioMediaObject } from '../../../../../../../../mocks/factories/media';
 import { makeUserProfile } from '../../../../../../../../mocks/factories/user';
@@ -24,6 +27,7 @@ import type { Component } from 'svelte';
 import { studioKeys } from '$lib/queries/studio';
 import { clearToasts, toasts } from '$lib/stores/toasts';
 import { installMediaElementStubs } from '$lib/media/testing/mediaElementStubs';
+import { setSunoMockState } from '../../../../../../../../mocks/handlers/integrations';
 const state = vi.hoisted(() => ({
   goto: vi.fn().mockResolvedValue(undefined),
   setPage: undefined as ((value: unknown) => void) | undefined,
@@ -1283,12 +1287,46 @@ describe('planner runs on the track page', () => {
     client.clear();
   });
 
-  it('track switch closes the audio sheet, pauses playback, and resets its form', async () => {
+  it('switching track resets the Suno panel and stops playback', async () => {
     const audio = makeTrackAudio({
       id: 'audio-a',
       track_id: 'a',
       is_current: true,
       asset: makeAudioMediaObject('audio-a'),
+    });
+    setSunoMockState(
+      makeSunoConnection({
+        connected: true,
+        status: 'active',
+        scopes: 'library:read download',
+        can_generate: true,
+      }),
+    );
+    const generationA = makeSunoGeneration({
+      id: 'generation-a',
+      track_id: 'a',
+      plan_version_id: null,
+      lyrics_version_id: null,
+      songs: [
+        makeSunoSongVersion({
+          id: 'song-a',
+          generation_id: 'generation-a',
+          title: 'Suno result A',
+        }),
+      ],
+    });
+    const generationB = makeSunoGeneration({
+      id: 'generation-b',
+      track_id: 'b',
+      plan_version_id: null,
+      lyrics_version_id: null,
+      songs: [
+        makeSunoSongVersion({
+          id: 'song-b',
+          generation_id: 'generation-b',
+          title: 'Suno result B',
+        }),
+      ],
     });
     server.use(
       http.get(`${BASE}/v1/studio/projects/p/tracks`, () =>
@@ -1317,6 +1355,14 @@ describe('planner runs on the track page', () => {
       http.get(`${BASE}/v1/studio/tracks/:trackId/runs`, () =>
         HttpResponse.json({ items: [], limit: 10, has_more: false, next_cursor: null }),
       ),
+      http.get(`${BASE}/v1/studio/tracks/:trackId/suno-generations`, ({ params }) =>
+        HttpResponse.json({
+          items: params.trackId === 'a' ? [generationA] : [generationB],
+          limit: 20,
+          has_more: false,
+          next_cursor: null,
+        }),
+      ),
     );
     const restoreMediaStubs = installMediaElementStubs();
     const client = new QueryClient({
@@ -1332,6 +1378,7 @@ describe('planner runs on the track page', () => {
         },
       });
       const play = await screen.findByRole('button', { name: 'Play audio' });
+      await screen.findByText('Suno result A');
       const audioElement = document.querySelector('audio')!;
       await fireEvent.click(play);
       expect(audioElement.paused).toBe(false);
@@ -1344,6 +1391,8 @@ describe('planner runs on the track page', () => {
 
       state.setPage?.(pageValue('b'));
       await screen.findByRole('heading', { name: 'Track B' });
+      await screen.findByText('Suno result B');
+      expect(screen.queryByText('Suno result A')).toBeNull();
       expect(audioElement.paused).toBe(true);
       expect(screen.queryByRole('dialog', { name: 'Add audio to this track' })).toBeNull();
 

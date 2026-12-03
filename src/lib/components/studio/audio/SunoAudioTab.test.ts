@@ -8,7 +8,7 @@ import { server } from '../../../../mocks/server';
 import { MOCK_BASE_URL } from '../../../../mocks/config';
 import { setSunoMockState } from '../../../../mocks/handlers/integrations';
 import { makeTrackDetail } from '../../../../mocks/factories/studio';
-import { SunoImportFlow } from '$lib/studio/sunoImportFlow.svelte';
+import { SunoDownloadFlow } from '$lib/studio/sunoDownloadFlow.svelte';
 import SunoAudioTab from './SunoAudioTab.svelte';
 
 afterEach(cleanup);
@@ -24,7 +24,7 @@ function mount(connection: 'active' | 'not_connected', extra: Record<string, unk
         trackId: 'track-a',
         track: makeTrackDetail(),
         connection,
-        flow: new SunoImportFlow(),
+        flow: new SunoDownloadFlow(),
         connectBlocked: () => false,
         onimport,
         onconfirmcredit: vi.fn(),

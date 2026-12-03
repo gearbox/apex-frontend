@@ -43,6 +43,9 @@ import { songDraftStore } from '$lib/studio/songDraftStore';
 import { newDraft } from '$lib/studio/songDraft';
 import { activityStore } from '$lib/activity/activityStore';
 import { getRunForms } from '$lib/studio/runForms.svelte';
+import { getSunoDownloadFlow } from '$lib/studio/sunoDownloadFlow.svelte';
+import { getSunoGenerateForm } from '$lib/studio/sunoGenerateForm.svelte';
+import { upsertGenerationFromEvent } from '$lib/queries/sunoGeneration';
 import {
   resetPushNotificationStateForTesting,
   storePushRegistration,
@@ -850,6 +853,42 @@ describe('logout()', () => {
     expect(activityStore.list(profile.id)).toEqual([]);
     expect(getRunForms(profile.id, 'track-1')).not.toBe(forms);
     expect(getRunForms(profile.id, 'track-1').plan.brief).toBe('');
+  });
+
+  it('logout clears Suno download and generation form state and frame revisions', async () => {
+    const profile = makeUserProfile({ id: 'logout-suno-user' });
+    setAuth(
+      {
+        accessToken: 'logout-access',
+        refreshToken: 'mock-refresh-token',
+        expiresAt: 'later',
+        contentCookieExpiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      },
+      profile,
+    );
+    const flow = getSunoDownloadFlow(profile.id, 'track-1');
+    const form = getSunoGenerateForm(profile.id, 'track-1');
+    form.values.model = 'V5';
+    const frame = {
+      generation_id: 'suno-generation-signout',
+      track_id: 'track-1',
+      status: 'submitted' as const,
+      revision: 5,
+      error_code: null,
+      songs: [],
+    };
+    expect(upsertGenerationFromEvent(getQueryClient(), frame)).toBe('unknown');
+    server.use(
+      http.post(`${BASE}/v1/auth/logout`, () =>
+        HttpResponse.json({ message: 'Logged out successfully' }),
+      ),
+    );
+
+    await logout();
+
+    expect(getSunoDownloadFlow(profile.id, 'track-1')).not.toBe(flow);
+    expect(getSunoGenerateForm(profile.id, 'track-1')).not.toBe(form);
+    expect(upsertGenerationFromEvent(getQueryClient(), frame)).toBe('unknown');
   });
 
   it('calls /v1/auth/logout and clears store', async () => {

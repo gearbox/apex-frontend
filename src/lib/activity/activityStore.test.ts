@@ -27,6 +27,40 @@ function entry(
 }
 
 describe('ActivityStore', () => {
+  it('keeps the v1 studio-run shape and validates Suno generation entries', () => {
+    const storage = new FakeStorage();
+    const stored = [
+      entry(1),
+      {
+        id: 'suno_generation:gen-1',
+        kind: 'suno_generation',
+        at: new Date(Date.UTC(2026, 0, 2)).toISOString(),
+        read: false,
+        generationId: 'gen-1',
+        status: 'succeeded',
+        readySongs: 2,
+        trackId: 'track-1',
+        projectId: 'project-1',
+        trackTitle: 'Song',
+      },
+      {
+        id: 'suno_generation:bad',
+        kind: 'suno_generation',
+        at: new Date(Date.UTC(2026, 0, 3)).toISOString(),
+        read: false,
+        generationId: 'bad',
+        status: 'unknown',
+        readySongs: -1,
+        trackId: 'track-1',
+        projectId: 'project-1',
+        trackTitle: 'Song',
+      },
+    ];
+    storage.setItem(`${ACTIVITY_STORAGE_PREFIX}user-a`, JSON.stringify(stored));
+    const store = createLocalActivityStore(storage);
+    expect(store.list('user-a').map(({ id }) => id)).toEqual(['suno_generation:gen-1', 'run-1']);
+  });
+
   it('add reports saved for a new entry and duplicate for the same id', () => {
     const store = createLocalActivityStore(new FakeStorage());
     expect(store.add('user-a', entry(1))).toBe('saved');

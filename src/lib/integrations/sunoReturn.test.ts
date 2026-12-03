@@ -55,12 +55,36 @@ describe('Suno return fragment', () => {
     expect(captured).toEqual({
       outcome: { kind: 'connected', generateDenied: false },
       path: location.pathname,
-      reopenAddAudio: true,
+      reopenSource: 'suno',
     });
     expect(takeSunoReturn()).toBeNull();
-    expect(takeSunoReopen('/another')).toBe(false);
-    expect(takeSunoReopen(location.pathname)).toBe(true);
-    expect(takeSunoReopen(location.pathname)).toBe(false);
+    expect(takeSunoReopen('/another')).toBeNull();
+    expect(takeSunoReopen(location.pathname)).toBe('suno');
+    expect(takeSunoReopen(location.pathname)).toBeNull();
+  });
+  it('reopens on the Generate tab once for ?suno=generate', () => {
+    const history = { state: null, replaceState: vi.fn() } as unknown as History;
+    const location = {
+      pathname: '/app/studio/p/tracks/t',
+      search: '?suno=generate',
+      hash: '#suno=connected',
+    } as Location;
+    captureSunoReturn(location, history);
+    expect(takeSunoReturn()?.reopenSource).toBe('generate');
+    expect(takeSunoReopen(location.pathname)).toBe('generate');
+    expect(takeSunoReopen(location.pathname)).toBeNull();
+  });
+  it('strips prototype property markers without selecting a reopen source', () => {
+    const history = { state: null, replaceState: vi.fn() } as unknown as History;
+    const location = {
+      pathname: '/app/studio/p/tracks/t',
+      search: '?foo=1&suno=constructor',
+      hash: '#suno=connected',
+    } as Location;
+    captureSunoReturn(location, history);
+    expect(history.replaceState).toHaveBeenCalledWith(null, '', '/app/studio/p/tracks/t?foo=1');
+    expect(takeSunoReturn()?.reopenSource).toBeNull();
+    expect(takeSunoReopen(location.pathname)).toBeNull();
   });
   it('leaves OAuth and unrelated fragments alone but strips an invalid Suno value', () => {
     const history = { state: null, replaceState: vi.fn() } as unknown as History;

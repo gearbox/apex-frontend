@@ -7,6 +7,7 @@ import {
   isGpuSessionStatusPayload,
   isGpuDeploymentStatusPayload,
   isOperationResponse,
+  isSunoGenerationUpdatedPayload,
   SSE_EVENTS,
   KNOWN_TRANSACTION_TYPES,
 } from './events';
@@ -231,5 +232,29 @@ describe('GPU deployment and operation payloads', () => {
         finished_at: null,
       }),
     ).toBe(true);
+  });
+});
+
+describe('isSunoGenerationUpdatedPayload()', () => {
+  const payload = {
+    generation_id: 'generation-1',
+    track_id: 'track-1',
+    status: 'succeeded',
+    revision: 1,
+    error_code: null,
+    songs: [{ id: 'song-1', status: 'complete' }],
+  };
+
+  it('recognizes a valid Suno generation update', () => {
+    expect(isSunoGenerationUpdatedPayload(payload)).toBe(true);
+  });
+
+  it('rejects an unknown song status', () => {
+    expect(
+      isSunoGenerationUpdatedPayload({
+        ...payload,
+        songs: [{ id: 'song-1', status: 'processing' }],
+      }),
+    ).toBe(false);
   });
 });

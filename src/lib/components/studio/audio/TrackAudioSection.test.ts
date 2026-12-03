@@ -1,0 +1,150 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
+import { QueryClient } from '@tanstack/svelte-query';
+import { http, HttpResponse, delay } from 'msw';
+import type { Component } from 'svelte';
+import QueryHarness from '../../../../tests/QueryHarness.svelte';
+import { MOCK_BASE_URL as BASE } from '../../../../mocks/config';
+import { server } from '../../../../mocks/server';
+import {
+  makeArtist,
+  makeCursorPage,
+  makePlanVersion,
+  makeProjectProfile,
+  makeSunoAccount,
+  makeSunoConnection,
+  makeTrackDetail,
+} from '../../../../mocks/factories/studio';
+import { captureSunoReturn, clearSunoReturn } from '$lib/integrations/sunoReturn';
+import * as m from '$paraglide/messages';
+
+const state = vi.hoisted(() => ({
+  setPage: undefined as ((value: { url: URL }) => void) | undefined,
+}));
+vi.mock('$app/stores', async () => {
+  const { writable } = await import('svelte/store');
+  const initial = { url: new URL('http://localhost/app/studio/project-a/tracks/track-a') };
+  const page = writable(initial);
+  state.setPage = (value) => page.set(value);
+  return { page };
+});
+
+import TrackAudioSection from './TrackAudioSection.svelte';
+
+const path = '/app/studio/project-a/tracks/track-a';
+const track = makeTrackDetail({
+  id: 'track-a',
+  library_project_id: 'project-a',
+  current_plan: makePlanVersion({ id: 'plan-a', version_number: 3 }),
+  current_plan_version_id: 'plan-a',
+});
+
+function captureReturn(source: 'add' | 'generate') {
+  const location = {
+    pathname: path,
+    search: `?suno=${source}`,
+    hash: '#suno=connected',
+  } as Location;
+  const history = { state: null, replaceState: vi.fn() } as unknown as History;
+  captureSunoReturn(location, history);
+  state.setPage?.({ url: new URL(`http://localhost${path}`) });
+}
+
+function mount() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  const view = render(QueryHarness, {
+    props: {
+      component: TrackAudioSection as Component<object>,
+      componentProps: {
+        projectId: 'project-a',
+        trackId: 'track-a',
+        track,
+        userId: 'user-a',
+      },
+      client,
+    },
+  });
+  return { ...view, client };
+}
+
+function mockQueries(options: { delayArtist?: boolean } = {}) {
+  server.use(
+    http.get(`${BASE}/v1/integrations/suno`, () =>
+      HttpResponse.json(
+        makeSunoConnection({
+          connected: true,
+          status: 'active',
+          scopes: 'library:read download',
+          can_generate: true,
+        }),
+      ),
+    ),
+    http.get(`${BASE}/v1/integrations/suno/account`, () =>
+      HttpResponse.json(
+        makeSunoAccount({
+          can: { generate_custom: true, advanced_controls: true, voices: true, download: true },
+        }),
+      ),
+    ),
+    http.get(`${BASE}/v1/studio/projects/project-a`, () =>
+      HttpResponse.json(
+        makeProjectProfile({ library_project_id: 'project-a', artist_id: 'artist-a' }),
+      ),
+    ),
+    http.get(`${BASE}/v1/studio/artists/artist-a`, async () => {
+      if (options.delayArtist) await delay(30);
+      return HttpResponse.json(makeArtist({ id: 'artist-a', suno_voice_id: 'voice-a' }));
+    }),
+    http.get(`${BASE}/v1/studio/tracks/track-a/audio`, () =>
+      HttpResponse.json(makeCursorPage([], 30, false)),
+    ),
+    http.get(`${BASE}/v1/studio/tracks/track-a/suno-generations`, () =>
+      HttpResponse.json(makeCursorPage([], 20, false)),
+    ),
+  );
+}
+
+afterEach(() => {
+  cleanup();
+  clearSunoReturn();
+});
+
+describe('TrackAudioSection', () => {
+  it('?suno=generate reopens the Generate tab once', async () => {
+    captureReturn('generate');
+    mockQueries();
+    const { client } = mount();
+
+    const tab = await screen.findByRole('tab', { name: m.studio_audio_source_generate() });
+    expect(tab.getAttribute('aria-selected')).toBe('true');
+    await waitFor(() => expect(screen.getByLabelText(m.suno_generate_artist_voice())).toBeTruthy());
+    expect(screen.getAllByRole('dialog', { name: m.studio_audio_add_title() })).toHaveLength(1);
+    client.clear();
+  });
+
+  it('?suno=add reopens the Suno tab once', async () => {
+    captureReturn('add');
+    mockQueries();
+    const { client } = mount();
+
+    const tab = await screen.findByRole('tab', { name: m.studio_audio_source_suno() });
+    expect(tab.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getAllByRole('dialog', { name: m.studio_audio_add_title() })).toHaveLength(1);
+    client.clear();
+  });
+
+  it('a ?suno=generate return offers the artist voice once the artist loads', async () => {
+    captureReturn('generate');
+    mockQueries({ delayArtist: true });
+    const { client } = mount();
+
+    expect(await screen.findByText(m.suno_generate_artist_loading())).toBeTruthy();
+    expect(screen.queryByLabelText(m.suno_generate_artist_voice())).toBeNull();
+    const generate = await screen.findByRole('tab', { name: m.studio_audio_source_generate() });
+    expect(generate.getAttribute('aria-selected')).toBe('true');
+    expect(await screen.findByLabelText(m.suno_generate_artist_voice())).toBeTruthy();
+    client.clear();
+  });
+});

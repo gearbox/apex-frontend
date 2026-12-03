@@ -33,6 +33,7 @@ import {
   isOperationResponse,
   isGpuSessionCreditWarningPayload,
   isStudioRunUpdatedPayload,
+  isSunoGenerationUpdatedPayload,
   type JobStatusPayload,
   type JobProgressPayload,
   type BalanceUpdatedPayload,
@@ -55,6 +56,12 @@ import { operationKeys, upsertOperation } from '$lib/queries/operations';
 import { refetchActiveRuns, upsertRunFromEvent } from '$lib/queries/studioRuns';
 import { announceRunForApp } from '$lib/services/runAnnouncer';
 import { onRunFinished } from '$lib/studio/runTransitions';
+import {
+  refetchActiveSunoGenerations,
+  upsertGenerationFromEvent,
+} from '$lib/queries/sunoGeneration';
+import { announceSunoGenerationForApp } from '$lib/services/sunoGenerationAnnouncer';
+import { onSunoGenerationFinished } from '$lib/studio/sunoGenerationTransitions';
 import { get } from 'svelte/store';
 import { getCurrentUser } from '$lib/stores/auth';
 import { getAuthEpoch, isAuthEpochCurrent } from '$lib/stores/authLifecycle';
@@ -99,11 +106,13 @@ export class EventStreamService {
   private connectionGeneration = 0;
   private activeRunPoll: ReturnType<typeof setInterval> | null = null;
   private readonly stopAnnouncingRuns: () => void;
+  private readonly stopAnnouncingSunoGenerations: () => void;
   private readonly stopWatchingStatus: () => void;
   private readonly userId: string | null;
   private readonly onVisibilityChange = (): void => {
     if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
       void refetchActiveRuns(this.queryClient);
+      void refetchActiveSunoGenerations(this.queryClient);
     }
   };
 
@@ -117,6 +126,11 @@ export class EventStreamService {
     // connection, so runs found by polling while the stream is down are announced too.
     this.stopAnnouncingRuns = onRunFinished((run) => {
       void announceRunForApp(run, this.queryClient, this.userId).catch(() => undefined);
+    });
+    this.stopAnnouncingSunoGenerations = onSunoGenerationFinished((generation) => {
+      void announceSunoGenerationForApp(generation, this.queryClient, this.userId).catch(
+        () => undefined,
+      );
     });
     this.stopWatchingStatus = eventStreamStatus.subscribe((status) => {
       if (status === 'connected') this.stopActiveRunPoll();
@@ -157,6 +171,7 @@ export class EventStreamService {
   dispose(): void {
     this.disposed = true;
     this.stopAnnouncingRuns();
+    this.stopAnnouncingSunoGenerations();
     this.stopWatchingStatus();
     this.stopActiveRunPoll();
     this.disconnect();
@@ -185,6 +200,7 @@ export class EventStreamService {
   private pollActiveRuns(): void {
     if (this.userId !== null && getCurrentUser()?.id !== this.userId) return;
     void refetchActiveRuns(this.queryClient);
+    void refetchActiveSunoGenerations(this.queryClient);
   }
 
   private beginConnection(): ConnectionIdentity {
@@ -250,6 +266,7 @@ export class EventStreamService {
       setEventStreamStatus('connected');
       this.reconcileKnownGpuSessions(connection);
       void refetchActiveRuns(this.queryClient);
+      void refetchActiveSunoGenerations(this.queryClient);
     };
 
     es.onerror = () => {
@@ -297,6 +314,10 @@ export class EventStreamService {
 
     es.addEventListener(SSE_EVENTS.STUDIO_RUN_UPDATED, (e: MessageEvent) => {
       if (this.isCurrent(connection)) this.handleStudioRunUpdated(e, connection);
+    });
+
+    es.addEventListener(SSE_EVENTS.STUDIO_SUNO_GENERATION_UPDATED, (e: MessageEvent) => {
+      if (this.isCurrent(connection)) this.handleSunoGenerationUpdated(e, connection);
     });
 
     this.eventSource = es;
@@ -600,6 +621,16 @@ export class EventStreamService {
       upsertRunFromEvent(this.queryClient, data);
     } catch {
       // Malformed event — ignore
+    }
+  }
+
+  private handleSunoGenerationUpdated(e: MessageEvent, connection: ConnectionIdentity): void {
+    try {
+      const data: unknown = JSON.parse(e.data);
+      if (!isSunoGenerationUpdatedPayload(data) || !this.isCurrent(connection)) return;
+      upsertGenerationFromEvent(this.queryClient, data);
+    } catch {
+      // Malformed event — active-generation reconciliation will recover through REST.
     }
   }
 

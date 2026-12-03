@@ -11,10 +11,12 @@ import { MOCK_BASE_URL as BASE } from '../../../mocks/config';
 import {
   makeSunoImportResult,
   makeTrack,
+  makeSunoGeneration,
   makeVersionSummary,
 } from '../../../mocks/factories/studio';
 import { clearToasts, toasts } from '$lib/stores/toasts';
 import { sunoImportMutationOptions } from '$lib/queries/studioVersions';
+import { studioKeys } from '$lib/queries/studio';
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$lib/utils/breakpoints', async () => {
   const { writable } = await import('svelte/store');
@@ -343,6 +345,48 @@ it('rename and delete sheets offer Cancel', async () => {
   await fireEvent.click(screen.getByRole('button', { name: 'Actions for First' }));
   await fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
   expect(await screen.findByRole('button', { name: 'Cancel' })).toBeTruthy();
+  client.clear();
+});
+it('blocks delete for a cached active Suno generation and warns about unkept songs', async () => {
+  server.use(
+    http.get(`${BASE}/v1/studio/projects/p/tracks`, () =>
+      HttpResponse.json([
+        makeTrack({ id: 'track-active', library_project_id: 'p', title: 'Active song' }),
+      ]),
+    ),
+  );
+  const client = showColumn();
+  await screen.findByRole('link', { name: /Active song/ });
+  client.setQueryData(studioKeys.sunoGenerations('track-active'), {
+    pages: [
+      {
+        items: [
+          makeSunoGeneration({
+            id: 'active-generation',
+            track_id: 'track-active',
+            status: 'submitted',
+          }),
+        ],
+        limit: 20,
+        has_more: false,
+        next_cursor: null,
+      },
+    ],
+    pageParams: [null],
+  });
+  await fireEvent.click(screen.getByRole('button', { name: 'Actions for Active song' }));
+  await fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+  expect(
+    await screen.findByText(
+      'Suno is still making songs for this track. You can delete it once they arrive.',
+    ),
+  ).toBeTruthy();
+  expect(
+    screen.getByText(
+      'Songs you didn’t keep will disappear from Vex.pics. They stay in your Suno library.',
+    ),
+  ).toBeTruthy();
+  expect((screen.getByRole('button', { name: 'Delete' }) as HTMLButtonElement).disabled).toBe(true);
   client.clear();
 });
 it('a title typed while the previous one is created is kept', async () => {

@@ -1,10 +1,14 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/svelte-query';
 import { http, HttpResponse } from 'msw';
 import { server } from '../../mocks/server';
 import { MOCK_BASE_URL as BASE } from '../../mocks/config';
 import { ApiRequestError } from '$lib/api/errors';
 import { makeSunoImportOut, makeTrackAudio } from '../../mocks/factories/studio';
+import {
+  resetSunoMockStore,
+  setSunoGenerateAuthorizationDenied,
+} from '../../mocks/handlers/integrations';
 import { studioKeys, studioScopes } from './studio';
 import {
   sunoKeys,
@@ -14,6 +18,8 @@ import {
   importSunoSongMutationOptions,
   noteSunoConnectionError,
 } from './sunoLink';
+
+afterEach(resetSunoMockStore);
 
 describe('Suno link queries', () => {
   it('authorize sends credentials and only return_to', async () => {
@@ -28,12 +34,36 @@ describe('Suno link queries', () => {
     );
     const navigate = vi.fn();
     const log = vi.spyOn(console, 'log');
-    await startSunoConnect('/app/studio/integrations', navigate);
+    await startSunoConnect('/app/studio/integrations', { navigate });
     expect(body).toEqual({ return_to: '/app/studio/integrations' });
     expect(credentials).toBe('include');
     expect(navigate).toHaveBeenCalledWith('https://suno.example/authorize');
     expect(log).not.toHaveBeenCalled();
     log.mockRestore();
+  });
+  it('Allow generating explicitly asks to spend Suno credits', async () => {
+    let body: unknown;
+    server.use(
+      http.post(`${BASE}/v1/integrations/suno/authorize`, async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ authorization_url: 'https://suno.example/authorize' });
+      }),
+    );
+    await startSunoConnect('/app/studio/tracks/t?suno=generate', {
+      generate: true,
+      navigate: vi.fn(),
+    });
+    expect(body).toEqual({ return_to: '/app/studio/tracks/t?suno=generate', generate: true });
+  });
+  it('keeps the Allow generating denial callback on the return URL', async () => {
+    setSunoGenerateAuthorizationDenied();
+    const navigate = vi.fn();
+    await startSunoConnect('/app/studio/tracks/t?suno=generate', { generate: true, navigate });
+    expect(navigate).toHaveBeenCalledWith(
+      expect.stringContaining(
+        '/app/studio/tracks/t?suno=generate#suno=connected&suno_generate=denied',
+      ),
+    );
   });
   it('404 not_found means feature off', async () => {
     server.use(
