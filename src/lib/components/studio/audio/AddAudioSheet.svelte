@@ -50,6 +50,8 @@
     onadded,
     initialSource = 'upload',
     connection = 'off',
+    statusError = null,
+    onretrystatus = () => {},
     connectionRefreshError = false,
     retryConnection = () => {},
     sunoFlow,
@@ -76,6 +78,8 @@
     onadded: (audio: TrackAudio) => void;
     initialSource?: 'upload' | 'suno' | 'generate';
     connection?: SunoState;
+    statusError?: unknown;
+    onretrystatus?: () => void;
     connectionRefreshError?: boolean;
     retryConnection?: () => void;
     sunoFlow?: SunoDownloadFlow;
@@ -404,6 +408,8 @@
           openSnapshot={generateSnapshot}
           {initialPicker}
           {generationState}
+          {statusError}
+          {onretrystatus}
           {account}
           {artistError}
           {retryArtist}

@@ -25,6 +25,12 @@ export type GenerationPage =
   components['schemas']['CursorPage_src.api.schemas.studio_suno.SunoGenerationOut_'];
 type GenerationList = InfiniteData<GenerationPage>;
 
+interface SunoStatusQuery {
+  isError: boolean;
+  error: unknown;
+  refetch: () => Promise<unknown>;
+}
+
 export const sunoGenerationMutationKey = (trackId: string) =>
   ['studio', 'mutation', 'suno-generation', trackId] as const;
 
@@ -157,6 +163,27 @@ export type SunoGenerationState =
   | 'ready'
   | 'error';
 
+export function hasApiErrorCode(error: unknown, code: string): boolean {
+  return error instanceof ApiRequestError && error.error === code;
+}
+
+/** The error that put a Suno status panel in 'error': the connection's first, then the account's. */
+export function sunoStatusError(connection: SunoStatusQuery, account: SunoStatusQuery): unknown {
+  if (connection.isError) return connection.error;
+  return account.isError ? account.error : null;
+}
+
+/** Refetches every failed status query (connection and/or account), together. */
+export async function retrySunoStatus(
+  connection: SunoStatusQuery,
+  account: SunoStatusQuery,
+): Promise<void> {
+  await Promise.all([
+    connection.isError ? connection.refetch() : undefined,
+    account.isError ? account.refetch() : undefined,
+  ]);
+}
+
 export function sunoGenerationState(
   link: SunoState,
   connection: SunoConnection | null | undefined,
@@ -168,13 +195,8 @@ export function sunoGenerationState(
   if (account.isPending) return 'loading';
   if (account.data === null) return 'off';
   if (link === 'not_connected' || connection?.connected === false) return 'not_connected';
-  if (
-    link === 'reauth' ||
-    (account.error instanceof ApiRequestError && account.error.error === 'suno_reauth_required')
-  )
-    return 'reauth';
-  if (account.error instanceof ApiRequestError && account.error.error === 'suno_not_connected')
-    return 'not_connected';
+  if (link === 'reauth' || hasApiErrorCode(account.error, 'suno_reauth_required')) return 'reauth';
+  if (hasApiErrorCode(account.error, 'suno_not_connected')) return 'not_connected';
   if (account.error || account.data === undefined) return 'error';
   if (!connection?.can_generate) return 'not_allowed';
   if (!account.data.can.generate_custom) return 'plan_not_allowed';

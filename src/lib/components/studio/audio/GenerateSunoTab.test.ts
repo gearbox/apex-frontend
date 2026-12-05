@@ -36,6 +36,8 @@ function mount(overrides: Record<string, unknown> = {}) {
       artistVoiceId: 'voice-1',
     },
     generationState: 'ready',
+    statusError: null,
+    onretrystatus: vi.fn(),
     connection: 'active',
     account: {
       data: makeSunoAccount({
@@ -161,6 +163,18 @@ describe('GenerateSunoTab', () => {
     ).toBe(true);
     await fireEvent.click(screen.getByRole('button', { name: m.common_retry() }));
     expect(retryArtist).toHaveBeenCalledOnce();
+    client.clear();
+  });
+
+  it('Retry in the error state calls the status retry', async () => {
+    const onretrystatus = vi.fn();
+    const { client } = mount({
+      generationState: 'error',
+      statusError: new Error('Connection lookup failed'),
+      onretrystatus,
+    });
+    await fireEvent.click(screen.getByRole('button', { name: m.common_retry() }));
+    expect(onretrystatus).toHaveBeenCalledOnce();
     client.clear();
   });
 

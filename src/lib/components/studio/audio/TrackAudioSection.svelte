@@ -21,6 +21,8 @@
     sunoAccountQueryOptions,
     sunoGenerationAccountEnabled,
     sunoGenerationState,
+    retrySunoStatus,
+    sunoStatusError,
     type SunoGenerationCreate,
   } from '$lib/queries/sunoGeneration';
   import { projectQueryOptions } from '$lib/queries/studioProjects';
@@ -225,6 +227,8 @@
     {initialSource}
     {initialPicker}
     connection={connectionState}
+    statusError={sunoStatusError(connection, account)}
+    onretrystatus={() => void retrySunoStatus(connection, account)}
     connectionRefreshError={connection.isRefetchError}
     retryConnection={() => void connection.refetch()}
     {sunoFlow}

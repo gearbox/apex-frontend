@@ -45,6 +45,8 @@
     userId,
     openSnapshot,
     generationState,
+    statusError = null,
+    onretrystatus = () => {},
     account,
     artistError = false,
     retryArtist = () => {},
@@ -63,6 +65,8 @@
     userId: string;
     openSnapshot: GenerateOpenSnapshot;
     generationState: SunoGenerationState;
+    statusError?: unknown;
+    onretrystatus?: () => void;
     account: AccountQuery;
     artistError?: boolean;
     retryArtist?: () => void;
@@ -310,11 +314,9 @@
     <p role="status" class="text-sm text-text-muted">{m.suno_generate_plan_not_allowed()}</p>
   {:else if generationState === 'error'}
     <p role="alert" class="text-sm text-danger">
-      {sunoErrorMessage(account.error) || m.suno_generate_error()}
+      {sunoErrorMessage(statusError) || m.suno_generate_error()}
     </p>
-    <button type="button" class="underline" onclick={() => void account.refetch()}
-      >{m.common_retry()}</button
-    >
+    <button type="button" class="underline" onclick={onretrystatus}>{m.common_retry()}</button>
   {:else if generationState === 'ready'}
     <p class="text-sm text-text-muted">
       {m.suno_generate_disclosure({ product: $appDisplayName })}

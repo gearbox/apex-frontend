@@ -3,7 +3,7 @@ import apiClient from '$lib/api/client';
 import { ApiRequestError, throwApiError } from '$lib/api/errors';
 import type { components } from '$lib/api/types';
 import { noteSunoConnectionError, sunoKeys, type SunoConnection, type SunoState } from './sunoLink';
-import type { SunoAccount } from './sunoGeneration';
+import { hasApiErrorCode, type SunoAccount } from './sunoGeneration';
 
 export type SunoVoice = components['schemas']['SunoVoiceOut'];
 export type SunoVoiceCollection = 'own' | 'loved';
@@ -115,16 +115,11 @@ export function sunoVoicesState(
   if (link === 'loading') return 'loading';
   if (link === 'off') return 'off';
   if (link === 'error') return 'error';
-  if (link === 'not_connected' || connection?.connected === false) return 'not_connected';
-  if (
-    link === 'reauth' ||
-    (account.error instanceof ApiRequestError && account.error.error === 'suno_reauth_required')
-  )
-    return 'reauth';
-  if (account.error instanceof ApiRequestError && account.error.error === 'suno_not_connected')
-    return 'not_connected';
   if (account.isPending) return 'loading';
   if (account.data === null) return 'off';
+  if (link === 'not_connected' || connection?.connected === false) return 'not_connected';
+  if (link === 'reauth' || hasApiErrorCode(account.error, 'suno_reauth_required')) return 'reauth';
+  if (hasApiErrorCode(account.error, 'suno_not_connected')) return 'not_connected';
   if (account.error || account.data === undefined) return 'error';
   if (!account.data.can.voices) return 'not_on_plan';
   return 'ready';

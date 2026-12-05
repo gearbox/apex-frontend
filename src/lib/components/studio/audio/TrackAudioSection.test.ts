@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { QueryClient } from '@tanstack/svelte-query';
 import { http, HttpResponse, delay } from 'msw';
 import type { Component } from 'svelte';
@@ -109,6 +109,7 @@ function mockQueries(options: { delayArtist?: boolean } = {}) {
 
 afterEach(() => {
   cleanup();
+  server.resetHandlers();
   clearSunoReturn();
 });
 
@@ -184,6 +185,39 @@ describe('TrackAudioSection', () => {
 
     expect(await screen.findByRole('dialog', { name: m.studio_audio_add_title() })).toBeTruthy();
     expect(await screen.findByRole('region', { name: m.suno_voice_picker_title() })).toBeTruthy();
+    client.clear();
+  });
+
+  it('a failed connection is retried from the Generate tab', async () => {
+    captureReturn('generate');
+    mockQueries();
+    let connectionRequests = 0;
+    server.use(
+      http.get(`${BASE}/v1/integrations/suno`, () => {
+        connectionRequests += 1;
+        if (connectionRequests <= 2) {
+          return HttpResponse.json(
+            { error: 'suno_unavailable', message: 'Connection lookup failed', status_code: 500 },
+            { status: 500 },
+          );
+        }
+        return HttpResponse.json(
+          makeSunoConnection({
+            connected: true,
+            status: 'active',
+            scopes: 'library:read download',
+            can_generate: true,
+          }),
+        );
+      }),
+    );
+    const { client } = mount();
+    await screen.findByRole('alert', {}, { timeout: 3000 });
+    expect(connectionRequests).toBe(2);
+
+    await fireEvent.click(screen.getByRole('button', { name: m.common_retry() }));
+    await screen.findByRole('button', { name: m.suno_generate_submit() });
+    expect(connectionRequests).toBe(3);
     client.clear();
   });
 });

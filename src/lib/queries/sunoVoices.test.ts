@@ -131,6 +131,13 @@ describe('Suno voices queries', () => {
     expect(sunoVoicesState('not_connected', connected, base)).toBe('not_connected');
     expect(sunoVoicesState('reauth', connected, base)).toBe('reauth');
     expect(sunoVoicesState('active', connected, { ...base, data: null })).toBe('off');
+    expect(
+      sunoVoicesState('not_connected', { ...connected, connected: false }, { ...base, data: null }),
+    ).toBe('off');
+    expect(sunoVoicesState('reauth', connected, { ...base, data: null })).toBe('off');
+    expect(sunoVoicesState('not_connected', connected, { ...base, isPending: true })).toBe(
+      'loading',
+    );
     expect(sunoVoicesState('active', connected, base)).toBe('ready');
     expect(
       sunoVoicesState('active', connected, {

@@ -8,6 +8,8 @@
   import {
     sunoAccountQueryOptions,
     sunoGenerationAccountEnabled,
+    retrySunoStatus,
+    sunoStatusError,
   } from '$lib/queries/sunoGeneration';
   import { sunoErrorMessage } from '$lib/integrations/sunoErrors';
   import {
@@ -120,9 +122,13 @@
       <p class="text-sm text-text-muted">{m.suno_generate_voice_no_plan()}</p>
     {:else if voicesState === 'error'}
       <p role="alert" class="text-sm text-danger">
-        {sunoErrorMessage(account.error) || m.artist_suno_voice_error()}
+        {sunoErrorMessage(sunoStatusError(connection, account)) || m.artist_suno_voice_error()}
       </p>
-      <button type="button" class="text-sm underline" onclick={() => void account.refetch()}>
+      <button
+        type="button"
+        class="text-sm underline"
+        onclick={() => void retrySunoStatus(connection, account)}
+      >
         {m.common_retry()}
       </button>
     {:else if voicesState === 'ready'}
