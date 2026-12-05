@@ -75,6 +75,18 @@ afterEach(() => {
 
 describe('SunoGenerationCard', () => {
   it.each([
+    ['male', m.suno_generate_male()],
+    ['female', m.suno_generate_female()],
+  ] as const)('shows the singer gender in the meta for %s', (gender, label) => {
+    const { client, container } = mount(
+      makeGeneration({ voice_source: 'none', voice_id: null, vocal_gender: gender }),
+    );
+    expect(container.textContent).toContain(m.suno_generation_voice_none());
+    expect(container.textContent).toContain(label);
+    client.clear();
+  });
+
+  it.each([
     ['queued', m.suno_generation_waiting()],
     ['submitted', m.suno_generation_submitted()],
     ['succeeded', m.suno_generation_ready()],
