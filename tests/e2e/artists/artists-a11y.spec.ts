@@ -1,7 +1,6 @@
-import AxeBuilder from '@axe-core/playwright';
-import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures/auth.fixture';
 import { jsonRoute } from '../helpers/api';
+import { expectNoSeriousAxeViolations } from '../helpers/accessibility';
 
 const syntharaProduct = {
   product: 'synthara',
@@ -23,17 +22,6 @@ const artist = {
   created_at: '2026-11-22T10:00:00Z',
   updated_at: '2026-11-22T10:00:00Z',
 };
-
-async function expectNoSeriousAxeViolations(page: Page) {
-  const result = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
-  expect(
-    result.violations.filter((violation) =>
-      ['serious', 'critical'].includes(violation.impact ?? ''),
-    ),
-  ).toEqual([]);
-}
 
 test.describe('Artists accessibility', () => {
   test('supports chip keyboard navigation, selected tabs, and passes axe on all four screens', async ({

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { QueryClient } from '@tanstack/svelte-query';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import type { Component } from 'svelte';
 import QueryHarness from '../../../../tests/QueryHarness.svelte';
 import { server } from '../../../../mocks/server';
@@ -263,6 +263,129 @@ describe('GenerateSunoTab', () => {
     );
     client.clear();
   });
+
+  it('No voice and back to the picked voice without reopening the picker', async () => {
+    server.use(
+      http.get(`${BASE}/v1/integrations/suno/voices`, () =>
+        HttpResponse.json({
+          items: [{ id: 'voice-12', name: 'Voice 12', image_url: null, is_owned: true }],
+          next_cursor: null,
+        }),
+      ),
+    );
+    const { client, props } = mount();
+    await fireEvent.click(screen.getByRole('button', { name: m.suno_generate_voice_choose() }));
+    await fireEvent.click(await screen.findByRole('button', { name: /Voice 12/ }));
+    const pickedVoice = m.suno_generate_voice_picked({ name: 'Voice 12' });
+    expect((screen.getByLabelText(pickedVoice) as HTMLInputElement).checked).toBe(true);
+
+    await fireEvent.click(screen.getByLabelText(m.suno_generate_no_voice()));
+    expect((screen.getByLabelText(pickedVoice) as HTMLInputElement).checked).toBe(false);
+    expect(props.form.values.voice).toEqual({ kind: 'none' });
+
+    await fireEvent.click(screen.getByLabelText(pickedVoice));
+    expect((screen.getByLabelText(pickedVoice) as HTMLInputElement).checked).toBe(true);
+    expect(props.form.values.voice).toEqual({ kind: 'voice', id: 'voice-12', name: 'Voice 12' });
+    client.clear();
+  });
+
+  it('Escape and Cancel return focus to Choose another voice', async () => {
+    server.use(
+      http.get(`${BASE}/v1/integrations/suno/voices`, () =>
+        HttpResponse.json({ items: [], next_cursor: null }),
+      ),
+    );
+    const { client } = mount();
+    const choose = screen.getByRole('button', { name: m.suno_generate_voice_choose() });
+    await fireEvent.click(choose);
+    const search = await screen.findByRole('searchbox', { name: m.suno_voice_picker_search() });
+    search.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    await waitFor(() => expect(document.activeElement).toBe(choose));
+    expect(screen.queryByRole('region', { name: m.suno_voice_picker_title() })).toBeNull();
+
+    await fireEvent.click(choose);
+    await screen.findByRole('searchbox', { name: m.suno_voice_picker_search() });
+    await fireEvent.click(screen.getByRole('button', { name: m.common_cancel() }));
+    await waitFor(() => expect(document.activeElement).toBe(choose));
+    client.clear();
+  });
+
+  it('a picked voice survives closing and reopening the sheet', async () => {
+    server.use(
+      http.get(`${BASE}/v1/integrations/suno/voices`, () =>
+        HttpResponse.json({
+          items: [{ id: 'voice-12', name: 'Voice 12', image_url: null, is_owned: true }],
+          next_cursor: null,
+        }),
+      ),
+    );
+    const form = new SunoGenerateForm();
+    const first = mount({ form });
+    await fireEvent.click(screen.getByRole('button', { name: m.suno_generate_voice_choose() }));
+    await fireEvent.click(await screen.findByRole('button', { name: /Voice 12/ }));
+    first.unmount();
+
+    const reopened = mount({ form });
+    const picked = screen.getByLabelText(
+      m.suno_generate_voice_picked({ name: 'Voice 12' }),
+    ) as HTMLInputElement;
+    expect(picked.checked).toBe(true);
+    expect(form.values.voice).toEqual({ kind: 'voice', id: 'voice-12', name: 'Voice 12' });
+    first.client.clear();
+    reopened.client.clear();
+  });
+
+  it.each(['loading', 'resolved', 'missing', 'failed'] as const)(
+    'the artist label while the lookup loads, resolves, is missing or fails: %s',
+    async (lookupState) => {
+      let requests = 0;
+      server.use(
+        http.get(`${BASE}/v1/integrations/suno/voices`, async ({ request }) => {
+          requests += 1;
+          const collection = new URL(request.url).searchParams.get('collection');
+          if (lookupState === 'loading') await delay(100);
+          if (lookupState === 'failed') {
+            return HttpResponse.json(
+              { error: 'suno_unavailable', message: 'Unavailable', status_code: 500 },
+              { status: 500 },
+            );
+          }
+          const items =
+            lookupState === 'resolved' && collection === 'own'
+              ? [{ id: 'lookup-voice', name: 'Found voice', image_url: null, is_owned: true }]
+              : [];
+          return HttpResponse.json({ items, next_cursor: null });
+        }),
+      );
+      const { client } = mount({
+        openSnapshot: {
+          pair: { planVersionId: 'lookup-plan', lyricsVersionId: null },
+          planVersionNumber: 8,
+          lyricsVersionNumber: null,
+          instrumental: false,
+          artistVoiceId: 'lookup-voice',
+        },
+      });
+      const generate = screen.getByRole('button', { name: m.suno_generate_submit() });
+      expect((generate as HTMLButtonElement).disabled).toBe(false);
+      if (lookupState === 'loading') {
+        await waitFor(() => expect(requests).toBeGreaterThan(0));
+        expect(screen.getByLabelText(m.suno_generate_artist_voice())).toBeTruthy();
+      } else if (lookupState === 'resolved') {
+        await screen.findByLabelText(m.suno_generate_voice_artist_named({ name: 'Found voice' }));
+      } else if (lookupState === 'missing') {
+        await screen.findByText(m.suno_generate_voice_artist_missing());
+        expect(screen.getByLabelText(m.suno_generate_artist_voice())).toBeTruthy();
+      } else {
+        await waitFor(() => expect(requests).toBeGreaterThanOrEqual(2));
+        expect(screen.getByLabelText(m.suno_generate_artist_voice())).toBeTruthy();
+      }
+      expect((generate as HTMLButtonElement).disabled).toBe(false);
+      client.clear();
+    },
+  );
 
   it('with a plan without voices, checks No voice and sends null instead of the artist voice', async () => {
     const submitGeneration = vi.fn().mockResolvedValue({

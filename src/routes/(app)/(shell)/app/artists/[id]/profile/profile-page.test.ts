@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw';
 import { server } from '../../../../../../../mocks/server';
 import { MOCK_BASE_URL as BASE } from '../../../../../../../mocks/config';
 import { makeArtist } from '../../../../../../../mocks/factories/studio';
+import { studioKeys } from '$lib/queries/studio';
 import { clearAuth, setAuth } from '$lib/stores/auth';
 import { makeUserProfile } from '../../../../../../../mocks/factories/user';
 import { clearToasts, toasts } from '$lib/stores/toasts';
@@ -17,13 +18,21 @@ const state = vi.hoisted(() => ({
     params: { id: 'artist-one' },
     url: new URL('http://localhost/app/artists/artist-one/profile'),
   },
+  listeners: [] as Array<(value: { params: { id: string }; url: URL }) => void>,
+  setPage(value: { params: { id: string }; url: URL }) {
+    this.page = value;
+    for (const listener of this.listeners) listener(value);
+  },
 }));
 
 vi.mock('$app/stores', () => ({
   page: {
     subscribe: (callback: (value: typeof state.page) => void) => {
+      state.listeners.push(callback);
       callback(state.page);
-      return () => {};
+      return () => {
+        state.listeners = state.listeners.filter((listener) => listener !== callback);
+      };
     },
   },
 }));
@@ -51,6 +60,10 @@ function renderPage() {
 }
 
 beforeEach(() => {
+  state.setPage({
+    params: { id: 'artist-one' },
+    url: new URL('http://localhost/app/artists/artist-one/profile'),
+  });
   clearAuth();
   setAuth(
     {
@@ -148,6 +161,131 @@ describe('artist profile page', () => {
     expect((screen.getByLabelText('Persona') as HTMLTextAreaElement).value).toBe(
       'Unsaved persona draft',
     );
+  });
+
+  it('the voice save and a profile save apply in order', async () => {
+    let currentArtist = makeArtist({ id: 'artist-one', suno_voice_id: null });
+    const patches: Record<string, unknown>[] = [];
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    server.use(
+      http.get(`${BASE}/v1/studio/artists/artist-one`, () => HttpResponse.json(currentArtist)),
+      http.get(`${BASE}/v1/integrations/suno`, () =>
+        HttpResponse.json({
+          connected: true,
+          status: 'active',
+          scopes: 'library:read',
+          connected_at: null,
+          can_generate: false,
+        }),
+      ),
+      http.get(`${BASE}/v1/integrations/suno/account`, () =>
+        HttpResponse.json({
+          plan_name: 'Basic',
+          credits_remaining: 0,
+          download_credits_remaining: 0,
+          monthly_limit: 0,
+          allowed_models: [],
+          can: {
+            generate_custom: false,
+            advanced_controls: false,
+            voices: true,
+            download: false,
+          },
+        }),
+      ),
+      http.get(`${BASE}/v1/integrations/suno/voices`, () =>
+        HttpResponse.json({
+          items: [{ id: 'voice-1', name: 'Nightglass', image_url: null, is_owned: true }],
+          next_cursor: null,
+        }),
+      ),
+      http.patch(`${BASE}/v1/studio/artists/artist-one`, async ({ request }) => {
+        const patch = (await request.json()) as Record<string, unknown>;
+        patches.push(patch);
+        if (patches.length === 1) await firstGate;
+        currentArtist = { ...currentArtist, ...patch } as typeof currentArtist;
+        return HttpResponse.json(currentArtist);
+      }),
+    );
+    const client = renderPage();
+    await screen.findByRole('heading', { name: 'Artist details' });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Choose' }));
+    await fireEvent.click(await screen.findByRole('button', { name: /Nightglass/ }));
+    await waitFor(() => expect(patches).toEqual([{ suno_voice_id: 'voice-1' }]));
+
+    await fireEvent.input(screen.getByLabelText('Persona'), {
+      target: { value: 'Queued profile save' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(patches).toHaveLength(1));
+
+    releaseFirst();
+    await waitFor(() =>
+      expect(patches).toEqual([{ suno_voice_id: 'voice-1' }, { persona: 'Queued profile save' }]),
+    );
+    await waitFor(() =>
+      expect(client.getQueryData(studioKeys.artist('artist-one'))).toMatchObject({
+        suno_voice_id: 'voice-1',
+        persona: 'Queued profile save',
+      }),
+    );
+    client.clear();
+  });
+
+  it('switching artist resets the Suno voice section', async () => {
+    const artistB = makeArtist({ id: 'artist-two', suno_voice_id: 'voice-2' });
+    server.use(
+      http.get(`${BASE}/v1/integrations/suno`, () =>
+        HttpResponse.json({
+          connected: true,
+          status: 'active',
+          scopes: 'library:read',
+          connected_at: null,
+          can_generate: false,
+        }),
+      ),
+      http.get(`${BASE}/v1/integrations/suno/account`, () =>
+        HttpResponse.json({
+          plan_name: 'Basic',
+          credits_remaining: 0,
+          download_credits_remaining: 0,
+          monthly_limit: 0,
+          allowed_models: [],
+          can: {
+            generate_custom: false,
+            advanced_controls: false,
+            voices: true,
+            download: false,
+          },
+        }),
+      ),
+      http.get(`${BASE}/v1/integrations/suno/voices`, ({ request }) => {
+        const query = new URL(request.url).searchParams.get('query');
+        const items = [
+          { id: 'voice-1', name: 'Nightglass', image_url: null, is_owned: true },
+          { id: 'voice-2', name: 'Amber', image_url: null, is_owned: true },
+        ].filter((voice) => !query || voice.id === query);
+        return HttpResponse.json({ items, next_cursor: null });
+      }),
+      http.get(`${BASE}/v1/studio/artists/artist-two`, () => HttpResponse.json(artistB)),
+    );
+    const client = renderPage();
+    const section = await screen.findByRole('region', { name: 'Suno voice' });
+    await fireEvent.click(await within(section).findByRole('button', { name: 'Choose' }));
+    expect(await screen.findByRole('region', { name: 'Choose a Suno voice' })).toBeTruthy();
+
+    state.setPage({
+      params: { id: 'artist-two' },
+      url: new URL('http://localhost/app/artists/artist-two/profile'),
+    });
+    const newVoice = await screen.findByText('Amber');
+    expect(newVoice).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Choose a Suno voice' })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Suno voice' })).toBeTruthy();
+    client.clear();
   });
 
   it('flags tempo-looking style tags and explains the export field', async () => {

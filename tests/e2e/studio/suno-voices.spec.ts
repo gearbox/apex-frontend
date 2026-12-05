@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '../fixtures/auth.fixture';
+import { expectNoSeriousAxeViolations } from '../helpers/accessibility';
 import {
   fixtureGeneration,
   openGenerateTab,
@@ -200,4 +201,24 @@ test('@cross-browser an artist voice can be removed while Suno is not connected'
   );
   await section.getByRole('button', { name: 'Remove' }).click();
   await expect.poll(() => patches).toEqual([{ suno_voice_id: null }]);
+});
+
+test('@cross-browser axe passes with the picker open in the sheet and on the artist page', async ({
+  authenticatedPage: page,
+}) => {
+  await prepareTrack(page, {
+    voices: { own: [voice('voice-1', 'Nightglass'), voice('voice-2', 'Amber')] },
+  });
+  const sheet = await openGenerateTab(page);
+  await page.getByRole('button', { name: 'Choose another voice…' }).click();
+  await expect(page.getByRole('region', { name: 'Choose a Suno voice' })).toBeVisible();
+  await expectNoSeriousAxeViolations(page);
+  await expect(sheet).toBeVisible();
+
+  await prepareArtistProfile(page, {
+    voices: { own: [voice('voice-1', 'Nightglass'), voice('voice-2', 'Amber')] },
+  });
+  await page.getByRole('button', { name: 'Change' }).click();
+  await expect(page.getByRole('region', { name: 'Choose a Suno voice' })).toBeVisible();
+  await expectNoSeriousAxeViolations(page);
 });
