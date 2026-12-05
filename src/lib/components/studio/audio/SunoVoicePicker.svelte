@@ -51,7 +51,7 @@
   });
 
   function handleSearch(event: Event) {
-    search = normalizeVoiceSearch((event.currentTarget as HTMLInputElement).value);
+    search = (event.currentTarget as HTMLInputElement).value;
   }
 
   function handleKeydown(event: KeyboardEvent) {
@@ -83,7 +83,7 @@
     {m.suno_voice_picker_title()}
   </svelte:element>
 
-  <div class="flex gap-2" aria-label={m.suno_voice_picker_collections()}>
+  <div role="group" aria-label={m.suno_voice_picker_collections()} class="flex gap-2">
     <button
       type="button"
       aria-pressed={collection === 'own'}
@@ -111,6 +111,7 @@
       id="suno-voice-search"
       type="search"
       autocomplete="off"
+      maxlength="400"
       value={search}
       oninput={handleSearch}
       class="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm"
@@ -162,13 +163,18 @@
         {/if}
       </p>
     {:else}
-      <ul class="max-h-72 space-y-1 overflow-y-auto" aria-label={m.suno_voice_picker_results()}>
+      <ul
+        class="max-h-72 space-y-1 overflow-y-auto"
+        class:opacity-60={voicesQuery.isPlaceholderData}
+        aria-label={m.suno_voice_picker_results()}
+        aria-busy={voicesQuery.isPlaceholderData ? 'true' : undefined}
+      >
         {#each voices as voice (voice.id)}
           {@const usable = isUsableSunoVoiceId(voice.id)}
           <li>
             <button
               type="button"
-              disabled={!usable}
+              disabled={!usable || voicesQuery.isPlaceholderData}
               aria-pressed={voice.id === selectedId}
               class="flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-60"
               onclick={() => usable && onselect(voice)}

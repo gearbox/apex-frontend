@@ -238,6 +238,7 @@
 
   function chooseVoice(voice: SunoVoice) {
     if (!pickerOpen) return;
+    form.lastPickedVoice = { id: voice.id, name: voice.name };
     const normalized = voice.id === artistVoiceId;
     form.values.voice = normalized
       ? { kind: 'artist' }
@@ -401,7 +402,7 @@
             />
             {m.suno_generate_no_voice()}
           </label>
-          {#if effective.kind === 'voice'}
+          {#if form.lastPickedVoice !== null && voicesAllowed}
             <label class="flex items-center gap-2 text-sm">
               <input
                 bind:this={pickedVoiceRadio}
@@ -409,9 +410,13 @@
                 type="radio"
                 name="suno-voice"
                 checked={effective.kind === 'voice'}
-                onchange={() => {}}
+                onchange={() => {
+                  if (form.lastPickedVoice) {
+                    form.values.voice = { kind: 'voice', ...form.lastPickedVoice };
+                  }
+                }}
               />
-              {m.suno_generate_voice_picked({ name: effective.name })}
+              {m.suno_generate_voice_picked({ name: form.lastPickedVoice.name })}
             </label>
           {/if}
           {#if !voicesAllowed}

@@ -85,6 +85,7 @@ export class SunoGenerateForm {
     voice: { kind: 'artist' },
     vocalGender: null,
   });
+  lastPickedVoice = $state<{ id: string; name: string } | null>(null);
   pending = $state(false);
   error = $state<unknown>(null);
   private retryAttempt: RetryAttempt | null = null;
