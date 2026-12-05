@@ -12,6 +12,7 @@ export const studioTrackEdit = (projectId: string, trackId: string) =>
   `${studioTrack(projectId, trackId)}/edit`;
 export const studioTrackHistory = (projectId: string, trackId: string) =>
   `${studioTrack(projectId, trackId)}/history`;
+export const artistProfile = (id: string) => `${ROUTES.artists}/${encodeURIComponent(id)}/profile`;
 
 export function workspaceBack(
   routeId: string | null | undefined,

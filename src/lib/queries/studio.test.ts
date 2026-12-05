@@ -12,6 +12,7 @@ import {
   deleteArtistMutationOptions,
   deleteMemoryMutationOptions,
   memoriesInfiniteQueryOptions,
+  studioScopes,
   studioKeys,
   updateArtistMutationOptions,
   updateMemoryMutationOptions,
@@ -86,8 +87,10 @@ describe('studio query options', () => {
     ]);
     invalidate.mockClear();
 
-    updateArtistMutationOptions(qc).onSuccess(artist, { id: artist.id });
+    const updateArtist = updateArtistMutationOptions(qc, artist.id);
+    updateArtist.onSuccess(artist);
     expect(set).toHaveBeenCalledWith(studioKeys.artist(artist.id), artist);
+    expect(updateArtist.scope.id).toBe(studioScopes.artist(artist.id));
     expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
       studioKeys.artists(),
     ]);

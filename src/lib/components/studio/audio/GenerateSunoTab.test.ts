@@ -1,18 +1,25 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { QueryClient } from '@tanstack/svelte-query';
+import { delay, http, HttpResponse } from 'msw';
 import type { Component } from 'svelte';
 import QueryHarness from '../../../../tests/QueryHarness.svelte';
+import { server } from '../../../../mocks/server';
+import { MOCK_BASE_URL as BASE } from '../../../../mocks/config';
 import {
   makeSunoAccount,
   makeSunoGeneration,
   makeTrackDetail,
 } from '../../../../mocks/factories/studio';
 import { SunoGenerateForm } from '$lib/studio/sunoGenerateForm.svelte';
+import { sunoKeys } from '$lib/queries/sunoLink';
 import * as m from '$paraglide/messages';
 import GenerateSunoTab from './GenerateSunoTab.svelte';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  server.resetHandlers();
+});
 
 function mount(overrides: Record<string, unknown> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -26,9 +33,11 @@ function mount(overrides: Record<string, unknown> = {}) {
       planVersionNumber: 3,
       lyricsVersionNumber: 2,
       instrumental: false,
-      artistHasVoice: true,
+      artistVoiceId: 'voice-1',
     },
     generationState: 'ready',
+    statusError: null,
+    onretrystatus: vi.fn(),
     connection: 'active',
     account: {
       data: makeSunoAccount({
@@ -46,6 +55,12 @@ function mount(overrides: Record<string, unknown> = {}) {
     onscoperequired: vi.fn(),
     ...overrides,
   };
+  client.setQueryData(sunoKeys.voice('voice-1'), {
+    id: 'voice-1',
+    name: 'Nightglass',
+    image_url: null,
+    is_owned: true,
+  });
   const view = render(QueryHarness, {
     props: {
       component: GenerateSunoTab as Component<object>,
@@ -98,7 +113,7 @@ describe('GenerateSunoTab', () => {
         planVersionNumber: 4,
         lyricsVersionNumber: null,
         instrumental: true,
-        artistHasVoice: true,
+        artistVoiceId: 'voice-1',
       },
     });
     expect(screen.getByText(m.suno_generate_instrumental_note())).toBeTruthy();
@@ -107,18 +122,19 @@ describe('GenerateSunoTab', () => {
     client.clear();
   });
 
-  it('unknown artist voice disables Generate and hides singer controls', () => {
+  it('shows voice controls while the artist loads but disables Generate and singer controls', () => {
     const { client } = mount({
       openSnapshot: {
         pair: { planVersionId: 'plan-pending-artist', lyricsVersionId: null },
         planVersionNumber: 5,
         lyricsVersionNumber: null,
         instrumental: false,
-        artistHasVoice: null,
+        artistVoiceId: undefined,
       },
     });
     expect(screen.getByRole('status').textContent).toBe(m.suno_generate_artist_loading());
-    expect(screen.queryByRole('group', { name: m.suno_generate_voice_legend() })).toBeNull();
+    expect(screen.getByRole('group', { name: m.suno_generate_voice_legend() })).toBeTruthy();
+    expect(screen.queryByLabelText(m.suno_generate_artist_voice())).toBeNull();
     expect(screen.queryByRole('group', { name: m.suno_generate_singer_legend() })).toBeNull();
     expect(
       (screen.getByRole('button', { name: m.suno_generate_submit() }) as HTMLButtonElement)
@@ -137,7 +153,7 @@ describe('GenerateSunoTab', () => {
         planVersionNumber: 5,
         lyricsVersionNumber: null,
         instrumental: false,
-        artistHasVoice: null,
+        artistVoiceId: undefined,
       },
     });
     expect(screen.getByRole('alert').textContent).toBe(m.suno_generate_artist_error());
@@ -147,6 +163,18 @@ describe('GenerateSunoTab', () => {
     ).toBe(true);
     await fireEvent.click(screen.getByRole('button', { name: m.common_retry() }));
     expect(retryArtist).toHaveBeenCalledOnce();
+    client.clear();
+  });
+
+  it('Retry in the error state calls the status retry', async () => {
+    const onretrystatus = vi.fn();
+    const { client } = mount({
+      generationState: 'error',
+      statusError: new Error('Connection lookup failed'),
+      onretrystatus,
+    });
+    await fireEvent.click(screen.getByRole('button', { name: m.common_retry() }));
+    expect(onretrystatus).toHaveBeenCalledOnce();
     client.clear();
   });
 
@@ -160,7 +188,7 @@ describe('GenerateSunoTab', () => {
         planVersionNumber: 6,
         lyricsVersionNumber: null,
         instrumental: true,
-        artistHasVoice: null,
+        artistVoiceId: undefined,
       },
       submitGeneration,
     });
@@ -179,15 +207,15 @@ describe('GenerateSunoTab', () => {
       planVersionNumber: 7,
       lyricsVersionNumber: null,
       instrumental: false,
-      artistHasVoice: false,
+      artistVoiceId: null,
     };
     const { client, props, update } = mount({ openSnapshot });
-    props.form.values.voice = 'none';
+    props.form.values.voice = { kind: 'none' };
     props.form.values.vocalGender = 'female';
     await update({
-      openSnapshot: { ...openSnapshot, artistHasVoice: true },
+      openSnapshot: { ...openSnapshot, artistVoiceId: 'voice-1' },
     });
-    expect(props.form.values.voice).toBe('none');
+    expect(props.form.values.voice).toEqual({ kind: 'none' });
     expect(props.form.values.vocalGender).toBe('female');
     expect((screen.getByLabelText(m.suno_generate_no_voice()) as HTMLInputElement).checked).toBe(
       true,
@@ -195,6 +223,202 @@ describe('GenerateSunoTab', () => {
     expect((screen.getByLabelText(m.suno_generate_female()) as HTMLInputElement).checked).toBe(
       true,
     );
+    client.clear();
+  });
+
+  it('a picked voice sets the singer and choosing a gender switches to No voice', async () => {
+    server.use(
+      http.get(`${BASE}/v1/integrations/suno/voices`, ({ request }) => {
+        const query = new URL(request.url).searchParams.get('query');
+        return HttpResponse.json({
+          items: [{ id: 'voice-12', name: 'Voice 12', image_url: null, is_owned: true }].filter(
+            (voice) => !query || voice.name.includes(query),
+          ),
+          next_cursor: null,
+        });
+      }),
+    );
+    const { client, props } = mount();
+    await fireEvent.click(screen.getByRole('button', { name: m.suno_generate_voice_choose() }));
+    const pickerSearch = await screen.findByRole('searchbox', {
+      name: m.suno_voice_picker_search(),
+    });
+    await fireEvent.input(pickerSearch, { target: { value: 'Voice 12' } });
+    await screen.findByRole('button', { name: /Voice 12/ });
+    await fireEvent.click(screen.getByRole('button', { name: /Voice 12/ }));
+    expect(props.form.values.voice).toEqual({ kind: 'voice', id: 'voice-12', name: 'Voice 12' });
+    expect(
+      screen
+        .getByRole('group', { name: m.suno_generate_singer_legend() })
+        .getAttribute('aria-disabled'),
+    ).toBe('true');
+    expect((screen.getByLabelText(m.suno_generate_female()) as HTMLInputElement).disabled).toBe(
+      false,
+    );
+    await fireEvent.click(screen.getByLabelText(m.suno_generate_female()));
+    expect(props.form.values.voice).toEqual({ kind: 'none' });
+    expect(screen.getByText(m.suno_generate_switched_voice())).toBeTruthy();
+    expect((screen.getByLabelText(m.suno_generate_no_voice()) as HTMLInputElement).checked).toBe(
+      true,
+    );
+    client.clear();
+  });
+
+  it('No voice and back to the picked voice without reopening the picker', async () => {
+    server.use(
+      http.get(`${BASE}/v1/integrations/suno/voices`, () =>
+        HttpResponse.json({
+          items: [{ id: 'voice-12', name: 'Voice 12', image_url: null, is_owned: true }],
+          next_cursor: null,
+        }),
+      ),
+    );
+    const { client, props } = mount();
+    await fireEvent.click(screen.getByRole('button', { name: m.suno_generate_voice_choose() }));
+    await fireEvent.click(await screen.findByRole('button', { name: /Voice 12/ }));
+    const pickedVoice = m.suno_generate_voice_picked({ name: 'Voice 12' });
+    expect((screen.getByLabelText(pickedVoice) as HTMLInputElement).checked).toBe(true);
+
+    await fireEvent.click(screen.getByLabelText(m.suno_generate_no_voice()));
+    expect((screen.getByLabelText(pickedVoice) as HTMLInputElement).checked).toBe(false);
+    expect(props.form.values.voice).toEqual({ kind: 'none' });
+
+    await fireEvent.click(screen.getByLabelText(pickedVoice));
+    expect((screen.getByLabelText(pickedVoice) as HTMLInputElement).checked).toBe(true);
+    expect(props.form.values.voice).toEqual({ kind: 'voice', id: 'voice-12', name: 'Voice 12' });
+    client.clear();
+  });
+
+  it('Escape and Cancel return focus to Choose another voice', async () => {
+    server.use(
+      http.get(`${BASE}/v1/integrations/suno/voices`, () =>
+        HttpResponse.json({ items: [], next_cursor: null }),
+      ),
+    );
+    const { client } = mount();
+    const choose = screen.getByRole('button', { name: m.suno_generate_voice_choose() });
+    await fireEvent.click(choose);
+    const search = await screen.findByRole('searchbox', { name: m.suno_voice_picker_search() });
+    search.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    await waitFor(() => expect(document.activeElement).toBe(choose));
+    expect(screen.queryByRole('region', { name: m.suno_voice_picker_title() })).toBeNull();
+
+    await fireEvent.click(choose);
+    await screen.findByRole('searchbox', { name: m.suno_voice_picker_search() });
+    await fireEvent.click(screen.getByRole('button', { name: m.common_cancel() }));
+    await waitFor(() => expect(document.activeElement).toBe(choose));
+    client.clear();
+  });
+
+  it('a picked voice survives closing and reopening the sheet', async () => {
+    server.use(
+      http.get(`${BASE}/v1/integrations/suno/voices`, () =>
+        HttpResponse.json({
+          items: [{ id: 'voice-12', name: 'Voice 12', image_url: null, is_owned: true }],
+          next_cursor: null,
+        }),
+      ),
+    );
+    const form = new SunoGenerateForm();
+    const first = mount({ form });
+    await fireEvent.click(screen.getByRole('button', { name: m.suno_generate_voice_choose() }));
+    await fireEvent.click(await screen.findByRole('button', { name: /Voice 12/ }));
+    first.unmount();
+
+    const reopened = mount({ form });
+    const picked = screen.getByLabelText(
+      m.suno_generate_voice_picked({ name: 'Voice 12' }),
+    ) as HTMLInputElement;
+    expect(picked.checked).toBe(true);
+    expect(form.values.voice).toEqual({ kind: 'voice', id: 'voice-12', name: 'Voice 12' });
+    first.client.clear();
+    reopened.client.clear();
+  });
+
+  it.each(['loading', 'resolved', 'missing', 'failed'] as const)(
+    'the artist label while the lookup loads, resolves, is missing or fails: %s',
+    async (lookupState) => {
+      let requests = 0;
+      server.use(
+        http.get(`${BASE}/v1/integrations/suno/voices`, async ({ request }) => {
+          requests += 1;
+          const collection = new URL(request.url).searchParams.get('collection');
+          if (lookupState === 'loading') await delay(100);
+          if (lookupState === 'failed') {
+            return HttpResponse.json(
+              { error: 'suno_unavailable', message: 'Unavailable', status_code: 500 },
+              { status: 500 },
+            );
+          }
+          const items =
+            lookupState === 'resolved' && collection === 'own'
+              ? [{ id: 'lookup-voice', name: 'Found voice', image_url: null, is_owned: true }]
+              : [];
+          return HttpResponse.json({ items, next_cursor: null });
+        }),
+      );
+      const { client } = mount({
+        openSnapshot: {
+          pair: { planVersionId: 'lookup-plan', lyricsVersionId: null },
+          planVersionNumber: 8,
+          lyricsVersionNumber: null,
+          instrumental: false,
+          artistVoiceId: 'lookup-voice',
+        },
+      });
+      const generate = screen.getByRole('button', { name: m.suno_generate_submit() });
+      expect((generate as HTMLButtonElement).disabled).toBe(false);
+      if (lookupState === 'loading') {
+        await waitFor(() => expect(requests).toBeGreaterThan(0));
+        expect(screen.getByLabelText(m.suno_generate_artist_voice())).toBeTruthy();
+      } else if (lookupState === 'resolved') {
+        await screen.findByLabelText(m.suno_generate_voice_artist_named({ name: 'Found voice' }));
+      } else if (lookupState === 'missing') {
+        await screen.findByText(m.suno_generate_voice_artist_missing());
+        expect(screen.getByLabelText(m.suno_generate_artist_voice())).toBeTruthy();
+      } else {
+        await waitFor(() => expect(requests).toBeGreaterThanOrEqual(2));
+        expect(screen.getByLabelText(m.suno_generate_artist_voice())).toBeTruthy();
+      }
+      expect((generate as HTMLButtonElement).disabled).toBe(false);
+      client.clear();
+    },
+  );
+
+  it('with a plan without voices, checks No voice and sends null instead of the artist voice', async () => {
+    const submitGeneration = vi.fn().mockResolvedValue({
+      status: 202,
+      generation: makeSunoGeneration(),
+    });
+    const { client } = mount({
+      submitGeneration,
+      account: {
+        data: makeSunoAccount({
+          can: { generate_custom: true, advanced_controls: true, voices: false, download: true },
+        }),
+        error: null,
+        isPending: false,
+        isRefetchError: false,
+        refetch: vi.fn(),
+      },
+    });
+    expect((screen.getByLabelText(m.suno_generate_no_voice()) as HTMLInputElement).checked).toBe(
+      true,
+    );
+    expect(
+      (
+        screen.getByLabelText(
+          m.suno_generate_voice_artist_named({ name: 'Nightglass' }),
+        ) as HTMLInputElement
+      ).disabled,
+    ).toBe(true);
+    expect(screen.queryByRole('button', { name: m.suno_generate_voice_choose() })).toBeNull();
+    expect(screen.getByText(m.suno_generate_voice_no_plan())).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: m.suno_generate_submit() }));
+    await waitFor(() => expect(submitGeneration).toHaveBeenCalledOnce());
+    expect(submitGeneration.mock.calls[0]?.[0].body.voice_id).toBeNull();
     client.clear();
   });
 });

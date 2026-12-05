@@ -17,6 +17,7 @@ import {
   startSunoConnect,
   importSunoSongMutationOptions,
   noteSunoConnectionError,
+  disconnectSunoMutationOptions,
 } from './sunoLink';
 
 afterEach(resetSunoMockStore);
@@ -101,12 +102,14 @@ describe('Suno link queries', () => {
     (code) => {
       const qc = new QueryClient();
       qc.setQueryData(sunoKeys.songs(), { pages: [] });
+      qc.setQueryData(sunoKeys.voice('voice-1'), { id: 'voice-1' });
       const invalidate = vi.spyOn(qc, 'invalidateQueries');
       noteSunoConnectionError(
         qc,
         new ApiRequestError({ error: code, message: '', status_code: 409 }),
       );
       expect(qc.getQueryData(sunoKeys.songs())).toBeUndefined();
+      expect(qc.getQueryData(sunoKeys.voice('voice-1'))).toBeUndefined();
       expect(invalidate).toHaveBeenCalledWith({ queryKey: sunoKeys.connection() });
       qc.clear();
     },
@@ -139,6 +142,13 @@ describe('Suno link queries', () => {
     expect(updated.pages[0].items[0].id).toBe('new');
     expect(updated.pages[1]).toEqual(old.pages[1]);
     expect(options.scope.id).toBe(studioScopes.track('t'));
+    qc.clear();
+  });
+  it('disconnect removes voice cache entries', () => {
+    const qc = new QueryClient();
+    qc.setQueryData(sunoKeys.voice('voice-1'), { id: 'voice-1' });
+    disconnectSunoMutationOptions(qc).onSuccess();
+    expect(qc.getQueryData(sunoKeys.voice('voice-1'))).toBeUndefined();
     qc.clear();
   });
   it('201 invalidates held assets and reconciles documents only when imported', () => {

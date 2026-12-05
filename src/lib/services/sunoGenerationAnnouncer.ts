@@ -7,6 +7,7 @@ import {
   type ActivityStore,
 } from '$lib/activity/activityStore';
 import { trackQueryOptions } from '$lib/queries/studioTracks';
+import { cachedGeneration } from '$lib/queries/sunoGeneration';
 import { studioKeys } from '$lib/queries/studio';
 import { addToast } from '$lib/stores/toasts';
 import { visibleTrack } from '$lib/stores/visibleTrack';
@@ -23,6 +24,10 @@ interface SunoGenerationAnnouncerDependencies {
   visibleTrack: () => string | null;
   resolveTrack: (trackId: string) => Promise<{ projectId: string; trackTitle: string } | null>;
   isSessionCurrent: () => boolean;
+  cachedVoiceSource?: (
+    generationId: string,
+    trackId: string,
+  ) => components['schemas']['SunoGenerationOut']['voice_source'] | undefined;
 }
 
 export async function announceTerminalSunoGeneration(
@@ -31,6 +36,7 @@ export async function announceTerminalSunoGeneration(
 ): Promise<void> {
   if (generation.status !== 'succeeded' && generation.status !== 'failed') return;
   if (!deps.userId) return;
+  const voiceSource = deps.cachedVoiceSource?.(generation.id, generation.track_id);
   let resolved: { projectId: string; trackTitle: string } | null = null;
   try {
     resolved = await deps.resolveTrack(generation.track_id);
@@ -68,6 +74,7 @@ export async function announceTerminalSunoGeneration(
       message: sunoGenerationFailureMessage({
         error_code: generation.error_code,
         detail: generation.detail,
+        voice_source: voiceSource,
       }),
       ...(href ? { action: { label: m.activity_suno_open(), href } } : {}),
     });
@@ -96,5 +103,6 @@ export function announceSunoGenerationForApp(
       return { projectId: track.library_project_id, trackTitle: track.title };
     },
     isSessionCurrent: () => getCurrentUser()?.id === userId,
+    cachedVoiceSource: (id, trackId) => cachedGeneration(queryClient, id, trackId)?.voice_source,
   });
 }

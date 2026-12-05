@@ -10,6 +10,7 @@
   } from '$lib/queries/studio';
   import TagListInput from '$lib/components/shared/TagListInput.svelte';
   import ConfirmDeleteModal from '$lib/components/shared/ConfirmDeleteModal.svelte';
+  import ArtistSunoVoiceSection from '$lib/components/studio/ArtistSunoVoiceSection.svelte';
   import Spinner from '$lib/components/ui/Spinner.svelte';
   import { addToast } from '$lib/stores/toasts';
   import {
@@ -37,7 +38,7 @@
   const pageSession = componentSession();
   let artistId = $derived($page.params.id ?? '');
   const artistQuery = createQuery(() => ({ ...artistQueryOptions(artistId), enabled: !!artistId }));
-  const updateMutation = createMutation(() => updateArtistMutationOptions(queryClient));
+  const updateMutation = createMutation(() => updateArtistMutationOptions(queryClient, artistId));
   const deleteMutation = createMutation(() => deleteArtistMutationOptions(queryClient));
 
   let loadedArtistId = $state('');
@@ -130,7 +131,7 @@
     }
     const session = pageSession.capture();
     try {
-      await updateMutation.mutateAsync({ id: artistId, patch });
+      await updateMutation.mutateAsync(patch);
       addToast({ type: 'success', message: m.artists_profile_saved() });
     } catch (error) {
       const message = artistSaveError(error);
@@ -354,6 +355,10 @@
         >
       </div>
     </form>
+
+    {#key artistQuery.data.id}
+      <ArtistSunoVoiceSection artist={artistQuery.data} />
+    {/key}
 
     <section class="rounded-2xl border border-danger/30 bg-surface p-5 md:p-7">
       <h2 class="font-display text-lg font-semibold text-danger">{m.artists_danger_heading()}</h2>

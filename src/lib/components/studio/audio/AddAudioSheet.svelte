@@ -11,7 +11,7 @@
     SunoGenerationState,
     SunoGenerationCreate,
   } from '$lib/queries/sunoGeneration';
-  import type { SunoGenerateForm } from '$lib/studio/sunoGenerateForm.svelte';
+  import type { GenerateOpenSnapshot, SunoGenerateForm } from '$lib/studio/sunoGenerateForm.svelte';
   import type {
     SunoDownloadDeps,
     SunoDownloadFlow,
@@ -50,6 +50,8 @@
     onadded,
     initialSource = 'upload',
     connection = 'off',
+    statusError = null,
+    onretrystatus = () => {},
     connectionRefreshError = false,
     retryConnection = () => {},
     sunoFlow,
@@ -63,6 +65,7 @@
     retryArtist = () => {},
     generateForm,
     generateSnapshot,
+    initialPicker = false,
     submitGeneration,
     onexport,
     onscoperequired = () => {},
@@ -75,6 +78,8 @@
     onadded: (audio: TrackAudio) => void;
     initialSource?: 'upload' | 'suno' | 'generate';
     connection?: SunoState;
+    statusError?: unknown;
+    onretrystatus?: () => void;
     connectionRefreshError?: boolean;
     retryConnection?: () => void;
     sunoFlow?: SunoDownloadFlow;
@@ -93,13 +98,8 @@
       refetch: () => Promise<unknown>;
     };
     generateForm?: SunoGenerateForm;
-    generateSnapshot?: {
-      pair: { planVersionId: string; lyricsVersionId: string | null } | null;
-      planVersionNumber: number | null;
-      lyricsVersionNumber: number | null;
-      instrumental: boolean;
-      artistHasVoice: boolean | null;
-    };
+    generateSnapshot?: GenerateOpenSnapshot;
+    initialPicker?: boolean;
     submitGeneration?: (input: {
       key: string;
       body: SunoGenerationCreate;
@@ -406,7 +406,10 @@
           {track}
           {userId}
           openSnapshot={generateSnapshot}
+          {initialPicker}
           {generationState}
+          {statusError}
+          {onretrystatus}
           {account}
           {artistError}
           {retryArtist}

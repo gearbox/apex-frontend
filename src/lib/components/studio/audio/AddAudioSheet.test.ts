@@ -168,7 +168,7 @@ describe('AddAudioSheet', () => {
         planVersionNumber: 1,
         lyricsVersionNumber: null,
         instrumental: false,
-        artistHasVoice: true,
+        artistVoiceId: 'voice-1',
       },
       submitGeneration: vi.fn(),
     };
@@ -198,7 +198,7 @@ describe('AddAudioSheet', () => {
         planVersionNumber: 1,
         lyricsVersionNumber: null,
         instrumental: false,
-        artistHasVoice: true,
+        artistVoiceId: 'voice-1',
       },
       submitGeneration: vi.fn(),
     };
@@ -230,7 +230,7 @@ describe('AddAudioSheet', () => {
           planVersionNumber: 1,
           lyricsVersionNumber: null,
           instrumental: false,
-          artistHasVoice: true,
+          artistVoiceId: 'voice-1',
         },
         submitGeneration: vi.fn(),
       },

@@ -4,7 +4,10 @@
   import type { components } from '$lib/api/types';
   import { getAddAudioFlow } from '$lib/studio/addAudioFlow.svelte';
   import { getSunoDownloadFlow, type SunoDownloadDeps } from '$lib/studio/sunoDownloadFlow.svelte';
-  import { getSunoGenerateForm } from '$lib/studio/sunoGenerateForm.svelte';
+  import {
+    getSunoGenerateForm,
+    type GenerateOpenSnapshot,
+  } from '$lib/studio/sunoGenerateForm.svelte';
   import {
     sunoConnectionQueryOptions,
     sunoState,
@@ -18,6 +21,8 @@
     sunoAccountQueryOptions,
     sunoGenerationAccountEnabled,
     sunoGenerationState,
+    retrySunoStatus,
+    sunoStatusError,
     type SunoGenerationCreate,
   } from '$lib/queries/sunoGeneration';
   import { projectQueryOptions } from '$lib/queries/studioProjects';
@@ -28,6 +33,7 @@
   import { StaleSessionError } from '$lib/api/client';
   import { getAuthEpoch, isAuthEpochCurrent } from '$lib/stores/authLifecycle';
   import { studioTrack } from '$lib/studio/paths';
+  import { artistProfile } from '$lib/studio/paths';
   import TrackAudioPanel from './TrackAudioPanel.svelte';
   import AddAudioSheet from './AddAudioSheet.svelte';
   import SunoSongsPanel from './SunoSongsPanel.svelte';
@@ -77,13 +83,8 @@
   const uploadFlow = untrack(() => getAddAudioFlow(userId, trackId));
   let addAudioOpen = $state(false);
   let initialSource = $state<'upload' | 'suno' | 'generate'>('upload');
-  let generateSnapshot = $state<{
-    pair: { planVersionId: string; lyricsVersionId: string | null } | null;
-    planVersionNumber: number | null;
-    lyricsVersionNumber: number | null;
-    instrumental: boolean;
-    artistHasVoice: boolean | null;
-  }>();
+  let initialPicker = $state(false);
+  let generateSnapshot = $state<GenerateOpenSnapshot>();
   let exportPair = $state<{ plan?: string; lyrics?: string } | null>(null);
   let addedAudioId = $state<string | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -92,15 +93,19 @@
 
   $effect(() => {
     const snapshot = generateSnapshot;
-    if (!snapshot || snapshot.artistHasVoice !== null || !artistKnown) return;
+    if (!snapshot || snapshot.artistVoiceId !== undefined || !artistKnown) return;
     generateSnapshot = {
       ...snapshot,
-      artistHasVoice: Boolean(artist.data?.suno_voice_id),
+      artistVoiceId: artist.data?.suno_voice_id ?? null,
     };
   });
 
-  function openAudio(source: 'upload' | 'suno' | 'generate') {
+  function openAudio(
+    source: 'upload' | 'suno' | 'generate',
+    options: { voicePicker?: boolean } = {},
+  ) {
     initialSource = source;
+    initialPicker = options.voicePicker === true;
     const currentPlan = track.current_plan;
     generateSnapshot = untrack(() => ({
       pair: currentPlan
@@ -112,7 +117,7 @@
       planVersionNumber: currentPlan?.version_number ?? null,
       lyricsVersionNumber: track.current_lyrics?.version_number ?? null,
       instrumental: currentPlan?.content.instrumental ?? false,
-      artistHasVoice: artistKnown ? Boolean(artist.data?.suno_voice_id) : null,
+      artistVoiceId: artistKnown ? (artist.data?.suno_voice_id ?? null) : undefined,
     }));
     addAudioOpen = true;
   }
@@ -206,7 +211,8 @@
     downloadFlow={sunoFlow}
     downloadDeps={sunoDeps}
     {dismissSong}
-    ongenerate={() => openAudio('generate')}
+    artistProfileHref={project.data?.artist_id ? artistProfile(project.data.artist_id) : null}
+    ongenerate={(options) => openAudio('generate', options)}
     onadded={noteAdded}
     dismissPending={sessionDismissPending}
   />
@@ -219,7 +225,10 @@
     {userId}
     flow={uploadFlow}
     {initialSource}
+    {initialPicker}
     connection={connectionState}
+    statusError={sunoStatusError(connection, account)}
+    onretrystatus={() => void retrySunoStatus(connection, account)}
     connectionRefreshError={connection.isRefetchError}
     retryConnection={() => void connection.refetch()}
     {sunoFlow}

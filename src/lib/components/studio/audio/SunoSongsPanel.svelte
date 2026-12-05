@@ -45,6 +45,7 @@
     downloadDeps,
     dismissSong,
     ongenerate,
+    artistProfileHref = null,
     onadded,
     dismissPending = false,
   }: {
@@ -57,7 +58,8 @@
     downloadFlow: SunoDownloadFlow;
     downloadDeps: () => SunoDownloadDeps;
     dismissSong: (songId: string) => Promise<unknown>;
-    ongenerate: () => void;
+    ongenerate: (options?: { voicePicker?: boolean }) => void;
+    artistProfileHref?: string | null;
     onadded: (audio: TrackAudio) => void;
     dismissPending?: boolean;
   } = $props();
@@ -230,7 +232,7 @@
       <button
         type="button"
         class="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-bg"
-        onclick={ongenerate}>{m.suno_songs_generate()}</button
+        onclick={() => ongenerate()}>{m.suno_songs_generate()}</button
       >
     </header>
 
@@ -314,6 +316,8 @@
             onkeep={(selectedGeneration, song) => void startKeep(selectedGeneration, song)}
             ondismiss={dismiss}
             onkept={kept}
+            onchoosevoice={() => ongenerate({ voicePicker: true })}
+            {artistProfileHref}
           />
         {/each}
       </div>

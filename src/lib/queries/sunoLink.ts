@@ -22,6 +22,10 @@ export const sunoKeys = {
   connection: () => [...sunoKeys.all, 'connection'] as const,
   songs: () => [...sunoKeys.all, 'songs'] as const,
   account: () => [...sunoKeys.all, 'account'] as const,
+  voices: () => [...sunoKeys.all, 'voices'] as const,
+  voicePage: (collection: 'own' | 'loved', query: string) =>
+    [...sunoKeys.voices(), 'page', collection, query] as const,
+  voice: (id: string) => [...sunoKeys.voices(), 'id', id] as const,
 };
 export function sunoConnectionQueryOptions() {
   return {
@@ -112,6 +116,7 @@ export function disconnectSunoMutationOptions(qc: QueryClient) {
         can_generate: false,
       });
       qc.removeQueries({ queryKey: sunoKeys.songs() });
+      qc.removeQueries({ queryKey: sunoKeys.voices() });
     },
     onError: (error: unknown) => noteSunoConnectionError(qc, error),
     onSettled: () => {
@@ -190,4 +195,5 @@ export function noteSunoConnectionError(qc: QueryClient, error: unknown): void {
     return;
   void qc.invalidateQueries({ queryKey: sunoKeys.connection() });
   qc.removeQueries({ queryKey: sunoKeys.songs() });
+  qc.removeQueries({ queryKey: sunoKeys.voices() });
 }

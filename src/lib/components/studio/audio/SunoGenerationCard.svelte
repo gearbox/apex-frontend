@@ -1,10 +1,10 @@
 <script lang="ts">
   import { ExternalLink } from '@lucide/svelte';
   import { tick } from 'svelte';
-  import { createQuery } from '@tanstack/svelte-query';
+  import { createQuery, useQueryClient } from '@tanstack/svelte-query';
   import AudioPlayer from '$lib/components/media/AudioPlayer.svelte';
   import ConfirmDialog from '$lib/components/shared/ConfirmDialog.svelte';
-  import { startSunoConnect } from '$lib/queries/sunoLink';
+  import { startSunoConnect, sunoKeys } from '$lib/queries/sunoLink';
   import { isAppDirty } from '$lib/services/appDirty';
   import { sunoErrorMessage } from '$lib/integrations/sunoErrors';
   import {
@@ -38,6 +38,8 @@
     onkeep,
     ondismiss,
     onkept,
+    onchoosevoice = () => {},
+    artistProfileHref = null,
   }: {
     generation: SunoGeneration;
     projectId: string;
@@ -52,8 +54,11 @@
     onkeep: (generation: SunoGeneration, song: SunoSongVersion) => void;
     ondismiss: (songId: string) => Promise<void>;
     onkept: (audioId: string) => void;
+    onchoosevoice?: () => void;
+    artistProfileHref?: string | null;
   } = $props();
 
+  const qc = useQueryClient();
   let brokenCovers = $state<string[]>([]);
   let dismissTarget = $state<SunoSongVersion | null>(null);
   let dismissError = $state('');
@@ -68,6 +73,21 @@
     ...versionQueryOptions(generation.lyrics_version_id ?? ''),
     enabled: Boolean(generation.lyrics_version_id),
   }));
+
+  function voiceMeta(): string {
+    if (
+      generation.voice_id &&
+      (generation.voice_source === 'artist' || generation.voice_source === 'request')
+    ) {
+      const voice = qc.getQueryData<import('$lib/queries/sunoVoices').SunoVoice>(
+        sunoKeys.voice(generation.voice_id),
+      );
+      if (voice?.name) return m.suno_generation_voice_named({ name: voice.name });
+    }
+    if (generation.voice_source === 'artist') return m.suno_generation_voice_artist();
+    if (generation.voice_source === 'request') return m.suno_generation_voice_request();
+    return m.suno_generation_voice_none();
+  }
 
   function songTitle(song: SunoSongVersion): string {
     return song.title || m.suno_song_default_title({ number: String(song.position + 1) });
@@ -171,6 +191,17 @@
             class="text-sm font-semibold text-accent underline"
             onclick={() => void tryKeepingFirstSong()}>{m.suno_generation_action_keep()}</button
           >
+        {:else if failureAction === 'choose_voice'}
+          <button
+            type="button"
+            class="text-sm font-semibold text-accent underline"
+            onclick={onchoosevoice}>{m.suno_generation_action_choose_voice()}</button
+          >
+          {#if generation.voice_source === 'artist' && artistProfileHref}
+            <a class="text-sm font-semibold text-accent underline" href={artistProfileHref}>
+              {m.suno_generation_action_artist_profile()}
+            </a>
+          {/if}
         {/if}
       {:else}
         <span class="text-sm font-semibold text-success">{m.suno_generation_ready()}</span>
@@ -194,15 +225,10 @@
       {:else}{m.suno_generation_deleted()}{/if}
       {#if generation.model}
         · {m.suno_generation_model({ model: generation.model })}{/if}
-      · {generation.voice_source === 'artist'
-        ? m.suno_generation_voice_artist()
-        : generation.voice_source === 'request'
-          ? m.suno_generation_voice_request()
-          : m.suno_generation_voice_none()}
+      · {voiceMeta()}
       {#if generation.vocal_gender}
-        · {generation.vocal_gender === 'male'
-          ? m.suno_generate_male()
-          : m.suno_generate_female()}{/if}
+        · {generation.vocal_gender === 'male' ? m.suno_generate_male() : m.suno_generate_female()}
+      {/if}
     </p>
   </header>
   {#if connectError}<p role="alert" class="text-sm text-danger">{connectError}</p>{/if}

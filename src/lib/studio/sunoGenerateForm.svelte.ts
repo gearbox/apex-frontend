@@ -1,8 +1,20 @@
 import type { components } from '$lib/api/types';
 
+export interface GenerateOpenSnapshot {
+  pair: { planVersionId: string; lyricsVersionId: string | null } | null;
+  planVersionNumber: number | null;
+  lyricsVersionNumber: number | null;
+  instrumental: boolean;
+  /** undefined = artist is still loading; null = the artist has no Suno voice. */
+  artistVoiceId: string | null | undefined;
+}
+
+export type SunoVoiceChoice =
+  { kind: 'artist' } | { kind: 'none' } | { kind: 'voice'; id: string; name: string };
+
 export interface SunoGenerateValues {
   model: string | null;
-  voice: 'artist' | 'none';
+  voice: SunoVoiceChoice;
   vocalGender: 'male' | 'female' | null;
 }
 
@@ -10,7 +22,18 @@ export interface SunoGenerateSnapshot {
   pair: { planVersionId: string; lyricsVersionId: string | null };
   values: SunoGenerateValues;
   instrumental: boolean;
-  artistHasVoice: boolean;
+  artistVoiceId: string | null;
+  voicesAllowed: boolean;
+}
+
+export function effectiveVoice(
+  choice: SunoVoiceChoice,
+  ctx: { artistVoiceId: string | null; voicesAllowed: boolean },
+): SunoVoiceChoice {
+  if (!ctx.voicesAllowed) return { kind: 'none' };
+  if (choice.kind === 'artist' && ctx.artistVoiceId === null) return { kind: 'none' };
+  if (choice.kind === 'voice' && choice.id === ctx.artistVoiceId) return { kind: 'artist' };
+  return choice;
 }
 
 type SunoGenerationCreate = components['schemas']['SunoGenerationCreate'];
@@ -23,9 +46,17 @@ export function buildGenerationBody(snapshot: SunoGenerateSnapshot): SunoGenerat
   };
   if (snapshot.instrumental) return body;
 
-  const useArtistVoice = snapshot.values.voice === 'artist' && snapshot.artistHasVoice;
-  if (snapshot.artistHasVoice && !useArtistVoice) body.voice_id = null;
-  if (!useArtistVoice && snapshot.values.vocalGender !== null) {
+  const voice = effectiveVoice(snapshot.values.voice, {
+    artistVoiceId: snapshot.artistVoiceId,
+    voicesAllowed: snapshot.voicesAllowed,
+  });
+  if (voice.kind === 'artist') return body;
+  if (voice.kind === 'voice') {
+    body.voice_id = voice.id;
+    return body;
+  }
+  if (snapshot.artistVoiceId !== null) body.voice_id = null;
+  if (snapshot.values.vocalGender !== null) {
     body.vocal_gender = snapshot.values.vocalGender;
   }
   return body;
@@ -49,7 +80,12 @@ interface RetryAttempt {
 }
 
 export class SunoGenerateForm {
-  values = $state<SunoGenerateValues>({ model: null, voice: 'artist', vocalGender: null });
+  values = $state<SunoGenerateValues>({
+    model: null,
+    voice: { kind: 'artist' },
+    vocalGender: null,
+  });
+  lastPickedVoice = $state<{ id: string; name: string } | null>(null);
   pending = $state(false);
   error = $state<unknown>(null);
   private retryAttempt: RetryAttempt | null = null;

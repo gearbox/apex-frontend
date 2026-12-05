@@ -10,6 +10,7 @@ import {
 } from '$lib/queries/sunoGeneration';
 import { onSunoGenerationFinished } from '$lib/studio/sunoGenerationTransitions';
 import { announceTerminalSunoGeneration } from './sunoGenerationAnnouncer';
+import * as m from '$paraglide/messages';
 
 function deps(visibleTrack: string | null) {
   return {
@@ -23,6 +24,33 @@ function deps(visibleTrack: string | null) {
 }
 
 describe('Suno generation announcements', () => {
+  it('an off-screen voice_not_found failure uses the cached voice source', async () => {
+    const generation = makeSunoGeneration({
+      id: 'gen-voice-source',
+      track_id: 'track-voice-source',
+      status: 'failed',
+      error_code: 'suno_voice_not_found',
+      voice_source: 'none',
+    });
+    const artistSource = {
+      ...deps(null),
+      cachedVoiceSource: vi.fn().mockReturnValue('artist' as const),
+    };
+    await announceTerminalSunoGeneration(generation, artistSource);
+    expect(artistSource.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ message: m.suno_generation_error_voice_not_found_artist() }),
+    );
+
+    const unknownSource = {
+      ...deps(null),
+      cachedVoiceSource: vi.fn().mockReturnValue(undefined),
+    };
+    await announceTerminalSunoGeneration(generation, unknownSource);
+    expect(unknownSource.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ message: m.suno_generation_error_voice_not_found() }),
+    );
+  });
+
   it('adds one Activity entry and no toast for the visible track', async () => {
     const generation = makeSunoGeneration({ id: 'gen-visible', track_id: 'track-1' });
     const handlers = deps('track-1');

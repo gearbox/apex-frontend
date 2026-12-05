@@ -28,6 +28,8 @@ import {
   upsertGenerationFromEvent,
   upsertGenerationFromRest,
   clearSunoGenerationRevisions,
+  retrySunoStatus,
+  sunoStatusError,
 } from './sunoGeneration';
 import { studioKeys, studioScopes } from './studio';
 import type { GenerationPage, SunoGeneration } from './sunoGeneration';
@@ -43,6 +45,39 @@ afterEach(() => {
 });
 
 describe('Suno generation queries', () => {
+  it.each([
+    ['connection failed', true, false, 'connection-error', null, 1, 0],
+    ['account failed', false, true, null, 'account-error', 0, 1],
+    ['both failed', true, true, 'connection-error', 'account-error', 1, 1],
+    ['neither failed', false, false, null, null, 0, 0],
+  ] as const)(
+    'reports and retries status failures when %s',
+    async (
+      _label,
+      connectionFailed,
+      accountFailed,
+      connectionError,
+      accountError,
+      connectionCalls,
+      accountCalls,
+    ) => {
+      const connectionRefetch = vi.fn().mockResolvedValue(undefined);
+      const accountRefetch = vi.fn().mockResolvedValue(undefined);
+      const connection = {
+        isError: connectionFailed,
+        error: connectionError,
+        refetch: connectionRefetch,
+      };
+      const account = { isError: accountFailed, error: accountError, refetch: accountRefetch };
+      expect(sunoStatusError(connection, account)).toBe(
+        connectionFailed ? connectionError : accountFailed ? accountError : null,
+      );
+      await retrySunoStatus(connection, account);
+      expect(connectionRefetch).toHaveBeenCalledTimes(connectionCalls);
+      expect(accountRefetch).toHaveBeenCalledTimes(accountCalls);
+    },
+  );
+
   it('account 404 is generation off, and derives connection and plan gates', () => {
     const account = { error: null, isPending: false };
     expect(

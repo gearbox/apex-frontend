@@ -63,6 +63,10 @@
     const result = takeSunoReturn();
     if (result) {
       void queryClient.invalidateQueries({ queryKey: sunoKeys.connection() });
+      if (result.outcome.kind === 'connected') {
+        queryClient.removeQueries({ queryKey: sunoKeys.voices() });
+        void queryClient.invalidateQueries({ queryKey: sunoKeys.account() });
+      }
       addToast(sunoReturnToast(result.outcome));
     }
   });

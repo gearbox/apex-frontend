@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { QueryClient } from '@tanstack/svelte-query';
 import { http, HttpResponse, delay } from 'msw';
 import type { Component } from 'svelte';
@@ -13,6 +13,7 @@ import {
   makeProjectProfile,
   makeSunoAccount,
   makeSunoConnection,
+  makeSunoGeneration,
   makeTrackDetail,
 } from '../../../../mocks/factories/studio';
 import { captureSunoReturn, clearSunoReturn } from '$lib/integrations/sunoReturn';
@@ -108,6 +109,7 @@ function mockQueries(options: { delayArtist?: boolean } = {}) {
 
 afterEach(() => {
   cleanup();
+  server.resetHandlers();
   clearSunoReturn();
 });
 
@@ -145,6 +147,77 @@ describe('TrackAudioSection', () => {
     const generate = await screen.findByRole('tab', { name: m.studio_audio_source_generate() });
     expect(generate.getAttribute('aria-selected')).toBe('true');
     expect(await screen.findByLabelText(m.suno_generate_artist_voice())).toBeTruthy();
+    client.clear();
+  });
+
+  it('the choose voice action opens Generate with the picker open', async () => {
+    mockQueries();
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/track-a/suno-generations`, () =>
+        HttpResponse.json(
+          makeCursorPage(
+            [
+              makeSunoGeneration({
+                id: 'generation-voice-gone',
+                track_id: 'track-a',
+                status: 'failed',
+                error_code: 'suno_voice_not_found',
+                voice_source: 'artist',
+                voice_id: 'voice-a',
+              }),
+            ],
+            20,
+            false,
+          ),
+        ),
+      ),
+      http.get(`${BASE}/v1/integrations/suno/voices`, () =>
+        HttpResponse.json({ items: [], next_cursor: null }),
+      ),
+    );
+    const { client } = mount();
+
+    await screen.findByRole('button', { name: m.suno_generation_action_choose_voice() });
+    await screen.findByText(m.suno_generation_error_voice_not_found_artist());
+    await (
+      await screen.findByRole('button', { name: m.suno_generation_action_choose_voice() })
+    ).click();
+
+    expect(await screen.findByRole('dialog', { name: m.studio_audio_add_title() })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: m.suno_voice_picker_title() })).toBeTruthy();
+    client.clear();
+  });
+
+  it('a failed connection is retried from the Generate tab', async () => {
+    captureReturn('generate');
+    mockQueries();
+    let connectionRequests = 0;
+    server.use(
+      http.get(`${BASE}/v1/integrations/suno`, () => {
+        connectionRequests += 1;
+        if (connectionRequests <= 2) {
+          return HttpResponse.json(
+            { error: 'suno_unavailable', message: 'Connection lookup failed', status_code: 500 },
+            { status: 500 },
+          );
+        }
+        return HttpResponse.json(
+          makeSunoConnection({
+            connected: true,
+            status: 'active',
+            scopes: 'library:read download',
+            can_generate: true,
+          }),
+        );
+      }),
+    );
+    const { client } = mount();
+    await screen.findByRole('alert', {}, { timeout: 3000 });
+    expect(connectionRequests).toBe(2);
+
+    await fireEvent.click(screen.getByRole('button', { name: m.common_retry() }));
+    await screen.findByRole('button', { name: m.suno_generate_submit() });
+    expect(connectionRequests).toBe(3);
     client.clear();
   });
 });
