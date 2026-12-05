@@ -96,13 +96,18 @@ export function advanceSunoGeneration(
 ): MockSunoGeneration | null {
   const generation = [...sunoGenerations.values()].flat().find((item) => item.id === id);
   if (!generation) return null;
-  const target =
+  let target =
     to ??
     (generation.status === 'queued'
       ? 'submitted'
       : generation.songs.some((song) => song.status === 'pending')
         ? 'streaming'
         : 'complete');
+  const effectiveErrorCode =
+    generation.voice_id === 'voice-gone' && target === 'submitted'
+      ? 'suno_voice_not_found'
+      : errorCode;
+  if (effectiveErrorCode === 'suno_voice_not_found') target = 'failed';
   const now = new Date().toISOString();
   let updated: MockSunoGeneration;
   if (target === 'submitted') {
@@ -143,8 +148,8 @@ export function advanceSunoGeneration(
     updated = {
       ...generation,
       status: 'failed',
-      error_code: errorCode,
-      detail: errorCode === 'suno_request_refused' ? { suno_code: 'MOCK_REFUSED' } : null,
+      error_code: effectiveErrorCode,
+      detail: effectiveErrorCode === 'suno_request_refused' ? { suno_code: 'MOCK_REFUSED' } : null,
       finished_at: now,
       songs: generation.songs.map((song) => ({ ...song, status: 'error' })),
     };
@@ -1357,6 +1362,13 @@ export const studioHandlers = [
     const index = artists.findIndex((item) => item.id === params.artist_id);
     if (index < 0) return apiError(404, 'artist_not_found', 'Artist not found.');
     const patch = (await request.json()) as ArtistPatch;
+    if (
+      patch.suno_voice_id !== undefined &&
+      patch.suno_voice_id !== null &&
+      !/^[A-Za-z0-9-]{1,64}$/.test(patch.suno_voice_id)
+    ) {
+      return apiError(400, 'invalid_artist_voice_id', 'Invalid Suno voice id.');
+    }
     if (
       patch.name !== undefined &&
       artists.some(

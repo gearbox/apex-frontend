@@ -40,6 +40,7 @@ export const studioScopes = {
   project: (id: string) => `studio.project.${id}`,
   tracks: (projectId: string) => `studio.tracks.${projectId}`,
   track: (trackId: string) => `studio.track.${trackId}`,
+  artist: (artistId: string) => `studio.artist.${artistId}`,
 };
 export function artistsQueryOptions() {
   return {
@@ -83,18 +84,19 @@ export function createArtistMutationOptions(qc: QueryClient) {
     },
   };
 }
-export function updateArtistMutationOptions(qc: QueryClient) {
+export function updateArtistMutationOptions(qc: QueryClient, artistId: string) {
   return {
-    mutationFn: async ({ id, patch }: { id: string; patch: ArtistPatch }) => {
+    scope: { id: studioScopes.artist(artistId) },
+    mutationFn: async (patch: ArtistPatch) => {
       const { data, error, response } = await apiClient.PATCH('/v1/studio/artists/{artist_id}', {
-        params: { path: { artist_id: id } },
+        params: { path: { artist_id: artistId } },
         body: patch,
       });
       if (error) throw new ApiRequestError(parseApiError(error, response.status));
       return data;
     },
-    onSuccess: (data: Artist, { id }: { id: string }) => {
-      qc.setQueryData(studioKeys.artist(id), data);
+    onSuccess: (data: Artist) => {
+      qc.setQueryData(studioKeys.artist(artistId), data);
       void qc.invalidateQueries({ queryKey: studioKeys.artists() });
     },
   };

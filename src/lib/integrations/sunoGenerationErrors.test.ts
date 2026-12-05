@@ -51,4 +51,31 @@ describe('Suno generation errors', () => {
   ] as const)('maps action for %s', (code, action) => {
     expect(sunoGenerationFailureAction(code)).toBe(action);
   });
+
+  it('maps an action for every generation error code', () => {
+    const actions = new Map<string, string>([
+      ['suno_not_connected', 'reconnect'],
+      ['suno_reauth_required', 'reconnect'],
+      ['suno_scope_required', 'allow_generating'],
+      ['suno_generation_timeout', 'try_keeping'],
+      ['suno_voice_not_found', 'choose_voice'],
+    ]);
+    for (const code of sunoGenerationErrorCodeValues) {
+      expect(sunoGenerationFailureAction(code)).toBe(actions.get(code) ?? null);
+    }
+    expect(sunoGenerationFailureAction(null)).toBeNull();
+  });
+
+  it('uses artist-specific copy only for the artist voice source', () => {
+    expect(
+      sunoGenerationFailureMessage(
+        makeSunoGeneration({ error_code: 'suno_voice_not_found', voice_source: 'artist' }),
+      ),
+    ).toContain('artist');
+    expect(
+      sunoGenerationFailureMessage(
+        makeSunoGeneration({ error_code: 'suno_voice_not_found', voice_source: 'request' }),
+      ),
+    ).toContain('Choose another one');
+  });
 });

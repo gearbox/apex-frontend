@@ -9,11 +9,29 @@ let connection: Connection | null = null;
 let enabled = true;
 let accountMissing = false;
 let denyGenerateAuthorize = false;
+let voicesOnPlan = true;
+let voicesFailure: string | null = null;
+const ownVoices: components['schemas']['SunoVoiceOut'][] = Array.from(
+  { length: 23 },
+  (_, index) => ({
+    id: `voice-${index + 1}`,
+    name: `Voice ${index + 1}`,
+    image_url: index % 6 === 0 ? null : `https://images.example.test/voice-${index + 1}.jpg`,
+    is_owned: true,
+  }),
+);
+const lovedVoices: components['schemas']['SunoVoiceOut'][] = [
+  { id: 'loved-1', name: 'Beloved Voice', image_url: null, is_owned: false },
+  { id: 'loved-2', name: 'Soft Echo', image_url: null, is_owned: true },
+  { id: 'bad id!', name: 'Unusable Voice', image_url: null, is_owned: false },
+];
 export function resetSunoMockStore(): void {
   enabled = true;
   connection = null;
   accountMissing = false;
   denyGenerateAuthorize = false;
+  voicesOnPlan = true;
+  voicesFailure = null;
 }
 export function setSunoMockState(value: Connection | null, available = true): void {
   connection = value;
@@ -24,6 +42,12 @@ export function setSunoAccountMissing(value = true): void {
 }
 export function setSunoGenerateAuthorizationDenied(value = true): void {
   denyGenerateAuthorize = value;
+}
+export function setVoicesOnPlan(value: boolean): void {
+  voicesOnPlan = value;
+}
+export function setVoicesFailure(code: string | null): void {
+  voicesFailure = code;
 }
 const disconnected = makeSunoConnection();
 function notFound() {
@@ -48,13 +72,21 @@ export const integrationHandlers = [
     enabled ? HttpResponse.json(connection ?? disconnected) : notFound(),
   ),
   http.get(`${BASE}/v1/integrations/suno/account`, () => {
-    if (!enabled || !connection?.connected || accountMissing) return notFound();
+    if (!enabled || accountMissing) return notFound();
+    if (!connection?.connected) {
+      const code =
+        connection?.status === 'reauth_required' ? 'suno_reauth_required' : 'suno_not_connected';
+      return HttpResponse.json(
+        { error: code, message: 'Suno is not connected', status_code: 409 },
+        { status: 409 },
+      );
+    }
     return HttpResponse.json(
       makeSunoAccount({
         can: {
           generate_custom: connection.can_generate,
           advanced_controls: true,
-          voices: true,
+          voices: voicesOnPlan,
           download: true,
         },
       }),
@@ -64,6 +96,57 @@ export const integrationHandlers = [
     if (!enabled) return notFound();
     connection = null;
     return new HttpResponse(null, { status: 204 });
+  }),
+  http.get(`${BASE}/v1/integrations/suno/voices`, ({ request }) => {
+    if (!enabled || accountMissing) return notFound();
+    if (!connection?.connected) {
+      const code =
+        connection?.status === 'reauth_required' ? 'suno_reauth_required' : 'suno_not_connected';
+      return HttpResponse.json(
+        { error: code, message: 'Suno is not connected', status_code: 409 },
+        { status: 409 },
+      );
+    }
+    if (voicesFailure) {
+      const status =
+        voicesFailure === 'suno_access_not_enabled'
+          ? 403
+          : voicesFailure === 'suno_unavailable'
+            ? 503
+            : voicesFailure === 'suno_rate_limited'
+              ? 429
+              : 409;
+      return HttpResponse.json(
+        { error: voicesFailure, message: 'Could not load voices', status_code: status },
+        { status },
+      );
+    }
+    const url = new URL(request.url);
+    const collection = url.searchParams.get('collection') ?? 'own';
+    const all = collection === 'loved' ? lovedVoices : ownVoices;
+    const cursor = url.searchParams.get('cursor');
+    const start = cursor === `${collection}:20` ? 20 : cursor === null ? 0 : -1;
+    if (start < 0 || (start > 0 && start >= all.length)) {
+      return HttpResponse.json(
+        { error: 'invalid_cursor', message: 'Invalid cursor', status_code: 400 },
+        { status: 400 },
+      );
+    }
+    const query = url.searchParams.get('query');
+    const filtered = query
+      ? all.filter(
+          (voice) =>
+            voice.id === query ||
+            voice.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()),
+        )
+      : all;
+    const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit') ?? 20)));
+    const items = filtered.slice(start, start + limit);
+    const nextStart = start + limit;
+    return HttpResponse.json({
+      items,
+      next_cursor: nextStart < filtered.length ? `${collection}:20` : null,
+    });
   }),
   http.post(`${BASE}/v1/integrations/suno/authorize`, async ({ request }) => {
     if (!enabled) return notFound();

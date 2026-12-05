@@ -11,7 +11,7 @@
     SunoGenerationState,
     SunoGenerationCreate,
   } from '$lib/queries/sunoGeneration';
-  import type { SunoGenerateForm } from '$lib/studio/sunoGenerateForm.svelte';
+  import type { GenerateOpenSnapshot, SunoGenerateForm } from '$lib/studio/sunoGenerateForm.svelte';
   import type {
     SunoDownloadDeps,
     SunoDownloadFlow,
@@ -63,6 +63,7 @@
     retryArtist = () => {},
     generateForm,
     generateSnapshot,
+    initialPicker = false,
     submitGeneration,
     onexport,
     onscoperequired = () => {},
@@ -93,13 +94,8 @@
       refetch: () => Promise<unknown>;
     };
     generateForm?: SunoGenerateForm;
-    generateSnapshot?: {
-      pair: { planVersionId: string; lyricsVersionId: string | null } | null;
-      planVersionNumber: number | null;
-      lyricsVersionNumber: number | null;
-      instrumental: boolean;
-      artistHasVoice: boolean | null;
-    };
+    generateSnapshot?: GenerateOpenSnapshot;
+    initialPicker?: boolean;
     submitGeneration?: (input: {
       key: string;
       body: SunoGenerationCreate;
@@ -406,6 +402,7 @@
           {track}
           {userId}
           openSnapshot={generateSnapshot}
+          {initialPicker}
           {generationState}
           {account}
           {artistError}

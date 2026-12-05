@@ -99,6 +99,57 @@ describe('artist profile page', () => {
     await waitFor(() => expect(get(toasts).at(-1)?.message).toBe('There are no changes to save.'));
   });
 
+  it('keeps an unsaved profile draft when the Suno voice section saves its own field', async () => {
+    let patchBody: unknown;
+    server.use(
+      http.get(`${BASE}/v1/integrations/suno`, () =>
+        HttpResponse.json({
+          connected: true,
+          status: 'active',
+          scopes: 'library:read',
+          connected_at: null,
+          can_generate: false,
+        }),
+      ),
+      http.get(`${BASE}/v1/integrations/suno/account`, () =>
+        HttpResponse.json({
+          plan_name: 'Basic',
+          credits_remaining: 0,
+          download_credits_remaining: 0,
+          monthly_limit: 0,
+          allowed_models: [],
+          can: {
+            generate_custom: false,
+            advanced_controls: false,
+            voices: true,
+            download: false,
+          },
+        }),
+      ),
+      http.get(`${BASE}/v1/integrations/suno/voices`, () =>
+        HttpResponse.json({
+          items: [{ id: 'voice-1', name: 'Nightglass', image_url: null, is_owned: true }],
+          next_cursor: null,
+        }),
+      ),
+      http.patch(`${BASE}/v1/studio/artists/artist-one`, async ({ request }) => {
+        patchBody = await request.json();
+        return HttpResponse.json({ ...artist, suno_voice_id: 'voice-1' });
+      }),
+    );
+    renderPage();
+    await screen.findByRole('heading', { name: 'Artist details' });
+    await fireEvent.input(screen.getByLabelText('Persona'), {
+      target: { value: 'Unsaved persona draft' },
+    });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Choose' }));
+    await fireEvent.click(await screen.findByRole('button', { name: /Nightglass/ }));
+    await waitFor(() => expect(patchBody).toEqual({ suno_voice_id: 'voice-1' }));
+    expect((screen.getByLabelText('Persona') as HTMLTextAreaElement).value).toBe(
+      'Unsaved persona draft',
+    );
+  });
+
   it('flags tempo-looking style tags and explains the export field', async () => {
     renderPage();
     await screen.findByRole('heading', { name: 'Artist details' });

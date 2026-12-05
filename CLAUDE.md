@@ -112,8 +112,11 @@ src/
 │   │       └── DeleteAccountModal.svelte  # Modal: type DELETE to confirm account deletion
 │   │   ├── media/
 │   │   │   └── AudioPlayer.svelte          # Shared waveform and compact audio player
-│   │   └── studio/audio/                   # Track audio panel, add sheet, and upload source
-│   │       # TrackAudioSection.svelte owns per-track import, generation and keep flows
+│   │   └── studio/
+│   │       ├── audio/                       # Track audio panel, add sheet, and upload source
+│   │       │   # SunoVoicePicker is shared by Generate and ArtistSunoVoiceSection
+│   │       │   # TrackAudioSection.svelte owns per-track import, generation and keep flows
+│   │       └── ArtistSunoVoiceSection.svelte # Artist's separate Suno default voice setting
 │   ├── media/
 │   │   ├── MediaAudio.svelte               # Native audio with protected-content recovery
 │   │   ├── nativeMediaRecovery.svelte.ts   # Shared native video/audio credential recovery
@@ -128,6 +131,7 @@ src/
 │   │   ├── legal.ts                  # Immutable version/current-alias legal query options
 │   │   ├── studioTrackAudio.ts        # Track audio versions and scoped mutations
 │   │   ├── sunoLink.ts                # Suno connection, songs, import, and timing queries
+│   │   ├── sunoVoices.ts              # Suno voice pages, id lookups, and cache policy
 │   │   └── sunoGeneration.ts          # Account, generation, keep, dismiss, event-cache queries
 │   ├── studio/
 │   │   ├── addAudioFlow.svelte.ts    # Page-owned upload/attach/current orchestration
@@ -197,7 +201,7 @@ Only one audio player owns playback at a time. Full players fetch waveform peaks
 
 ### Suno link
 
-The Suno callback fragment is captured and stripped in `hooks.client.ts` before routing. `queries/sunoLink.ts` sends authorize with `credentials: 'include'`; request `generate: true` only from an Allow generating action. `studio/sunoDownloadFlow.svelte.ts` owns one import or keep per track, snapshots the request, requires explicit credit confirmation before sending `confirm_download_credit`, and never aborts an in-flight download. `queries/sunoGeneration.ts` owns account and generation queries, mutation cache merges, and revision guarded event updates. `integrations/sunoReturn.ts` handles add and generate return markers. Generation streams use the protected content resolver's `suno-songs` collection and play through `MediaAudio`/`AudioPlayer`'s `stream` input. `TrackAudioSection.svelte` owns the per-track flows; `SunoAudioTab.svelte`, `GenerateSunoTab.svelte`, and `SunoSongsPanel.svelte` provide the source, generation, and keep surfaces. The connected-services route is `/app/studio/integrations`.
+The Suno callback fragment is captured and stripped in `hooks.client.ts` before routing. `queries/sunoLink.ts` sends authorize with `credentials: 'include'`; request `generate: true` only from an Allow generating action. `studio/sunoDownloadFlow.svelte.ts` owns one import or keep per track, snapshots the request, requires explicit credit confirmation before sending `confirm_download_credit`, and never aborts an in-flight download. `queries/sunoGeneration.ts` owns account and generation queries, mutation cache merges, and revision guarded event updates. `queries/sunoVoices.ts` owns paged voice lists and exact-id lookups. Voice names are user content: they are never stored or logged, and the per-id cache is filled only by picker pages and the artist voice lookups. `buildGenerationBody` and `effectiveVoice` are the only voice request logic; “Artist's voice” omits `voice_id`. The artist default is saved by `ArtistSunoVoiceSection.svelte`, outside the profile form, through artist-scoped writes in `studioScopes.artist`. `integrations/sunoReturn.ts` handles add and generate return markers. Generation streams use the protected content resolver's `suno-songs` collection and play through `MediaAudio`/`AudioPlayer`'s `stream` input. `TrackAudioSection.svelte` owns the per-track flows; `SunoAudioTab.svelte`, `GenerateSunoTab.svelte`, and `SunoSongsPanel.svelte` provide the source, generation, and keep surfaces. The connected-services route is `/app/studio/integrations`.
 
 ### Layered Frontend Architecture
 

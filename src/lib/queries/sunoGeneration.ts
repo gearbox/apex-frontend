@@ -93,7 +93,7 @@ function patchGenerationInList(
   };
 }
 
-function cachedGeneration(
+export function cachedGeneration(
   qc: QueryClient,
   id: string,
   trackId?: string,
@@ -124,7 +124,7 @@ export function isActiveGeneration(generation: Pick<SunoGeneration, 'status'>): 
 
 export function sunoAccountQueryOptions(enabled = true) {
   return {
-    queryKey: ['suno', 'account'] as const,
+    queryKey: sunoKeys.account(),
     queryFn: async (): Promise<SunoAccount | null> => {
       const { data, error, response } = (await apiClient.GET('/v1/integrations/suno/account')) as {
         data?: SunoAccount;

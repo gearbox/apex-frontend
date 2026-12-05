@@ -3,7 +3,7 @@
   import { page } from '$app/stores';
   import { artistQueryOptions, artistsQueryOptions } from '$lib/queries/studio';
   import { ROUTES } from '$lib/utils/routes';
-  import { studioNewProject } from '$lib/studio/paths';
+  import { artistProfile, studioNewProject } from '$lib/studio/paths';
   import { ArrowLeft } from '@lucide/svelte';
   import Spinner from '$lib/components/ui/Spinner.svelte';
   import { artistMonogram } from '$lib/studio/artists';
@@ -167,7 +167,7 @@
                 : 'bg-accent-glow text-accent'}">{m.artists_tab_diary()}</a
             >
             <a
-              href={`${ROUTES.artists}/${artist.id}/profile`}
+              href={artistProfile(artist.id)}
               aria-current={isProfile ? 'page' : undefined}
               class="rounded-lg px-4 py-2 text-sm font-semibold transition {isProfile
                 ? 'bg-accent-glow text-accent'

@@ -82,7 +82,9 @@ export function sunoGenerateErrorMessage(error: unknown): string {
 }
 
 export function sunoGenerationFailureMessage(
-  generation: Pick<SunoGeneration, 'error_code' | 'detail'>,
+  generation: Pick<SunoGeneration, 'error_code' | 'detail'> & {
+    voice_source?: SunoGeneration['voice_source'];
+  },
 ): string {
   switch (generation.error_code) {
     case 'suno_insufficient_credits':
@@ -92,7 +94,9 @@ export function sunoGenerationFailureMessage(
     case 'suno_model_not_allowed':
       return m.suno_generation_error_model_not_allowed();
     case 'suno_voice_not_found':
-      return m.suno_generation_error_voice_not_found();
+      return generation.voice_source === 'artist'
+        ? m.suno_generation_error_voice_not_found_artist()
+        : m.suno_generation_error_voice_not_found();
     case 'suno_voice_not_ready':
       return m.suno_generation_error_voice_not_ready();
     case 'suno_request_refused':
@@ -121,10 +125,11 @@ export function sunoGenerationFailureMessage(
 
 export function sunoGenerationFailureAction(
   code: SunoGenerationErrorCode | null,
-): 'reconnect' | 'allow_generating' | 'try_keeping' | null {
+): 'reconnect' | 'allow_generating' | 'try_keeping' | 'choose_voice' | null {
   if (code === 'suno_not_connected' || code === 'suno_reauth_required') return 'reconnect';
   if (code === 'suno_scope_required') return 'allow_generating';
   if (code === 'suno_generation_timeout') return 'try_keeping';
+  if (code === 'suno_voice_not_found') return 'choose_voice';
   return null;
 }
 

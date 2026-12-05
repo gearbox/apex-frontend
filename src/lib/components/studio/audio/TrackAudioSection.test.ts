@@ -13,6 +13,7 @@ import {
   makeProjectProfile,
   makeSunoAccount,
   makeSunoConnection,
+  makeSunoGeneration,
   makeTrackDetail,
 } from '../../../../mocks/factories/studio';
 import { captureSunoReturn, clearSunoReturn } from '$lib/integrations/sunoReturn';
@@ -145,6 +146,44 @@ describe('TrackAudioSection', () => {
     const generate = await screen.findByRole('tab', { name: m.studio_audio_source_generate() });
     expect(generate.getAttribute('aria-selected')).toBe('true');
     expect(await screen.findByLabelText(m.suno_generate_artist_voice())).toBeTruthy();
+    client.clear();
+  });
+
+  it('the choose voice action opens Generate with the picker open', async () => {
+    mockQueries();
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/track-a/suno-generations`, () =>
+        HttpResponse.json(
+          makeCursorPage(
+            [
+              makeSunoGeneration({
+                id: 'generation-voice-gone',
+                track_id: 'track-a',
+                status: 'failed',
+                error_code: 'suno_voice_not_found',
+                voice_source: 'artist',
+                voice_id: 'voice-a',
+              }),
+            ],
+            20,
+            false,
+          ),
+        ),
+      ),
+      http.get(`${BASE}/v1/integrations/suno/voices`, () =>
+        HttpResponse.json({ items: [], next_cursor: null }),
+      ),
+    );
+    const { client } = mount();
+
+    await screen.findByRole('button', { name: m.suno_generation_action_choose_voice() });
+    await screen.findByText(m.suno_generation_error_voice_not_found_artist());
+    await (
+      await screen.findByRole('button', { name: m.suno_generation_action_choose_voice() })
+    ).click();
+
+    expect(await screen.findByRole('dialog', { name: m.studio_audio_add_title() })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: m.suno_voice_picker_title() })).toBeTruthy();
     client.clear();
   });
 });

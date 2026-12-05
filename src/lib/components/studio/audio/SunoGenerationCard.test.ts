@@ -1,14 +1,22 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { QueryClient } from '@tanstack/svelte-query';
+import { http, HttpResponse } from 'msw';
 import type { Component } from 'svelte';
 import QueryHarness from '../../../../tests/QueryHarness.svelte';
+import { server } from '../../../../mocks/server';
+import { MOCK_BASE_URL as BASE } from '../../../../mocks/config';
 import { makeSunoGeneration, makeSunoSongVersion } from '../../../../mocks/factories/studio';
 import { SunoDownloadFlow } from '$lib/studio/sunoDownloadFlow.svelte';
 import * as m from '$paraglide/messages';
 
 const mocks = vi.hoisted(() => ({ startSunoConnect: vi.fn().mockResolvedValue(undefined) }));
-vi.mock('$lib/queries/sunoLink', () => ({ startSunoConnect: mocks.startSunoConnect }));
+vi.mock('$lib/queries/sunoLink', () => ({
+  startSunoConnect: mocks.startSunoConnect,
+  sunoKeys: {
+    voice: (id: string) => ['suno', 'voices', 'id', id],
+  },
+}));
 vi.mock('$lib/services/appDirty', () => ({ isAppDirty: () => false }));
 
 import SunoGenerationCard from './SunoGenerationCard.svelte';
@@ -24,8 +32,19 @@ function makeGeneration(overrides: Partial<ReturnType<typeof makeSunoGeneration>
   });
 }
 
-function mount(generation: ReturnType<typeof makeSunoGeneration>, onselectkeep = vi.fn()) {
+function mount(
+  generation: ReturnType<typeof makeSunoGeneration>,
+  onselectkeep = vi.fn(),
+  options: { cachedVoice?: { id: string; name: string }; onchoosevoice?: () => void } = {},
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  if (options.cachedVoice) {
+    client.setQueryData(['suno', 'voices', 'id', options.cachedVoice.id], {
+      ...options.cachedVoice,
+      image_url: null,
+      is_owned: true,
+    });
+  }
   const view = render(QueryHarness, {
     props: {
       component: SunoGenerationCard as Component<object>,
@@ -39,6 +58,8 @@ function mount(generation: ReturnType<typeof makeSunoGeneration>, onselectkeep =
         onkeep: vi.fn(),
         ondismiss: vi.fn().mockResolvedValue(undefined),
         onkept: vi.fn(),
+        onchoosevoice: options.onchoosevoice,
+        artistProfileHref: '/app/artists/artist-a/profile',
       },
       client,
     },
@@ -48,6 +69,7 @@ function mount(generation: ReturnType<typeof makeSunoGeneration>, onselectkeep =
 
 afterEach(() => {
   cleanup();
+  server.resetHandlers();
   vi.clearAllMocks();
 });
 
@@ -191,6 +213,49 @@ describe('SunoGenerationCard', () => {
       }),
     );
     expect(screen.queryByRole('button', { name: m.suno_generation_action_keep() })).toBeNull();
+    client.clear();
+  });
+
+  it('shows a cached voice name and makes no voices request from the card', () => {
+    let requests = 0;
+    server.use(
+      http.get(`${BASE}/v1/integrations/suno/voices`, () => {
+        requests += 1;
+        return HttpResponse.json({ items: [], next_cursor: null });
+      }),
+    );
+    const { client } = mount(
+      makeGeneration({ voice_id: 'voice-9', voice_source: 'request' }),
+      vi.fn(),
+      { cachedVoice: { id: 'voice-9', name: 'Sable' } },
+    );
+    expect(screen.getByText(/Voice · Sable/)).toBeTruthy();
+    expect(requests).toBe(0);
+    client.clear();
+  });
+
+  it('offers Choose a voice and the artist profile link for an artist voice failure', async () => {
+    const onchoosevoice = vi.fn();
+    const { client } = mount(
+      makeGeneration({
+        status: 'failed',
+        error_code: 'suno_voice_not_found',
+        voice_source: 'artist',
+        voice_id: 'voice-1',
+      }),
+      vi.fn(),
+      { onchoosevoice },
+    );
+    expect(screen.getByText(m.suno_generation_error_voice_not_found_artist())).toBeTruthy();
+    expect(
+      screen
+        .getByRole('link', { name: m.suno_generation_action_artist_profile() })
+        .getAttribute('href'),
+    ).toBe('/app/artists/artist-a/profile');
+    await fireEvent.click(
+      screen.getByRole('button', { name: m.suno_generation_action_choose_voice() }),
+    );
+    expect(onchoosevoice).toHaveBeenCalledOnce();
     client.clear();
   });
 });

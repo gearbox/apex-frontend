@@ -1,7 +1,10 @@
 <script lang="ts">
   import ConfirmDialog from '$lib/components/shared/ConfirmDialog.svelte';
+  import { createQuery, useQueryClient } from '@tanstack/svelte-query';
+  import { tick, onMount } from 'svelte';
   import type { components } from '$lib/api/types';
   import { startSunoConnect } from '$lib/queries/sunoLink';
+  import { sunoVoiceQueryOptions, type SunoVoice } from '$lib/queries/sunoVoices';
   import type {
     SunoAccount,
     SunoGenerationState,
@@ -10,7 +13,9 @@
   import {
     applyRememberedSunoModel,
     buildGenerationBody,
+    effectiveVoice,
     rememberSunoModel,
+    type GenerateOpenSnapshot,
     type SunoGenerateForm,
     type SunoGenerateSnapshot,
   } from '$lib/studio/sunoGenerateForm.svelte';
@@ -22,15 +27,9 @@
   import { studioTrack } from '$lib/studio/paths';
   import { appDisplayName } from '$lib/stores/product';
   import * as m from '$paraglide/messages';
+  import SunoVoicePicker from './SunoVoicePicker.svelte';
 
   type TrackDetail = components['schemas']['TrackDetail'];
-  interface OpenSnapshot {
-    pair: { planVersionId: string; lyricsVersionId: string | null } | null;
-    planVersionNumber: number | null;
-    lyricsVersionNumber: number | null;
-    instrumental: boolean;
-    artistHasVoice: boolean | null;
-  }
   interface AccountQuery {
     data?: SunoAccount | null;
     error: unknown;
@@ -56,12 +55,13 @@
     onclose,
     onexport,
     onscoperequired,
+    initialPicker = false,
   }: {
     projectId: string;
     trackId: string;
     track: TrackDetail;
     userId: string;
-    openSnapshot: OpenSnapshot;
+    openSnapshot: GenerateOpenSnapshot;
     generationState: SunoGenerationState;
     account: AccountQuery;
     artistError?: boolean;
@@ -74,21 +74,38 @@
       body: SunoGenerationCreate;
     }) => Promise<{ status: 200 | 202; generation: components['schemas']['SunoGenerationOut'] }>;
     onclose: () => void;
-    onexport: (pair: OpenSnapshot['pair']) => void;
+    onexport: (pair: GenerateOpenSnapshot['pair']) => void;
     onscoperequired: () => void;
+    initialPicker?: boolean;
   } = $props();
 
   const pageSession = componentSession();
+  const qc = useQueryClient();
   let connectError = $state('');
   let connecting = $state(false);
   let confirmLeave = $state(false);
   let switchNote = $state(false);
+  let pickerOpen = $state(false);
+  let normalizedArtistNote = $state(false);
+  let artistRadio: HTMLInputElement | undefined = $state();
+  let noVoiceRadio: HTMLInputElement | undefined = $state();
+  let pickedVoiceRadio: HTMLInputElement | undefined = $state();
   let modelApplied = $state(false);
   let retrySnapshot = $state<{ key: string; body: SunoGenerationCreate } | null>(null);
   const hasPlan = $derived(openSnapshot.pair !== null);
   const instrumental = $derived(openSnapshot.instrumental);
-  const artistHasVoice = $derived(openSnapshot.artistHasVoice);
-  const artistVoiceApplies = $derived(artistHasVoice === true && form.values.voice === 'artist');
+  const artistVoiceId = $derived(openSnapshot.artistVoiceId);
+  const voicesAllowed = $derived(account.data?.can.voices ?? false);
+  const artistVoice = createQuery(() =>
+    sunoVoiceQueryOptions(qc, artistVoiceId ?? null, voicesAllowed && !instrumental),
+  );
+  const effective = $derived(
+    effectiveVoice(form.values.voice, {
+      artistVoiceId: artistVoiceId ?? null,
+      voicesAllowed,
+    }),
+  );
+  const voiceApplies = $derived(effective.kind !== 'none');
 
   $effect(() => {
     const models = account.data?.allowed_models;
@@ -106,7 +123,8 @@
       pair,
       values: { ...values },
       instrumental,
-      artistHasVoice: artistHasVoice ?? false,
+      artistVoiceId: artistVoiceId ?? null,
+      voicesAllowed,
     });
     if (JSON.stringify(body) !== JSON.stringify(retry.body)) {
       retrySnapshot = null;
@@ -129,13 +147,14 @@
 
   function snapshot(): SunoGenerateSnapshot {
     if (!openSnapshot.pair) throw new Error('A plan is required before generating');
-    if (!instrumental && artistHasVoice === null)
+    if (!instrumental && artistVoiceId === undefined)
       throw new Error('The artist voice must be resolved before generating');
     return {
       pair: { ...openSnapshot.pair },
       values: { ...form.values },
       instrumental,
-      artistHasVoice: artistHasVoice ?? false,
+      artistVoiceId: artistVoiceId ?? null,
+      voicesAllowed,
     };
   }
 
@@ -198,13 +217,40 @@
 
   function chooseGender(gender: 'male' | 'female' | null) {
     form.values.vocalGender = gender;
-    if (gender !== null && artistHasVoice && form.values.voice === 'artist') {
-      form.values.voice = 'none';
+    if (gender !== null && voiceApplies) {
+      form.values.voice = { kind: 'none' };
       switchNote = true;
     } else if (gender === null) {
       switchNote = false;
     }
   }
+
+  async function focusEffectiveVoice() {
+    await tick();
+    if (effective.kind === 'artist') artistRadio?.focus();
+    else if (effective.kind === 'voice') pickedVoiceRadio?.focus();
+    else noVoiceRadio?.focus();
+  }
+
+  function chooseVoice(voice: SunoVoice) {
+    if (!pickerOpen) return;
+    const normalized = voice.id === artistVoiceId;
+    form.values.voice = normalized
+      ? { kind: 'artist' }
+      : { kind: 'voice', id: voice.id, name: voice.name };
+    normalizedArtistNote = normalized;
+    pickerOpen = false;
+    void focusEffectiveVoice();
+  }
+
+  function cancelPicker() {
+    pickerOpen = false;
+    void tick().then(() => document.getElementById('suno-choose-voice')?.focus());
+  }
+
+  onMount(() => {
+    if (initialPicker && voicesAllowed && !instrumental) pickerOpen = true;
+  });
 
   function generateError(): string {
     return sunoGenerateErrorMessage(form.error);
@@ -288,7 +334,7 @@
       <p class="text-sm text-warning">{m.suno_generate_no_plan()}</p>
     {/if}
 
-    {#if !instrumental && artistHasVoice === null}
+    {#if !instrumental && artistVoiceId === undefined}
       {#if artistError}
         <p role="alert" class="text-sm text-danger">{m.suno_generate_artist_error()}</p>
         <button type="button" class="text-sm underline" onclick={retryArtist}
@@ -316,36 +362,101 @@
           >{/each}
       </select>
 
-      {#if artistHasVoice && !instrumental}
-        <fieldset class="space-y-2">
+      {#if !instrumental && (voicesAllowed || artistVoiceId !== null)}
+        <fieldset class="space-y-2" disabled={!hasPlan || form.pending}>
           <legend class="text-sm font-medium">{m.suno_generate_voice_legend()}</legend>
-          <label class="flex items-center gap-2 text-sm"
-            ><input
+          {#if artistVoiceId !== null && artistVoiceId !== undefined}
+            <label class="flex items-center gap-2 text-sm">
+              <input
+                bind:this={artistRadio}
+                id="suno-voice-artist"
+                type="radio"
+                name="suno-voice"
+                checked={effective.kind === 'artist'}
+                aria-describedby={!voicesAllowed ? 'suno-voices-no-plan' : undefined}
+                disabled={!voicesAllowed}
+                onchange={() => (form.values.voice = { kind: 'artist' })}
+              />
+              {#if artistVoice.data?.name}
+                {m.suno_generate_voice_artist_named({ name: artistVoice.data.name })}
+              {:else}
+                {m.suno_generate_artist_voice()}
+              {/if}
+            </label>
+            {#if artistVoice.data === null}
+              <p class="ml-6 text-xs text-warning">{m.suno_generate_voice_artist_missing()}</p>
+              <p class="ml-6 text-xs text-text-muted">{m.suno_generate_voice_artist_hint()}</p>
+            {/if}
+          {/if}
+          <label class="flex items-center gap-2 text-sm">
+            <input
+              bind:this={noVoiceRadio}
+              id="suno-voice-none"
               type="radio"
               name="suno-voice"
-              value="artist"
-              bind:group={form.values.voice}
-            />{m.suno_generate_artist_voice()}</label
-          >
-          <label class="flex items-center gap-2 text-sm"
-            ><input
-              type="radio"
-              name="suno-voice"
-              value="none"
-              bind:group={form.values.voice}
-            />{m.suno_generate_no_voice()}</label
-          >
+              checked={effective.kind === 'none'}
+              onchange={() => (form.values.voice = { kind: 'none' })}
+            />
+            {m.suno_generate_no_voice()}
+          </label>
+          {#if effective.kind === 'voice'}
+            <label class="flex items-center gap-2 text-sm">
+              <input
+                bind:this={pickedVoiceRadio}
+                id="suno-voice-picked"
+                type="radio"
+                name="suno-voice"
+                checked={effective.kind === 'voice'}
+                onchange={() => {}}
+              />
+              {m.suno_generate_voice_picked({ name: effective.name })}
+            </label>
+          {/if}
+          {#if !voicesAllowed}
+            <p id="suno-voices-no-plan" class="ml-6 text-xs text-text-muted">
+              {m.suno_generate_voice_no_plan()}
+            </p>
+          {/if}
+          {#if voicesAllowed}
+            <button
+              id="suno-choose-voice"
+              type="button"
+              class="text-sm font-semibold text-accent underline"
+              aria-expanded={pickerOpen}
+              aria-controls="suno-voice-picker"
+              onclick={() => (pickerOpen = true)}
+            >
+              {m.suno_generate_voice_choose()}
+            </button>
+          {/if}
+          {#if normalizedArtistNote}
+            <p role="status" aria-live="polite" class="text-xs text-text-muted">
+              {m.suno_generate_voice_artist_normalized()}
+            </p>
+          {/if}
         </fieldset>
+        {#if pickerOpen}
+          <SunoVoicePicker
+            selectedId={form.values.voice.kind === 'artist'
+              ? (artistVoiceId ?? null)
+              : form.values.voice.kind === 'voice'
+                ? form.values.voice.id
+                : null}
+            artistVoiceId={artistVoiceId ?? null}
+            onselect={chooseVoice}
+            oncancel={cancelPicker}
+          />
+        {/if}
       {/if}
 
-      {#if artistHasVoice !== null && account.data?.can.advanced_controls && !instrumental}
+      {#if artistVoiceId !== undefined && account.data?.can.advanced_controls && !instrumental}
         <fieldset
           class="space-y-2"
-          aria-describedby={artistVoiceApplies ? 'suno-voice-note' : undefined}
-          aria-disabled={artistVoiceApplies}
+          aria-describedby={voiceApplies ? 'suno-voice-note' : undefined}
+          aria-disabled={voiceApplies}
         >
           <legend class="text-sm font-medium">{m.suno_generate_singer_legend()}</legend>
-          <div class:opacity-50={artistVoiceApplies} class="space-y-2">
+          <div class:opacity-50={voiceApplies} class="space-y-2">
             <label class="flex items-center gap-2 text-sm"
               ><input
                 type="radio"
@@ -371,7 +482,7 @@
               />{m.suno_generate_female()}</label
             >
           </div>
-          {#if artistVoiceApplies}<p id="suno-voice-note" class="text-xs text-text-muted">
+          {#if voiceApplies}<p id="suno-voice-note" class="text-xs text-text-muted">
               {m.suno_generate_voice_sets_singer()}
             </p>{/if}
           {#if switchNote}<p role="status" aria-live="polite" class="text-xs text-text-muted">
@@ -397,7 +508,7 @@
       >{/if}
     <button
       type="button"
-      disabled={!hasPlan || form.pending || (!instrumental && artistHasVoice === null)}
+      disabled={!hasPlan || form.pending || (!instrumental && artistVoiceId === undefined)}
       class="rounded-lg bg-accent px-4 py-2 font-semibold text-bg disabled:opacity-50"
       onclick={submit}>{form.pending ? m.suno_generate_pending() : m.suno_generate_submit()}</button
     >
