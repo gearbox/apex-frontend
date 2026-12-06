@@ -51,7 +51,7 @@ describe('ChatStreams', () => {
     expect(streams.updated({ chat_id: 'c', message_id: 'm', status: 'failed', revision: 2 })).toBe(
       'fetch',
     );
-    expect(streams.view('m').broken).toBe(false);
+    expect(streams.view('m').broken).toBe(true);
     streams.settle('m');
     expect(streams.view('m')).toEqual({
       text: '',
@@ -61,7 +61,7 @@ describe('ChatStreams', () => {
     });
   });
 
-  it('keeps streamed text when a terminal event arrives', () => {
+  it('a failed terminal drops partial text; a complete terminal keeps it', () => {
     const streams = new ChatStreams();
     streams.delta({ chat_id: 'c', message_id: 'm', seq: 1, text: 'Whole reply' });
     expect(
@@ -71,6 +71,17 @@ describe('ChatStreams', () => {
       text: 'Whole reply',
       broken: false,
       terminal: 'complete',
+      streaming: false,
+    });
+
+    streams.delta({ chat_id: 'c', message_id: 'failed', seq: 1, text: 'partial answer' });
+    expect(
+      streams.updated({ chat_id: 'c', message_id: 'failed', status: 'failed', revision: 2 }),
+    ).toBe('fetch');
+    expect(streams.view('failed')).toEqual({
+      text: '',
+      broken: true,
+      terminal: 'failed',
       streaming: false,
     });
   });

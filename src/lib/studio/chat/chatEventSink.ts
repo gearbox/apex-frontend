@@ -1,13 +1,18 @@
 import type { QueryClient } from '@tanstack/svelte-query';
 import type { StudioChatDeltaPayload, StudioChatMessageUpdatedPayload } from '$lib/api/events';
 import { studioKeys } from '$lib/queries/studio';
-import { fetchChatMessage, pendingArtistMessages } from '$lib/queries/studioChat';
+import {
+  fetchChatMessage,
+  isChatMessageQueryKey,
+  pendingArtistMessages,
+  pendingArtistMessagesInQueryData,
+} from '$lib/queries/studioChat';
 import type { ChatStreams } from './chatStreams.svelte';
 
-const CHAT_WATCH_TICK_MS = 5_000;
-const CHAT_SILENCE_MS = 10_000;
-const CHAT_RETRY_BASE_MS = 5_000;
-const CHAT_RETRY_MAX_MS = 30_000;
+export const CHAT_WATCH_TICK_MS = 5_000;
+export const CHAT_SILENCE_MS = 10_000;
+export const CHAT_RETRY_BASE_MS = 5_000;
+export const CHAT_RETRY_MAX_MS = 30_000;
 
 export interface ChatClock {
   now(): number;
@@ -56,6 +61,7 @@ export function createChatEventSink(deps: {
     deps.fetchMessage ?? (async (id) => void (await fetchChatMessage(deps.queryClient, id)));
   const pendingReads = new Map<string, PendingRead>();
   const inFlight = new Set<string>();
+  const rereadAfterFlight = new Set<string>();
   const forcedDue = new Set<string>();
   let timer: unknown = null;
   let unsubscribeCache: (() => void) | null = null;
@@ -79,8 +85,21 @@ export function createChatEventSink(deps: {
     }
   }
 
+  function rememberQueryMessages(key: readonly unknown[], data: unknown): void {
+    try {
+      const now = clock.now();
+      for (const id of pendingArtistMessagesInQueryData(key, data)) getOrCreate(id, now);
+    } catch {
+      // A cache update can race session teardown; the next tick will scan the current cache.
+    }
+  }
+
   async function readMessage(id: string): Promise<void> {
-    if (disposed || inFlight.has(id)) return;
+    if (disposed) return;
+    if (inFlight.has(id)) {
+      rereadAfterFlight.add(id);
+      return;
+    }
     forcedDue.delete(id);
     const read = getOrCreate(id);
     inFlight.add(id);
@@ -105,6 +124,7 @@ export function createChatEventSink(deps: {
       read.nextAttemptAt = now + delay;
     } finally {
       inFlight.delete(id);
+      if (!disposed && rereadAfterFlight.delete(id)) void readMessage(id);
     }
   }
 
@@ -185,7 +205,10 @@ export function createChatEventSink(deps: {
     start() {
       if (disposed || timer !== null) return;
       try {
-        unsubscribeCache = deps.queryClient.getQueryCache().subscribe(() => rememberPending());
+        unsubscribeCache = deps.queryClient.getQueryCache().subscribe((event) => {
+          if (event.type !== 'updated' || !isChatMessageQueryKey(event.query.queryKey)) return;
+          rememberQueryMessages(event.query.queryKey, event.query.state.data);
+        });
       } catch {
         // The interval remains the fallback if a test or host provides a partial query client.
       }
@@ -201,6 +224,7 @@ export function createChatEventSink(deps: {
       if (timer !== null) clock.clearInterval(timer);
       timer = null;
       pendingReads.clear();
+      rereadAfterFlight.clear();
       forcedDue.clear();
     },
   };

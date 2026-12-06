@@ -151,24 +151,26 @@ export function applyMessage(qc: QueryClient, message: Message, source: MessageS
   return effective;
 }
 
-export function mergeSendPair(
+export async function mergeSendPair(
   qc: QueryClient,
   chatId: string,
   pair: components['schemas']['SendOut'],
   createdChat = false,
-): void {
+): Promise<void> {
+  const key = studioKeys.chatMessages(chatId);
+  // A read that started before the POST committed must never land after the pair.
+  await qc.cancelQueries({ queryKey: key, exact: true });
   applyMessage(qc, pair.user_message, 'rest');
   applyMessage(qc, pair.artist_message, 'rest');
-  const key = studioKeys.chatMessages(chatId);
   if (!qc.getQueryData<MessagePages>(key) && createdChat) {
     const items = [pair.artist_message, pair.user_message].sort((a, b) => b.position - a.position);
     qc.setQueryData<MessagePages>(key, {
       pages: [{ items, has_more: false, next_cursor: null, limit: CHAT_LIMITS.pageSize }],
       pageParams: [null],
     });
-  } else if (!createdChat) {
-    void qc.invalidateQueries({ queryKey: key });
   }
+  // Reads that start after the 202 must reconcile the list with server state.
+  void qc.invalidateQueries({ queryKey: key, exact: true });
 }
 
 export async function fetchChatMessage(qc: QueryClient, messageId: string): Promise<Message> {
@@ -191,17 +193,30 @@ export async function fetchChatMessage(qc: QueryClient, messageId: string): Prom
 export function pendingArtistMessages(qc: QueryClient): string[] {
   const found = new Set<string>();
   for (const query of qc.getQueryCache().findAll({ queryKey: studioKeys.all })) {
-    if (query.queryKey[1] === 'chat' && query.queryKey[3] === 'messages') {
-      const pages = query.state.data as MessagePages | undefined;
-      for (const message of pages?.pages.flatMap((page) => page.items) ?? []) {
-        if (message.role === 'artist' && message.status === 'pending') found.add(message.id);
-      }
-    } else if (query.queryKey[1] === 'chat-message') {
-      const message = query.state.data as Message | undefined;
-      if (message?.role === 'artist' && message.status === 'pending') found.add(message.id);
-    }
+    for (const id of pendingArtistMessagesInQueryData(query.queryKey, query.state.data))
+      found.add(id);
   }
   return [...found];
+}
+
+export function isChatMessageQueryKey(key: readonly unknown[]): boolean {
+  return (
+    key[0] === studioKeys.all[0] &&
+    ((key[1] === 'chat' && key[3] === 'messages') || key[1] === 'chat-message')
+  );
+}
+
+export function pendingArtistMessagesInQueryData(key: readonly unknown[], data: unknown): string[] {
+  if (!isChatMessageQueryKey(key)) return [];
+  const messages: readonly Message[] =
+    key[1] === 'chat-message'
+      ? data
+        ? [data as Message]
+        : []
+      : ((data as MessagePages | undefined)?.pages.flatMap((page) => page.items) ?? []);
+  return messages
+    .filter((message) => message.role === 'artist' && message.status === 'pending')
+    .map((message) => message.id);
 }
 
 export function chatLimitReached(
@@ -358,9 +373,9 @@ export function sendMessageMutationOptions(
       if (error) throw new ApiRequestError(parseApiError(error, response.status));
       return data;
     },
-    onSuccess: (pair: components['schemas']['SendOut']) => {
-      mergeSendPair(qc, chatId, pair, createdChat());
-      void qc.invalidateQueries({ queryKey: studioKeys.chat(chatId) });
+    onSuccess: async (pair: components['schemas']['SendOut']) => {
+      await mergeSendPair(qc, chatId, pair, createdChat());
+      void qc.invalidateQueries({ queryKey: studioKeys.chat(chatId), exact: true });
       const artistId = qc.getQueryData<Chat>(studioKeys.chat(chatId))?.artist_id;
       if (artistId) void qc.invalidateQueries({ queryKey: studioKeys.chats(artistId) });
     },

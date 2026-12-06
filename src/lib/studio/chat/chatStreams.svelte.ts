@@ -90,7 +90,14 @@ export class ChatStreams {
     if (payload.chat_id !== entry.chatId || payload.revision <= entry.revision) return 'none';
     const updated = { ...entry, revision: payload.revision, touchedAt: now };
     if (payload.status === 'complete' || payload.status === 'failed') {
-      this.entries.set(payload.message_id, { ...updated, terminal: payload.status });
+      // Contract §13 (line 77) says a newer revision drops partial text and reloads via GET.
+      // A complete stream is the exception: it already contains the final text, avoiding flicker.
+      this.entries.set(
+        payload.message_id,
+        payload.status === 'failed'
+          ? { ...updated, terminal: 'failed', text: '', broken: true }
+          : { ...updated, terminal: 'complete' },
+      );
       this.version += 1;
       return 'fetch';
     }

@@ -146,6 +146,36 @@ describe('ChatMessageBubble', () => {
     expect(screen.queryByText('▍')).toBeNull();
   });
 
+  it('a reply that fails after streaming never shows the partial text', async () => {
+    const streams = new ChatStreams();
+    const message = makeChatMessage({
+      id: 'artist-failed-stream',
+      chat_id: 'chat_mock_001',
+      role: 'artist',
+      status: 'pending',
+      content: '',
+    });
+    renderBubble({ message, artistId: 'artist-1', streams });
+    streams.delta({
+      chat_id: message.chat_id,
+      message_id: message.id,
+      seq: 1,
+      text: 'partial answer',
+    });
+    await waitFor(() => expect(screen.getByText(/partial answer/)).toBeTruthy());
+
+    streams.updated({
+      chat_id: message.chat_id,
+      message_id: message.id,
+      status: 'failed',
+      revision: 2,
+    });
+    await waitFor(() => {
+      expect(screen.queryByText(/partial answer/)).toBeNull();
+      expect(screen.getByLabelText('Writing a reply…')).toBeTruthy();
+    });
+  });
+
   it('lets the user retry a memory title that failed to load', async () => {
     let reads = 0;
     server.use(

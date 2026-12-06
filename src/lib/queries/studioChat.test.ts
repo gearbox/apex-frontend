@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { QueryClient } from '@tanstack/svelte-query';
+import { InfiniteQueryObserver, QueryClient } from '@tanstack/svelte-query';
 import { http, HttpResponse } from 'msw';
 import type { components } from '$lib/api/types';
 import { ApiRequestError } from '$lib/api/errors';
@@ -17,17 +17,25 @@ import {
   createChatMutationOptions,
   deleteChatMutationOptions,
   fetchChatMessage,
+  isChatMessageQueryKey,
   isChatFeatureOff,
   isReplyPending,
   mergeSendPair,
   orderedMessages,
   pendingArtistMessages,
+  pendingArtistMessagesInQueryData,
   refetchPendingChatMessages,
   renameChatMutationOptions,
   sendMessageMutationOptions,
 } from './studioChat';
 
 type Message = components['schemas']['MessageOut'];
+type TestMessagePage = {
+  items: Message[];
+  limit: number;
+  has_more: boolean;
+  next_cursor: string | null;
+};
 const emptyPage = { items: [], limit: 30, has_more: false, next_cursor: null };
 
 function message(id: string, overrides: Partial<Message> = {}): Message {
@@ -44,6 +52,34 @@ function messagePages(items: Message[][]) {
     })),
     pageParams: items.map((_, index) => (index === 0 ? null : index * 30)),
   };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+function messageListOptions(queryFn: () => Promise<TestMessagePage>) {
+  return {
+    queryKey: studioKeys.chatMessages('chat-1'),
+    initialPageParam: null as number | null,
+    queryFn: async () => queryFn(),
+    getNextPageParam: () => undefined,
+    retry: false,
+  };
+}
+
+function observeMessages(qc: QueryClient, queryFn: () => Promise<TestMessagePage>) {
+  const observer = new InfiniteQueryObserver(qc, messageListOptions(queryFn));
+  const unsubscribe = observer.subscribe(() => {});
+  return { observer, unsubscribe };
+}
+
+function emptyMessagePage(): TestMessagePage {
+  return { items: [], limit: 30, has_more: false, next_cursor: null };
 }
 
 afterEach(() => {
@@ -130,10 +166,10 @@ describe('studio chat queries and cache', () => {
     qc.clear();
   });
 
-  it('seeds only the first-send pair, sorts ordered messages, and detects the newest pending reply', () => {
+  it('seeds only the first-send pair, sorts ordered messages, and detects the newest pending reply', async () => {
     const qc = new QueryClient();
     const pair = makeSendOut('chat-1', { position: 1 }, { position: 2 });
-    mergeSendPair(qc, 'chat-1', pair, true);
+    await mergeSendPair(qc, 'chat-1', pair, true);
     const seeded = qc.getQueryData<{ pages: Array<{ items: Message[] }> }>(
       studioKeys.chatMessages('chat-1'),
     );
@@ -144,8 +180,154 @@ describe('studio chat queries and cache', () => {
     expect(orderedMessages(seeded as never).map((item) => item.position)).toEqual([1, 2]);
     expect(isReplyPending(orderedMessages(seeded as never))).toBe(true);
     qc.removeQueries({ queryKey: studioKeys.chatMessages('chat-1') });
-    mergeSendPair(qc, 'chat-1', pair, false);
+    await mergeSendPair(qc, 'chat-1', pair, false);
     expect(qc.getQueryData(studioKeys.chatMessages('chat-1'))).toBeUndefined();
+    qc.clear();
+  });
+
+  it('a stale first read that lands after the 202 does not wipe the pair', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const pair = makeSendOut(
+      'chat-1',
+      { id: 'user-1', position: 1 },
+      { id: 'artist-1', position: 2 },
+    );
+    const staleRead = deferred<TestMessagePage>();
+    const page = {
+      items: [pair.artist_message, pair.user_message],
+      limit: 30,
+      has_more: false,
+      next_cursor: null,
+    };
+    let calls = 0;
+    const { observer, unsubscribe } = observeMessages(qc, async () => {
+      calls += 1;
+      return calls === 1 ? staleRead.promise : page;
+    });
+    await vi.waitFor(() => expect(calls).toBe(1));
+
+    await sendMessageMutationOptions(qc, 'chat-1', () => true).onSuccess(pair);
+    staleRead.resolve(emptyMessagePage());
+    await vi.waitFor(() => expect(observer.getCurrentResult().isFetching).toBe(false));
+    await vi.waitFor(() => {
+      expect(
+        orderedMessages(observer.getCurrentResult().data as never).map((item) => item.id),
+      ).toEqual(['user-1', 'artist-1']);
+    });
+    expect(calls).toBe(2);
+
+    unsubscribe();
+    qc.clear();
+  });
+
+  it('a first read that finished before the 202 is merged, then refreshed', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const pair = makeSendOut(
+      'chat-1',
+      { id: 'user-1', position: 1 },
+      { id: 'artist-1', position: 2 },
+    );
+    const page = {
+      items: [pair.artist_message, pair.user_message],
+      limit: 30,
+      has_more: false,
+      next_cursor: null,
+    };
+    let calls = 0;
+    const { observer, unsubscribe } = observeMessages(qc, async () => {
+      calls += 1;
+      return calls === 1 ? emptyMessagePage() : page;
+    });
+    await vi.waitFor(() => expect(observer.getCurrentResult().data?.pages[0]?.items).toEqual([]));
+
+    await sendMessageMutationOptions(qc, 'chat-1', () => true).onSuccess(pair);
+    await vi.waitFor(() => expect(calls).toBe(2));
+    await vi.waitFor(() => {
+      expect(
+        orderedMessages(observer.getCurrentResult().data as never).map((item) => item.id),
+      ).toEqual(['user-1', 'artist-1']);
+    });
+
+    unsubscribe();
+    qc.clear();
+  });
+
+  it('an existing chat cancels an in-flight refetch and reads the list again after the send', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const key = studioKeys.chatMessages('chat-1');
+    const existing = message('existing', { position: 1 });
+    qc.setQueryData(key, messagePages([[existing]]));
+    const pair = makeSendOut(
+      'chat-1',
+      { id: 'user-1', position: 2 },
+      { id: 'artist-1', position: 3 },
+    );
+    const staleRead = deferred<TestMessagePage>();
+    const page = {
+      items: [pair.artist_message, pair.user_message, existing],
+      limit: 30,
+      has_more: false,
+      next_cursor: null,
+    };
+    let calls = 0;
+    const { observer, unsubscribe } = observeMessages(qc, async () => {
+      calls += 1;
+      return calls === 1 ? staleRead.promise : page;
+    });
+    await vi.waitFor(() => expect(calls).toBe(1));
+
+    await sendMessageMutationOptions(qc, 'chat-1').onSuccess(pair);
+    await vi.waitFor(() => expect(calls).toBe(2));
+    staleRead.resolve(emptyMessagePage());
+    await vi.waitFor(() => {
+      expect(
+        orderedMessages(observer.getCurrentResult().data as never).map((item) => item.id),
+      ).toEqual(['existing', 'user-1', 'artist-1']);
+    });
+
+    unsubscribe();
+    qc.clear();
+  });
+
+  it('an inactive list with a read in flight is cancelled, not overwritten', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const key = studioKeys.chatMessages('chat-1');
+    const pair = makeSendOut(
+      'chat-1',
+      { id: 'user-1', position: 1 },
+      { id: 'artist-1', position: 2 },
+    );
+    const staleRead = deferred<TestMessagePage>();
+    let calls = 0;
+    const options = messageListOptions(async () => {
+      calls += 1;
+      return staleRead.promise;
+    });
+    const request = qc.fetchInfiniteQuery(options).catch(() => undefined);
+    await vi.waitFor(() => expect(calls).toBe(1));
+
+    await sendMessageMutationOptions(qc, 'chat-1', () => true).onSuccess(pair);
+    staleRead.resolve(emptyMessagePage());
+    await request;
+    await Promise.resolve();
+    expect(calls).toBe(1);
+    expect(orderedMessages(qc.getQueryData(key) as never).map((item) => item.id)).toEqual([
+      'user-1',
+      'artist-1',
+    ]);
+    qc.clear();
+  });
+
+  it('the chat detail and message list invalidations are exact', async () => {
+    const qc = new QueryClient();
+    const pair = makeSendOut('chat-1');
+    const invalidate = vi.spyOn(qc, 'invalidateQueries').mockResolvedValue(undefined);
+    await sendMessageMutationOptions(qc, 'chat-1').onSuccess(pair);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: studioKeys.chat('chat-1'), exact: true });
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: studioKeys.chatMessages('chat-1'),
+      exact: true,
+    });
     qc.clear();
   });
 
@@ -174,6 +356,26 @@ describe('studio chat queries and cache', () => {
     await refetchPendingChatMessages(new QueryClient());
     expect(requests).toBe(0);
     qc.clear();
+  });
+
+  it('recognizes chat message keys and extracts pending ids from the matching query data', () => {
+    const pending = message('pending-in-page', { role: 'artist', status: 'pending' });
+    const detail = message('pending-detail', { role: 'artist', status: 'pending' });
+    expect(isChatMessageQueryKey(studioKeys.chatMessages('chat-1'))).toBe(true);
+    expect(isChatMessageQueryKey(studioKeys.chatMessage(detail.id))).toBe(true);
+    expect(isChatMessageQueryKey(studioKeys.chat('chat-1'))).toBe(false);
+    expect(
+      pendingArtistMessagesInQueryData(
+        studioKeys.chatMessages('chat-1'),
+        messagePages([[pending]]),
+      ),
+    ).toEqual([pending.id]);
+    expect(pendingArtistMessagesInQueryData(studioKeys.chatMessage(detail.id), detail)).toEqual([
+      detail.id,
+    ]);
+    expect(pendingArtistMessagesInQueryData(['studio', 'artists'], { items: [pending] })).toEqual(
+      [],
+    );
   });
 
   it('fetchChatMessage joins a query detail and applies the REST result to the list', async () => {

@@ -7,7 +7,14 @@ import { makeChatMessage, makeSendOut } from '../../../mocks/factories/chat';
 import { MOCK_BASE_URL as BASE } from '../../../mocks/config';
 import { server } from '../../../mocks/server';
 import { ChatStreams, clearAllChatStreamsForTesting } from './chatStreams.svelte';
-import { createChatEventSink, type ChatClock } from './chatEventSink';
+import {
+  CHAT_RETRY_BASE_MS,
+  CHAT_RETRY_MAX_MS,
+  CHAT_SILENCE_MS,
+  CHAT_WATCH_TICK_MS,
+  createChatEventSink,
+  type ChatClock,
+} from './chatEventSink';
 
 function makeClock() {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -41,12 +48,12 @@ afterEach(() => {
 });
 
 describe('chat event sink', () => {
-  it('keeps frames received before the send pair, then renders them from the stream store', () => {
+  it('keeps frames received before the send pair, then renders them from the stream store', async () => {
     const qc = new QueryClient();
     const streams = new ChatStreams();
     const sink = createChatEventSink({ queryClient: qc, streams });
     sink.delta({ chat_id: 'chat-1', message_id: 'artist-1', seq: 1, text: 'A live ' });
-    mergeSendPair(qc, 'chat-1', makeSendOut('chat-1', {}, { id: 'artist-1' }), true);
+    await mergeSendPair(qc, 'chat-1', makeSendOut('chat-1', {}, { id: 'artist-1' }), true);
     expect(streams.view('artist-1')).toEqual({
       text: 'A live ',
       broken: false,
@@ -124,6 +131,56 @@ describe('chat event sink', () => {
     qc.clear();
   });
 
+  it('a terminal event during an in-flight read triggers one immediate re-read', async () => {
+    const qc = new QueryClient();
+    const streams = new ChatStreams();
+    const pending = makeChatMessage({
+      id: 'artist-in-flight',
+      chat_id: 'chat-1',
+      role: 'artist',
+      status: 'pending',
+      position: 2,
+      content: '',
+    });
+    const complete = { ...pending, status: 'complete' as const, content: 'finished', revision: 2 };
+    qc.setQueryData(studioKeys.chatMessage(pending.id), pending);
+    let releaseFirstRead!: () => void;
+    const firstRead = new Promise<void>((resolve) => {
+      releaseFirstRead = resolve;
+    });
+    let reads = 0;
+    const sink = createChatEventSink({
+      queryClient: qc,
+      streams,
+      fetchMessage: async (id) => {
+        reads += 1;
+        if (reads === 1) {
+          await firstRead;
+          qc.setQueryData(studioKeys.chatMessage(id), pending);
+        } else {
+          qc.setQueryData(studioKeys.chatMessage(id), complete);
+        }
+      },
+    });
+    sink.start();
+    const reconciliation = sink.reconcile('visible');
+    await vi.waitFor(() => expect(reads).toBe(1));
+    sink.messageUpdated({
+      chat_id: pending.chat_id,
+      message_id: pending.id,
+      status: 'complete',
+      revision: 2,
+    });
+
+    releaseFirstRead();
+    await reconciliation;
+    await vi.waitFor(() => expect(reads).toBe(2));
+    expect(qc.getQueryData<typeof complete>(studioKeys.chatMessage(pending.id))).toEqual(complete);
+    expect(streams.terminalMessageIds()).toEqual([]);
+    sink.dispose();
+    qc.clear();
+  });
+
   it('retries a failed terminal read with backoff and settles', async () => {
     const qc = new QueryClient();
     const streams = new ChatStreams();
@@ -145,7 +202,7 @@ describe('chat event sink', () => {
       clock: timer.clock,
       fetchMessage: async (id) => {
         reads += 1;
-        if (reads < 3) throw new Error('temporary read failure');
+        if (reads < 6) throw new Error('temporary read failure');
         qc.setQueryData(studioKeys.chatMessage(id), completed);
       },
     });
@@ -164,14 +221,19 @@ describe('chat event sink', () => {
       status: 'complete',
       revision: 2,
     });
-    timer.advance(4_999);
-    expect(reads).toBe(1);
-    timer.advance(1);
-    await vi.waitFor(() => expect(reads).toBe(2));
-    timer.advance(9_999);
-    expect(reads).toBe(2);
-    timer.advance(1);
-    await vi.waitFor(() => expect(reads).toBe(3));
+    const retryDelays = [
+      CHAT_RETRY_BASE_MS,
+      CHAT_RETRY_BASE_MS * 2,
+      CHAT_RETRY_BASE_MS * 4,
+      CHAT_RETRY_MAX_MS,
+      CHAT_RETRY_MAX_MS,
+    ];
+    for (const [index, delay] of retryDelays.entries()) {
+      timer.advance(delay - 1);
+      expect(reads).toBe(index + 1);
+      timer.advance(1);
+      await vi.waitFor(() => expect(reads).toBe(index + 2));
+    }
     expect(streams.view(pending.id).terminal).toBeNull();
     expect(qc.getQueryData(studioKeys.chatMessage(pending.id))).toEqual(completed);
     sink.dispose();
@@ -207,7 +269,7 @@ describe('chat event sink', () => {
       fetchMessage,
     });
     sink.start();
-    timer.advance(10_000 - 1);
+    timer.advance(CHAT_SILENCE_MS - 1);
     expect(fetchMessage).not.toHaveBeenCalled();
     timer.advance(1);
     await vi.waitFor(() => expect(fetchMessage).toHaveBeenCalledOnce());
@@ -240,9 +302,9 @@ describe('chat event sink', () => {
       fetchMessage,
     });
     sink.start();
-    timer.advance(10_000 - 1);
+    timer.advance(CHAT_SILENCE_MS - 1);
     streams.delta({ chat_id: pending.chat_id, message_id: pending.id, seq: 2, text: ' part two' });
-    timer.advance(10_000 - 1);
+    timer.advance(CHAT_SILENCE_MS - 1);
     expect(fetchMessage).not.toHaveBeenCalled();
     sink.dispose();
     qc.clear();
@@ -259,8 +321,24 @@ describe('chat event sink', () => {
       fetchMessage,
     });
     sink.start();
-    timer.advance(5_000 * 12);
+    timer.advance(CHAT_WATCH_TICK_MS * 12);
     expect(fetchMessage).not.toHaveBeenCalled();
+    sink.dispose();
+    qc.clear();
+  });
+
+  it('query-cache events outside chat messages do not scan the cache', async () => {
+    const qc = new QueryClient();
+    const findAll = vi.spyOn(qc.getQueryCache(), 'findAll');
+    const sink = createChatEventSink({ queryClient: qc, streams: new ChatStreams() });
+    sink.start();
+    await Promise.resolve();
+    const scansAfterStartup = findAll.mock.calls.length;
+
+    qc.setQueryData(['library', 'assets'], []);
+    qc.setQueryData(['studio', 'artists'], []);
+
+    expect(findAll).toHaveBeenCalledTimes(scansAfterStartup);
     sink.dispose();
     qc.clear();
   });
@@ -288,7 +366,7 @@ describe('chat event sink', () => {
     sink.start();
     expect(timer.callbackCount()).toBe(1);
     sink.dispose();
-    timer.advance(5_000 * 12);
+    timer.advance(CHAT_WATCH_TICK_MS * 12);
     expect(fetchMessage).not.toHaveBeenCalled();
     expect(timer.callbackCount()).toBe(0);
     qc.clear();
