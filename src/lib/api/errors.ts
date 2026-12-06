@@ -140,6 +140,13 @@ export class ApiRequestError extends Error {
   }
 }
 
+/** A plain 404 not_found is the studio/chat feature-off signal from the API. */
+export function isPlainNotFound(error: unknown): boolean {
+  return (
+    error instanceof ApiRequestError && error.status_code === 404 && error.error === 'not_found'
+  );
+}
+
 /** Coerce an unknown openapi-fetch error into an ApiRequestError and throw it. */
 function retryAfterSeconds(headers?: Headers): number | undefined {
   const raw = headers?.get('Retry-After');

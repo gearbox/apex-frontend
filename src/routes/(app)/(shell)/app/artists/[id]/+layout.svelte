@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { createQuery } from '@tanstack/svelte-query';
+  import { createInfiniteQuery, createQuery } from '@tanstack/svelte-query';
   import { page } from '$app/stores';
   import { artistQueryOptions, artistsQueryOptions } from '$lib/queries/studio';
+  import { chatsInfiniteQueryOptions, isChatFeatureOff } from '$lib/queries/studioChat';
   import { ROUTES } from '$lib/utils/routes';
-  import { artistProfile, studioNewProject } from '$lib/studio/paths';
+  import { artistInterview, artistProfile, studioNewProject } from '$lib/studio/paths';
   import { ArrowLeft } from '@lucide/svelte';
   import Spinner from '$lib/components/ui/Spinner.svelte';
   import { artistMonogram } from '$lib/studio/artists';
@@ -16,7 +17,22 @@
   const artistQuery = createQuery(() => ({ ...artistQueryOptions(artistId), enabled: !!artistId }));
   const artistsQuery = createQuery(artistsQueryOptions);
   let artist = $derived(artistQuery.data);
-  let isProfile = $derived($page.url.pathname.endsWith('/profile'));
+  let routeId = $derived($page.route?.id ?? '');
+  let activeTab = $derived(
+    routeId.endsWith('/profile')
+      ? 'profile'
+      : routeId.endsWith('/interview')
+        ? 'interview'
+        : 'diary',
+  );
+  const chatsProbe = createInfiniteQuery(() => ({
+    ...chatsInfiniteQueryOptions(artistId),
+    enabled: Boolean(artistId),
+  }));
+  let showInterviewTab = $derived(
+    !chatsProbe.isPending &&
+      (chatsProbe.isSuccess || (chatsProbe.isError && !isChatFeatureOff(chatsProbe.error))),
+  );
   let artistNotFound = $derived(
     artistQuery.isError &&
       artistQuery.error instanceof ApiRequestError &&
@@ -161,15 +177,25 @@
           >
             <a
               href={`${ROUTES.artists}/${artist.id}`}
-              aria-current={!isProfile ? 'page' : undefined}
-              class="rounded-lg px-4 py-2 text-sm font-semibold transition {isProfile
-                ? 'text-text-muted hover:bg-surface-hover'
-                : 'bg-accent-glow text-accent'}">{m.artists_tab_diary()}</a
+              aria-current={activeTab === 'diary' ? 'page' : undefined}
+              class="rounded-lg px-4 py-2 text-sm font-semibold transition {activeTab === 'diary'
+                ? 'bg-accent-glow text-accent'
+                : 'text-text-muted hover:bg-surface-hover'}">{m.artists_tab_diary()}</a
             >
+            {#if showInterviewTab}
+              <a
+                href={artistInterview(artist.id)}
+                aria-current={activeTab === 'interview' ? 'page' : undefined}
+                class="rounded-lg px-4 py-2 text-sm font-semibold transition {activeTab ===
+                'interview'
+                  ? 'bg-accent-glow text-accent'
+                  : 'text-text-muted hover:bg-surface-hover'}">{m.artists_tab_interview()}</a
+              >
+            {/if}
             <a
               href={artistProfile(artist.id)}
-              aria-current={isProfile ? 'page' : undefined}
-              class="rounded-lg px-4 py-2 text-sm font-semibold transition {isProfile
+              aria-current={activeTab === 'profile' ? 'page' : undefined}
+              class="rounded-lg px-4 py-2 text-sm font-semibold transition {activeTab === 'profile'
                 ? 'bg-accent-glow text-accent'
                 : 'text-text-muted hover:bg-surface-hover'}">{m.artists_tab_profile()}</a
             >

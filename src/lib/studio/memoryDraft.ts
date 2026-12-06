@@ -11,19 +11,7 @@ export type MemoryFormPayload = MemoryFields;
 
 /** Proposes a one-line diary title from the first non-blank body line. */
 export function deriveMemoryTitle(body: string): string {
-  const firstLine = body
-    .normalize('NFC')
-    .split(/\r?\n/)
-    .find((line) => line.trim().length > 0);
-  if (!firstLine) return '';
-
-  const collapsed = firstLine.trim().replace(/\s+/gu, ' ');
-  const points = Array.from(collapsed);
-  if (points.length <= 120) return collapsed;
-
-  const prefix = points.slice(0, 120);
-  const cutAt = prefix.lastIndexOf(' ');
-  return (cutAt >= 60 ? prefix.slice(0, cutAt) : prefix).join('').trimEnd();
+  return deriveOneLineTitle(body, 120);
 }
 
 /** Returns a YYYY-MM-DD date in the user's local time zone. */
@@ -41,3 +29,4 @@ export function formatLocalIsoDate(value: string, locale: string): string {
     new Date(year, month - 1, day),
   );
 }
+import { deriveOneLineTitle } from './text';

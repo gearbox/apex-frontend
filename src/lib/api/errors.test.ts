@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { ApiRequestError, isApiError, parseApiError, throwApiError } from './errors';
+import {
+  ApiRequestError,
+  isApiError,
+  isPlainNotFound,
+  parseApiError,
+  throwApiError,
+} from './errors';
 
 describe('parseApiError()', () => {
   it('passes an envelope body through unchanged', () => {
@@ -117,5 +123,31 @@ describe('isApiError()', () => {
 
   it('rejects malformed envelope property types', () => {
     expect(isApiError({ error: 'x', message: 42, status_code: '400' })).toBe(false);
+  });
+});
+
+describe('isPlainNotFound()', () => {
+  it('matches only the plain feature-off 404 envelope', () => {
+    expect(
+      isPlainNotFound(
+        new ApiRequestError({ error: 'not_found', status_code: 404, message: 'off' }),
+      ),
+    ).toBe(true);
+    expect(
+      isPlainNotFound(
+        new ApiRequestError({ error: 'artist_not_found', status_code: 404, message: 'gone' }),
+      ),
+    ).toBe(false);
+    expect(
+      isPlainNotFound(
+        new ApiRequestError({ error: 'chat_not_found', status_code: 404, message: 'gone' }),
+      ),
+    ).toBe(false);
+    expect(
+      isPlainNotFound(
+        new ApiRequestError({ error: 'not_found', status_code: 500, message: 'failed' }),
+      ),
+    ).toBe(false);
+    expect(isPlainNotFound(new Error('not found'))).toBe(false);
   });
 });

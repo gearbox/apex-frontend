@@ -53,6 +53,8 @@ export const SSE_EVENTS = {
   GPU_SESSION_CREDIT_WARNING: 'gpu_session.credit_warning',
   STUDIO_RUN_UPDATED: 'studio.run.updated',
   STUDIO_SUNO_GENERATION_UPDATED: 'studio.suno_generation.updated',
+  STUDIO_CHAT_DELTA: 'studio.chat.delta',
+  STUDIO_CHAT_MESSAGE_UPDATED: 'studio.chat.message.updated',
 } as const;
 
 /* ─── Payload Interfaces ─── */
@@ -145,6 +147,20 @@ export interface SunoGenerationUpdatedPayload {
   revision: number;
   error_code: SunoGenerationErrorCode | null;
   songs: Array<{ id: string; status: SunoSongStatus }>;
+}
+
+export interface StudioChatDeltaPayload {
+  chat_id: string;
+  message_id: string;
+  seq: number;
+  text: string;
+}
+
+export interface StudioChatMessageUpdatedPayload {
+  chat_id: string;
+  message_id: string;
+  status: 'pending' | 'complete' | 'failed';
+  revision: number;
 }
 
 /* ─── Type Guards ─── */
@@ -288,6 +304,36 @@ export function isSunoGenerationUpdatedPayload(
         typeof song.status === 'string' &&
         SUNO_SONG_STATUSES.has(song.status),
     )
+  );
+}
+
+export function isStudioChatDeltaPayload(data: unknown): data is StudioChatDeltaPayload {
+  if (!isRecord(data)) return false;
+  return (
+    typeof data.chat_id === 'string' &&
+    data.chat_id.length > 0 &&
+    typeof data.message_id === 'string' &&
+    data.message_id.length > 0 &&
+    typeof data.seq === 'number' &&
+    Number.isInteger(data.seq) &&
+    data.seq >= 1 &&
+    typeof data.text === 'string'
+  );
+}
+
+export function isStudioChatMessageUpdatedPayload(
+  data: unknown,
+): data is StudioChatMessageUpdatedPayload {
+  if (!isRecord(data)) return false;
+  return (
+    typeof data.chat_id === 'string' &&
+    data.chat_id.length > 0 &&
+    typeof data.message_id === 'string' &&
+    data.message_id.length > 0 &&
+    (data.status === 'pending' || data.status === 'complete' || data.status === 'failed') &&
+    typeof data.revision === 'number' &&
+    Number.isInteger(data.revision) &&
+    data.revision >= 1
   );
 }
 
