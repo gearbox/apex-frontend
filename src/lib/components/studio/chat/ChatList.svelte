@@ -1,9 +1,8 @@
 <script lang="ts">
   import { createInfiniteQuery } from '@tanstack/svelte-query';
-  import { chatsInfiniteQueryOptions } from '$lib/queries/studioChat';
+  import { chatsInfiniteQueryOptions, chatLimitReached } from '$lib/queries/studioChat';
   import { artistInterviewChat } from '$lib/studio/paths';
   import { formatRelativeDate } from '$lib/utils/format';
-  import { CHAT_LIMITS } from '$lib/studio/chat/chatLimits';
   import ChatActions from './ChatActions.svelte';
   import Spinner from '$lib/components/ui/Spinner.svelte';
   import * as m from '$paraglide/messages';
@@ -21,7 +20,7 @@
   } = $props();
   const chats = createInfiniteQuery(() => chatsInfiniteQueryOptions(artistId));
   let items = $derived(chats.data?.pages.flatMap((page) => page.items) ?? []);
-  let reachedLimit = $derived(items.length >= CHAT_LIMITS.chatsPerArtist && !chats.hasNextPage);
+  let reachedLimit = $derived(chatLimitReached(chats.data?.pages, chats.hasNextPage));
 </script>
 
 <section class="min-w-0" aria-label={m.artists_tab_interview()}>
@@ -29,7 +28,7 @@
     <div class="flex justify-center py-6" role="status"><Spinner label={m.common_loading()} /></div>
   {:else if chats.isLoadingError}
     <div class="rounded-xl border border-border p-4 text-sm text-text-muted" role="alert">
-      <p>{m.studio_chat_send_error()}</p>
+      <p>{m.studio_chat_load_error()}</p>
       <button class="mt-2 font-semibold text-accent" onclick={() => void chats.refetch()}>
         {m.common_retry()}
       </button>
@@ -65,7 +64,7 @@
     </nav>
     {#if chats.isFetchNextPageError}
       <div class="mt-3 rounded-lg bg-surface p-3 text-sm text-text-muted" role="status">
-        {m.studio_chat_send_error()}
+        {m.studio_chat_load_error()}
         <button class="ml-2 font-semibold text-accent" onclick={() => void chats.fetchNextPage()}>
           {m.common_retry()}
         </button>
@@ -86,7 +85,7 @@
     {/if}
     {#if chats.isRefetchError}
       <p class="mt-3 rounded-lg bg-surface p-3 text-sm text-text-muted" role="status">
-        {m.studio_chat_send_error()}
+        {m.studio_chat_load_error()}
         <button class="ml-2 font-semibold text-accent" onclick={() => void chats.refetch()}
           >{m.common_retry()}</button
         >

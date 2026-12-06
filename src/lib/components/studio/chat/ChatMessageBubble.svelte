@@ -37,20 +37,28 @@
   >([]);
   let replaceOpen = $state(false);
 
+  async function fetchMemory(id: string) {
+    try {
+      return { id, memory: await queryClient.fetchQuery(memoryQueryOptions(id)) };
+    } catch (error) {
+      return error instanceof ApiRequestError && error.status_code === 404
+        ? { id, removed: true }
+        : { id, failed: true };
+    }
+  }
+
   async function loadMemories() {
     if (loadingMemories || memories.length || !message.memory_ids_used.length) return;
     loadingMemories = true;
-    memories = await Promise.all(
-      message.memory_ids_used.slice(0, 10).map(async (id) => {
-        try {
-          return { id, memory: await queryClient.fetchQuery(memoryQueryOptions(id)) };
-        } catch (error) {
-          return error instanceof ApiRequestError && error.status_code === 404
-            ? { id, removed: true }
-            : { id, failed: true };
-        }
-      }),
-    );
+    memories = await Promise.all(message.memory_ids_used.slice(0, 10).map(fetchMemory));
+    loadingMemories = false;
+  }
+
+  async function retryMemory(id: string) {
+    if (loadingMemories) return;
+    loadingMemories = true;
+    const refreshed = await fetchMemory(id);
+    memories = memories.map((item) => (item.id === id ? refreshed : item));
     loadingMemories = false;
   }
 
@@ -78,7 +86,9 @@
   {:else if message.status === 'pending'}
     {#if streamView.text && !streamView.broken}
       <p class="whitespace-pre-wrap break-words">
-        {streamView.text}<span class="animate-pulse" aria-hidden="true">▍</span>
+        {streamView.text}{#if !streamView.terminal}<span class="animate-pulse" aria-hidden="true"
+            >▍</span
+          >{/if}
       </p>
     {:else}
       <span
@@ -126,9 +136,15 @@
                   {:else if item.removed}<span class="text-text-muted"
                       >{m.studio_chat_memory_removed()}</span
                     >
-                  {:else if item.failed}<span class="text-text-muted"
-                      >{m.studio_chat_send_error()}</span
-                    >
+                  {:else if item.failed}<span class="text-text-muted">
+                      {m.studio_chat_memory_load_error()}
+                      <button
+                        type="button"
+                        class="ml-2 font-semibold text-accent underline"
+                        disabled={loadingMemories}
+                        onclick={() => void retryMemory(item.id)}>{m.common_retry()}</button
+                      >
+                    </span>
                   {:else}<span class="text-text-muted">{m.studio_chat_memory_removed()}</span>{/if}
                 </li>
               {/each}

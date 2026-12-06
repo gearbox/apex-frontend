@@ -1,9 +1,13 @@
 <script lang="ts">
+  import { MoreHorizontal } from '@lucide/svelte';
   import { createMutation, useQueryClient } from '@tanstack/svelte-query';
   import type { components } from '$lib/api/types';
   import ConfirmDialog from '$lib/components/shared/ConfirmDialog.svelte';
+  import ContextMenu from '$lib/components/shared/ContextMenu.svelte';
   import { deleteChatMutationOptions } from '$lib/queries/studioChat';
   import { chatDeleteError } from '$lib/studio/chat/chatErrors';
+  import { componentSession } from '$lib/utils/sessionTracker';
+  import { addToast } from '$lib/stores/toasts';
   import RenameChatDialog from './RenameChatDialog.svelte';
   import * as m from '$paraglide/messages';
 
@@ -18,56 +22,55 @@
   } = $props();
   const queryClient = useQueryClient();
   const remove = createMutation(() => deleteChatMutationOptions(queryClient, chat.id));
-  let menuOpen = $state(false);
+  const sessionTracker = componentSession();
   let renameOpen = $state(false);
   let deleteOpen = $state(false);
   let deleteError = $state('');
 
   async function confirmDelete() {
+    const session = sessionTracker.capture();
     deleteError = '';
     try {
       await remove.mutateAsync();
       deleteOpen = false;
-      ondeleted();
+      if (session.active) ondeleted();
+      else addToast({ type: 'success', message: m.studio_chat_deleted() });
     } catch (error) {
       deleteError = chatDeleteError(error);
     }
   }
+
+  let menuItems = $derived([
+    {
+      label: m.studio_chat_rename(),
+      onclick: () => {
+        renameOpen = true;
+      },
+    },
+    {
+      label: m.studio_chat_delete(),
+      variant: 'danger' as const,
+      onclick: () => {
+        deleteError = '';
+        deleteOpen = true;
+      },
+    },
+  ]);
 </script>
 
 {#if menu}
-  <div class="relative shrink-0">
-    <button
-      type="button"
-      class="rounded-lg p-2 text-text-muted hover:bg-surface-hover hover:text-text"
-      aria-label={m.studio_more_options()}
-      aria-expanded={menuOpen}
-      onclick={() => (menuOpen = !menuOpen)}>⋯</button
-    >
-    {#if menuOpen}
-      <div
-        class="absolute right-0 top-full z-20 mt-1 min-w-36 rounded-xl border border-border bg-surface p-1 shadow-xl"
+  <ContextMenu items={menuItems}>
+    {#snippet children(menu)}
+      <button
+        type="button"
+        class="rounded-lg p-2 text-text-muted hover:bg-surface-hover hover:text-text"
+        aria-label={m.studio_more_options()}
+        aria-haspopup="menu"
+        aria-expanded={menu.expanded}
+        onclick={menu.toggle}><MoreHorizontal size={18} aria-hidden="true" /></button
       >
-        <button
-          type="button"
-          class="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-surface-hover"
-          onclick={() => {
-            menuOpen = false;
-            renameOpen = true;
-          }}>{m.studio_chat_rename()}</button
-        >
-        <button
-          type="button"
-          class="block w-full rounded-lg px-3 py-2 text-left text-sm text-danger hover:bg-surface-hover"
-          onclick={() => {
-            menuOpen = false;
-            deleteError = '';
-            deleteOpen = true;
-          }}>{m.studio_chat_delete()}</button
-        >
-      </div>
-    {/if}
-  </div>
+    {/snippet}
+  </ContextMenu>
 {:else}
   <div class="flex items-center gap-2">
     <button

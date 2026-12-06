@@ -1,17 +1,21 @@
 <script lang="ts">
   import { createInfiniteQuery } from '@tanstack/svelte-query';
   import { page } from '$app/stores';
-  import { chatsInfiniteQueryOptions, isChatFeatureOff } from '$lib/queries/studioChat';
+  import {
+    chatsInfiniteQueryOptions,
+    chatLimitReached,
+    isChatFeatureOff,
+  } from '$lib/queries/studioChat';
   import { appDisplayName } from '$lib/stores/product';
   import ChatList from '$lib/components/studio/chat/ChatList.svelte';
   import { artistInterviewNew } from '$lib/studio/paths';
-  import { CHAT_LIMITS } from '$lib/studio/chat/chatLimits';
+  import { ROUTES } from '$lib/utils/routes';
   import * as m from '$paraglide/messages';
 
   let artistId = $derived($page.params.id ?? '');
   const chats = createInfiniteQuery(() => chatsInfiniteQueryOptions(artistId));
   let items = $derived(chats.data?.pages.flatMap((item) => item.items) ?? []);
-  let reachedLimit = $derived(items.length >= CHAT_LIMITS.chatsPerArtist && !chats.hasNextPage);
+  let reachedLimit = $derived(chatLimitReached(chats.data?.pages, chats.hasNextPage));
   let unavailable = $derived(chats.isError && isChatFeatureOff(chats.error));
 </script>
 
@@ -24,7 +28,7 @@
     class="mx-auto flex min-h-[40vh] max-w-xl flex-col items-center justify-center gap-3 px-5 text-center"
   >
     <h2 class="font-display text-xl font-semibold text-text">{m.studio_chat_unavailable()}</h2>
-    <a href={`/app/artists/${artistId}`} class="font-semibold text-accent"
+    <a href={`${ROUTES.artists}/${encodeURIComponent(artistId)}`} class="font-semibold text-accent"
       >{m.artists_tab_diary()}</a
     >
   </section>

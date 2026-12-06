@@ -242,12 +242,14 @@ describe('EventStreamService — happy path', () => {
 });
 
 describe('EventStreamService — chat event sink', () => {
-  it('forwards guarded chat frames and reconciles on open, poll and visible', async () => {
+  it('forwards guarded chat frames, reconciles on open and visible, and leaves poll to runs', async () => {
     const queryClient = new QueryClient();
     const sink = {
       delta: vi.fn(),
       messageUpdated: vi.fn(),
       reconcile: vi.fn().mockResolvedValue(undefined),
+      start: vi.fn(),
+      dispose: vi.fn(),
     };
     const svc = new EventStreamService({ queryClient, chatSink: sink });
     await svc.connect();
@@ -275,13 +277,28 @@ describe('EventStreamService — chat event sink', () => {
     expect(sink.messageUpdated).toHaveBeenCalledOnce();
 
     (svc as unknown as { pollActiveRuns: () => void }).pollActiveRuns();
-    expect(sink.reconcile).toHaveBeenCalledWith('poll');
+    expect(sink.reconcile).not.toHaveBeenCalledWith('poll');
     const visibility = Object.getOwnPropertyDescriptor(document, 'visibilityState');
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
     document.dispatchEvent(new Event('visibilitychange'));
     expect(sink.reconcile).toHaveBeenCalledWith('visible');
     svc.dispose();
+    expect(sink.dispose).toHaveBeenCalledOnce();
     if (visibility) Object.defineProperty(document, 'visibilityState', visibility);
+  });
+
+  it('starts the chat watchdog and disposes it with the service', () => {
+    const sink = {
+      delta: vi.fn(),
+      messageUpdated: vi.fn(),
+      reconcile: vi.fn().mockResolvedValue(undefined),
+      start: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const svc = new EventStreamService({ queryClient: new QueryClient(), chatSink: sink });
+    expect(sink.start).toHaveBeenCalledOnce();
+    svc.dispose();
+    expect(sink.dispose).toHaveBeenCalledOnce();
   });
 });
 

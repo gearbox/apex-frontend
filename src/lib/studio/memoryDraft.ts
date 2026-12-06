@@ -1,3 +1,6 @@
+import { STUDIO_LIMITS } from './limits';
+import { deriveOneLineTitle } from './text';
+
 export interface MemoryFields {
   title: string;
   body: string;
@@ -11,7 +14,7 @@ export type MemoryFormPayload = MemoryFields;
 
 /** Proposes a one-line diary title from the first non-blank body line. */
 export function deriveMemoryTitle(body: string): string {
-  return deriveOneLineTitle(body, 120);
+  return deriveOneLineTitle(body, STUDIO_LIMITS.memoryTitle);
 }
 
 /** Returns a YYYY-MM-DD date in the user's local time zone. */
@@ -29,4 +32,3 @@ export function formatLocalIsoDate(value: string, locale: string): string {
     new Date(year, month - 1, day),
   );
 }
-import { deriveOneLineTitle } from './text';

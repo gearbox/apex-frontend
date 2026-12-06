@@ -36,6 +36,20 @@ describe('InterviewComposer', () => {
     expect(composer.text).toBe('question');
   });
 
+  it('attachChat replaces the pending snapshot and the retry snapshot', () => {
+    vi.stubGlobal('crypto', { randomUUID: () => 'send-1' });
+    const composer = getInterviewComposer('user', 'new:artist');
+    composer.setText('question');
+    const original = composer.begin()!;
+    const attached = composer.attachChat('chat-1');
+    expect(attached).not.toBe(original);
+    expect(attached).toMatchObject({ chatId: 'chat-1', createdChat: true });
+    expect(composer.pending).toBe(attached);
+    composer.settle('failed');
+    const retry = composer.begin();
+    expect(retry).toBe(attached);
+  });
+
   it('refills only when the user has not typed a draft', () => {
     const composer = getInterviewComposer('user', 'chat-1');
     expect(composer.refill('old question')).toBe(true);

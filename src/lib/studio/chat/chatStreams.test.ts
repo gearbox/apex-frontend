@@ -17,7 +17,12 @@ describe('ChatStreams', () => {
     streams.delta({ chat_id: 'c', message_id: 'm', seq: 1, text: 'a' });
     streams.delta({ chat_id: 'c', message_id: 'm', seq: 1, text: 'duplicate' });
     streams.delta({ chat_id: 'c', message_id: 'm', seq: 2, text: 'b' });
-    expect(streams.view('m')).toEqual({ text: 'ab', broken: false, streaming: true });
+    expect(streams.view('m')).toEqual({
+      text: 'ab',
+      broken: false,
+      terminal: null,
+      streaming: true,
+    });
   });
 
   it.each([
@@ -27,7 +32,7 @@ describe('ChatStreams', () => {
     const streams = new ChatStreams();
     for (const seq of seqs)
       streams.delta({ chat_id: 'c', message_id: 'm', seq, text: String(seq) });
-    expect(streams.view('m')).toEqual({ text: '', broken: true, streaming: false });
+    expect(streams.view('m')).toEqual({ text: '', broken: true, terminal: null, streaming: false });
   });
 
   it('a reconnect breaks partial streams but keeps terminal entries', () => {
@@ -35,7 +40,7 @@ describe('ChatStreams', () => {
     streams.delta({ chat_id: 'c', message_id: 'm', seq: 1, text: 'partial' });
     streams.updated({ chat_id: 'c', message_id: 'done', status: 'complete', revision: 2 });
     streams.markAllBroken();
-    expect(streams.view('m')).toEqual({ text: '', broken: true, streaming: false });
+    expect(streams.view('m')).toEqual({ text: '', broken: true, terminal: null, streaming: false });
     expect(
       streams.updated({ chat_id: 'c', message_id: 'done', status: 'complete', revision: 2 }),
     ).toBe('none');
@@ -46,9 +51,45 @@ describe('ChatStreams', () => {
     expect(streams.updated({ chat_id: 'c', message_id: 'm', status: 'failed', revision: 2 })).toBe(
       'fetch',
     );
-    expect(streams.view('m').broken).toBe(true);
+    expect(streams.view('m').broken).toBe(false);
     streams.settle('m');
-    expect(streams.view('m')).toEqual({ text: '', broken: false, streaming: false });
+    expect(streams.view('m')).toEqual({
+      text: '',
+      broken: false,
+      terminal: null,
+      streaming: false,
+    });
+  });
+
+  it('keeps streamed text when a terminal event arrives', () => {
+    const streams = new ChatStreams();
+    streams.delta({ chat_id: 'c', message_id: 'm', seq: 1, text: 'Whole reply' });
+    expect(
+      streams.updated({ chat_id: 'c', message_id: 'm', status: 'complete', revision: 2 }),
+    ).toBe('fetch');
+    expect(streams.view('m')).toEqual({
+      text: 'Whole reply',
+      broken: false,
+      terminal: 'complete',
+      streaming: false,
+    });
+  });
+
+  it('never mutates a stored entry', () => {
+    vi.useFakeTimers();
+    const streams = new ChatStreams();
+    streams.delta({ chat_id: 'c', message_id: 'm', seq: 1, text: 'first' });
+    const entries = (
+      streams as unknown as {
+        entries: Map<string, Readonly<{ text: string; seq: number; touchedAt: number }>>;
+      }
+    ).entries;
+    const previous = entries.get('m')!;
+    const previousTouchedAt = previous.touchedAt;
+    vi.advanceTimersByTime(1);
+    streams.delta({ chat_id: 'c', message_id: 'm', seq: 2, text: ' second' });
+    expect(entries.get('m')).not.toBe(previous);
+    expect(previous).toMatchObject({ text: 'first', seq: 1, touchedAt: previousTouchedAt });
   });
 
   it('expires untouched entries on the next write', () => {

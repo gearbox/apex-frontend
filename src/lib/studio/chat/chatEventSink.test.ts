@@ -7,9 +7,35 @@ import { makeChatMessage, makeSendOut } from '../../../mocks/factories/chat';
 import { MOCK_BASE_URL as BASE } from '../../../mocks/config';
 import { server } from '../../../mocks/server';
 import { ChatStreams, clearAllChatStreamsForTesting } from './chatStreams.svelte';
-import { createChatEventSink } from './chatEventSink';
+import { createChatEventSink, type ChatClock } from './chatEventSink';
+
+function makeClock() {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  let now = Date.now();
+  const callbacks = new Set<() => void>();
+  const clock: ChatClock = {
+    now: () => now,
+    setInterval(fn) {
+      callbacks.add(fn);
+      return fn;
+    },
+    clearInterval(handle) {
+      callbacks.delete(handle as () => void);
+    },
+  };
+  return {
+    clock,
+    advance(ms: number) {
+      now += ms;
+      vi.setSystemTime(now);
+      for (const callback of callbacks) callback();
+    },
+    callbackCount: () => callbacks.size,
+  };
+}
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   clearAllChatStreamsForTesting();
 });
@@ -21,7 +47,12 @@ describe('chat event sink', () => {
     const sink = createChatEventSink({ queryClient: qc, streams });
     sink.delta({ chat_id: 'chat-1', message_id: 'artist-1', seq: 1, text: 'A live ' });
     mergeSendPair(qc, 'chat-1', makeSendOut('chat-1', {}, { id: 'artist-1' }), true);
-    expect(streams.view('artist-1')).toEqual({ text: 'A live ', broken: false, streaming: true });
+    expect(streams.view('artist-1')).toEqual({
+      text: 'A live ',
+      broken: false,
+      terminal: null,
+      streaming: true,
+    });
     qc.clear();
   });
 
@@ -61,14 +92,19 @@ describe('chat event sink', () => {
       revision: 2,
     });
     await vi.waitFor(() => expect(reads).toBe(1));
-    expect(streams.view(pending.id)).toEqual({ text: '', broken: false, streaming: false });
+    expect(streams.view(pending.id)).toEqual({
+      text: '',
+      broken: false,
+      terminal: null,
+      streaming: false,
+    });
     expect(qc.getQueryData<typeof complete>(studioKeys.chatMessage(pending.id))?.content).toBe(
       'the complete answer',
     );
     qc.clear();
   });
 
-  it('invalidates chat messages and every chat list when an uncached terminal arrives', () => {
+  it('reads an uncached terminal immediately and invalidates chat messages and lists', async () => {
     const qc = new QueryClient();
     const streams = new ChatStreams();
     const invalidate = vi.spyOn(qc, 'invalidateQueries').mockResolvedValue(undefined);
@@ -80,7 +116,7 @@ describe('chat event sink', () => {
       status: 'failed',
       revision: 2,
     });
-    expect(fetchMessage).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(fetchMessage).toHaveBeenCalledOnce());
     expect(invalidate).toHaveBeenCalledWith({ queryKey: studioKeys.chatMessages('chat-1') });
     expect(invalidate).toHaveBeenCalledWith(
       expect.objectContaining({ predicate: expect.any(Function) }),
@@ -88,7 +124,177 @@ describe('chat event sink', () => {
     qc.clear();
   });
 
-  it('reconciles pending messages on connect, poll and visible, and does no empty tick request', async () => {
+  it('retries a failed terminal read with backoff and settles', async () => {
+    const qc = new QueryClient();
+    const streams = new ChatStreams();
+    const pending = makeChatMessage({
+      id: 'artist-pending',
+      chat_id: 'chat-1',
+      role: 'artist',
+      status: 'pending',
+      position: 2,
+      content: '',
+    });
+    const completed = { ...pending, status: 'complete' as const, content: 'finished', revision: 2 };
+    qc.setQueryData(studioKeys.chatMessage(pending.id), pending);
+    const timer = makeClock();
+    let reads = 0;
+    const sink = createChatEventSink({
+      queryClient: qc,
+      streams,
+      clock: timer.clock,
+      fetchMessage: async (id) => {
+        reads += 1;
+        if (reads < 3) throw new Error('temporary read failure');
+        qc.setQueryData(studioKeys.chatMessage(id), completed);
+      },
+    });
+    sink.start();
+    sink.messageUpdated({
+      chat_id: pending.chat_id,
+      message_id: pending.id,
+      status: 'complete',
+      revision: 2,
+    });
+    await vi.waitFor(() => expect(reads).toBe(1));
+    // A duplicate event cannot trigger the retry; the watchdog does.
+    sink.messageUpdated({
+      chat_id: pending.chat_id,
+      message_id: pending.id,
+      status: 'complete',
+      revision: 2,
+    });
+    timer.advance(4_999);
+    expect(reads).toBe(1);
+    timer.advance(1);
+    await vi.waitFor(() => expect(reads).toBe(2));
+    timer.advance(9_999);
+    expect(reads).toBe(2);
+    timer.advance(1);
+    await vi.waitFor(() => expect(reads).toBe(3));
+    expect(streams.view(pending.id).terminal).toBeNull();
+    expect(qc.getQueryData(studioKeys.chatMessage(pending.id))).toEqual(completed);
+    sink.dispose();
+    qc.clear();
+  });
+
+  it('reads a pending reply whose terminal event was lost after 10 s of silence while connected', async () => {
+    const qc = new QueryClient();
+    const streams = new ChatStreams();
+    const pending = makeChatMessage({
+      id: 'artist-lost-terminal',
+      chat_id: 'chat-1',
+      role: 'artist',
+      status: 'pending',
+      position: 2,
+      content: '',
+    });
+    qc.setQueryData(studioKeys.chatMessage(pending.id), pending);
+    streams.delta({ chat_id: pending.chat_id, message_id: pending.id, seq: 1, text: 'partial' });
+    const timer = makeClock();
+    const fetchMessage = vi.fn(async (id: string) => {
+      qc.setQueryData(studioKeys.chatMessage(id), {
+        ...pending,
+        status: 'complete',
+        content: 'finished',
+        revision: 2,
+      });
+    });
+    const sink = createChatEventSink({
+      queryClient: qc,
+      streams,
+      clock: timer.clock,
+      fetchMessage,
+    });
+    sink.start();
+    timer.advance(10_000 - 1);
+    expect(fetchMessage).not.toHaveBeenCalled();
+    timer.advance(1);
+    await vi.waitFor(() => expect(fetchMessage).toHaveBeenCalledOnce());
+    expect(qc.getQueryData<{ status: string }>(studioKeys.chatMessage(pending.id))?.status).toBe(
+      'complete',
+    );
+    sink.dispose();
+    qc.clear();
+  });
+
+  it('does not read a reply that is still streaming', async () => {
+    const qc = new QueryClient();
+    const streams = new ChatStreams();
+    const pending = makeChatMessage({
+      id: 'artist-active',
+      chat_id: 'chat-1',
+      role: 'artist',
+      status: 'pending',
+      position: 2,
+      content: '',
+    });
+    qc.setQueryData(studioKeys.chatMessage(pending.id), pending);
+    streams.delta({ chat_id: pending.chat_id, message_id: pending.id, seq: 1, text: 'part one' });
+    const timer = makeClock();
+    const fetchMessage = vi.fn().mockResolvedValue(undefined);
+    const sink = createChatEventSink({
+      queryClient: qc,
+      streams,
+      clock: timer.clock,
+      fetchMessage,
+    });
+    sink.start();
+    timer.advance(10_000 - 1);
+    streams.delta({ chat_id: pending.chat_id, message_id: pending.id, seq: 2, text: ' part two' });
+    timer.advance(10_000 - 1);
+    expect(fetchMessage).not.toHaveBeenCalled();
+    sink.dispose();
+    qc.clear();
+  });
+
+  it('a tick with nothing due sends no request', async () => {
+    const qc = new QueryClient();
+    const timer = makeClock();
+    const fetchMessage = vi.fn().mockResolvedValue(undefined);
+    const sink = createChatEventSink({
+      queryClient: qc,
+      streams: new ChatStreams(),
+      clock: timer.clock,
+      fetchMessage,
+    });
+    sink.start();
+    timer.advance(5_000 * 12);
+    expect(fetchMessage).not.toHaveBeenCalled();
+    sink.dispose();
+    qc.clear();
+  });
+
+  it('dispose stops the watchdog', async () => {
+    const qc = new QueryClient();
+    const pending = makeChatMessage({
+      id: 'artist-dispose',
+      chat_id: 'chat-1',
+      role: 'artist',
+      status: 'pending',
+      position: 2,
+      content: '',
+    });
+    qc.setQueryData(studioKeys.chatMessage(pending.id), pending);
+    const streams = new ChatStreams();
+    const timer = makeClock();
+    const fetchMessage = vi.fn().mockResolvedValue(undefined);
+    const sink = createChatEventSink({
+      queryClient: qc,
+      streams,
+      clock: timer.clock,
+      fetchMessage,
+    });
+    sink.start();
+    expect(timer.callbackCount()).toBe(1);
+    sink.dispose();
+    timer.advance(5_000 * 12);
+    expect(fetchMessage).not.toHaveBeenCalled();
+    expect(timer.callbackCount()).toBe(0);
+    qc.clear();
+  });
+
+  it('reconciles pending replies immediately on connect and visible', async () => {
     const qc = new QueryClient();
     const streams = new ChatStreams();
     const pending = makeChatMessage({
@@ -112,12 +318,17 @@ describe('chat event sink', () => {
       }),
     );
     const sink = createChatEventSink({ queryClient: qc, streams });
-    await sink.reconcile('poll');
+    await sink.reconcile('connected');
     expect(reads).toBe(0);
     qc.setQueryData(studioKeys.chatMessage(pending.id), pending);
     streams.delta({ chat_id: pending.chat_id, message_id: pending.id, seq: 1, text: 'partial' });
-    await sink.reconcile('connected');
-    expect(streams.view(pending.id)).toEqual({ text: '', broken: false, streaming: false });
+    await sink.reconcile('visible');
+    expect(streams.view(pending.id)).toEqual({
+      text: '',
+      broken: false,
+      terminal: null,
+      streaming: false,
+    });
     expect(reads).toBe(1);
     qc.setQueryData(studioKeys.chatMessage(pending.id), pending);
     await sink.reconcile('visible');

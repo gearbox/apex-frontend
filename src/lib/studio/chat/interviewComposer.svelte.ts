@@ -1,18 +1,19 @@
 import { messageLength, normalizeMessage } from './chatText';
+import { CHAT_LIMITS } from './chatLimits';
 
 export type ComposerKey = `new:${string}` | string;
 
 interface PendingSend {
-  clientMessageId: string;
-  raw: string;
-  content: string;
-  chatId: string | null;
-  createdChat: boolean;
+  readonly clientMessageId: string;
+  readonly raw: string;
+  readonly content: string;
+  readonly chatId: string | null;
+  readonly createdChat: boolean;
 }
 
 export class InterviewComposer {
   text = $state('');
-  pending = $state<PendingSend | null>(null);
+  pending = $state.raw<PendingSend | null>(null);
   error = $state('');
   private retrySnapshot: PendingSend | null = null;
 
@@ -20,7 +21,7 @@ export class InterviewComposer {
     if (this.pending) return null;
     const raw = this.text;
     const content = normalizeMessage(raw);
-    if (!content || messageLength(raw) > 4000) return null;
+    if (!content || messageLength(raw) > CHAT_LIMITS.message) return null;
     const snapshot =
       this.retrySnapshot?.raw === raw
         ? this.retrySnapshot
@@ -48,6 +49,15 @@ export class InterviewComposer {
       this.retrySnapshot = snapshot;
     }
     this.pending = null;
+  }
+
+  attachChat(chatId: string): PendingSend {
+    const current = this.pending;
+    if (!current) throw new Error('Cannot attach a chat without a pending send.');
+    const attached = { ...current, chatId, createdChat: true };
+    this.pending = attached;
+    if (this.retrySnapshot === current) this.retrySnapshot = attached;
+    return attached;
   }
 
   setText(value: string): void {

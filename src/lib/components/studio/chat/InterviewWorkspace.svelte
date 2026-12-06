@@ -8,6 +8,7 @@
   import {
     chatQueryOptions,
     chatsInfiniteQueryOptions,
+    chatLimitReached,
     isChatFeatureOff,
   } from '$lib/queries/studioChat';
   import { ApiRequestError } from '$lib/api/errors';
@@ -47,9 +48,7 @@
     (chatId !== null && isChatFeatureOff(chat.error)) ||
       (chats.isError && isChatFeatureOff(chats.error)),
   );
-  let reachedLimit = $derived(
-    (chats.data?.pages.flatMap((page) => page.items).length ?? 0) >= 50 && !chats.hasNextPage,
-  );
+  let reachedLimit = $derived(chatLimitReached(chats.data?.pages, chats.hasNextPage));
 
   function deleted(): void {
     void goto(artistInterview(artistId));
@@ -87,7 +86,7 @@
     class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center"
     role="alert"
   >
-    <h1 class="font-display text-2xl font-semibold text-text">{m.studio_chat_send_error()}</h1>
+    <h1 class="font-display text-2xl font-semibold text-text">{m.studio_chat_load_error()}</h1>
     <button class="font-semibold text-accent" onclick={() => void chat.refetch()}
       >{m.common_retry()}</button
     >

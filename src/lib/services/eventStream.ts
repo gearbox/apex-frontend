@@ -138,7 +138,10 @@ export class EventStreamService {
             delta: () => undefined,
             messageUpdated: () => undefined,
             reconcile: async () => undefined,
+            start: () => undefined,
+            dispose: () => undefined,
           });
+    this.chatSink.start();
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', this.onVisibilityChange);
     }
@@ -194,6 +197,7 @@ export class EventStreamService {
     this.stopAnnouncingSunoGenerations();
     this.stopWatchingStatus();
     this.stopActiveRunPoll();
+    this.chatSink.dispose();
     this.disconnect();
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.onVisibilityChange);
@@ -221,7 +225,6 @@ export class EventStreamService {
     if (this.userId !== null && getCurrentUser()?.id !== this.userId) return;
     void refetchActiveRuns(this.queryClient);
     void refetchActiveSunoGenerations(this.queryClient);
-    void this.chatSink.reconcile('poll');
   }
 
   private beginConnection(): ConnectionIdentity {

@@ -6,6 +6,7 @@
   import { renameChatMutationOptions } from '$lib/queries/studioChat';
   import { chatRenameError } from '$lib/studio/chat/chatErrors';
   import { codePointLength } from '$lib/studio/text';
+  import { CHAT_LIMITS } from '$lib/studio/chat/chatLimits';
   import { normalizeText } from '$lib/studio/normalize';
   import * as m from '$paraglide/messages';
 
@@ -21,7 +22,7 @@
   async function save(event: SubmitEvent) {
     event.preventDefault();
     const normalized = normalizeText(title);
-    if (!normalized || codePointLength(normalized) > 120) {
+    if (!normalized || codePointLength(normalized) > CHAT_LIMITS.title) {
       error = normalized ? m.studio_chat_title_too_long() : m.studio_chat_title_invalid();
       return;
     }

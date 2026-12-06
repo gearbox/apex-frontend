@@ -28,7 +28,7 @@ const MAX_ENTRIES = 32;
 const EXPIRY_MS = 10 * 60_000;
 
 export class ChatStreams {
-  private readonly entries = new SvelteMap<string, StreamEntry>();
+  private readonly entries = new SvelteMap<string, Readonly<StreamEntry>>();
   version = $state(0);
 
   delta(payload: ChatStreamDelta): void {
@@ -49,19 +49,25 @@ export class ChatStreams {
       this.version += 1;
       return;
     }
-    entry.touchedAt = now;
-    if (entry.terminal || entry.broken || payload.chat_id !== entry.chatId) return;
-    if (payload.seq <= entry.seq) return;
+    if (entry.terminal || entry.broken || payload.chat_id !== entry.chatId) {
+      this.entries.set(payload.message_id, { ...entry, touchedAt: now });
+      return;
+    }
+    if (payload.seq <= entry.seq) {
+      this.entries.set(payload.message_id, { ...entry, touchedAt: now });
+      return;
+    }
     if (payload.seq === entry.seq + 1) {
-      entry.seq = payload.seq;
-      entry.text += payload.text;
-      this.entries.set(payload.message_id, entry);
+      this.entries.set(payload.message_id, {
+        ...entry,
+        seq: payload.seq,
+        text: entry.text + payload.text,
+        touchedAt: now,
+      });
       this.version += 1;
       return;
     }
-    entry.broken = true;
-    entry.text = '';
-    this.entries.set(payload.message_id, entry);
+    this.entries.set(payload.message_id, { ...entry, broken: true, text: '', touchedAt: now });
     this.version += 1;
   }
 
@@ -82,17 +88,13 @@ export class ChatStreams {
       };
     }
     if (payload.chat_id !== entry.chatId || payload.revision <= entry.revision) return 'none';
-    entry.revision = payload.revision;
-    entry.touchedAt = now;
+    const updated = { ...entry, revision: payload.revision, touchedAt: now };
     if (payload.status === 'complete' || payload.status === 'failed') {
-      entry.terminal = payload.status;
-      entry.text = '';
-      entry.broken = true;
-      this.entries.set(payload.message_id, entry);
+      this.entries.set(payload.message_id, { ...updated, terminal: payload.status });
       this.version += 1;
       return 'fetch';
     }
-    this.entries.set(payload.message_id, entry);
+    this.entries.set(payload.message_id, updated);
     this.version += 1;
     return 'none';
   }
@@ -109,10 +111,30 @@ export class ChatStreams {
     if (this.entries.delete(messageId)) this.version += 1;
   }
 
-  view(messageId: string): { text: string; broken: boolean; streaming: boolean } {
+  view(messageId: string): {
+    text: string;
+    broken: boolean;
+    terminal: 'complete' | 'failed' | null;
+    streaming: boolean;
+  } {
     const entry = this.entries.get(messageId);
-    if (!entry) return { text: '', broken: false, streaming: false };
-    return { text: entry.text, broken: entry.broken, streaming: entry.seq > 0 && !entry.broken };
+    if (!entry) return { text: '', broken: false, terminal: null, streaming: false };
+    return {
+      text: entry.text,
+      broken: entry.broken,
+      terminal: entry.terminal,
+      streaming: entry.seq > 0 && !entry.broken && !entry.terminal,
+    };
+  }
+
+  lastActivity(messageId: string): number | undefined {
+    return this.entries.get(messageId)?.touchedAt;
+  }
+
+  terminalMessageIds(): string[] {
+    return [...this.entries.entries()]
+      .filter(([, entry]) => entry.terminal !== null)
+      .map(([id]) => id);
   }
 
   dropChat(chatId: string): void {

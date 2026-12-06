@@ -239,7 +239,7 @@ test.describe('Artist interview', () => {
     await expect(page.getByRole('link', { name: 'Interview' })).toBeVisible();
   });
 
-  test('first send creates a chat, shows typing, then recovers the complete reply by poll @cross-browser', async ({
+  test('first send creates a chat, shows typing, then recovers the complete reply by watchdog @cross-browser', async ({
     authenticatedPage: page,
   }) => {
     await page.clock.install();
@@ -252,7 +252,7 @@ test.describe('Artist interview', () => {
     await expect(page).toHaveURL(/\/interview\/chat-interview-1$/u);
     await expect(page.getByRole('log').getByText('Why did you leave?')).toBeVisible();
     await expect(page.getByLabel('Writing a reply…')).toBeVisible();
-    await page.clock.runFor(15_000);
+    await page.clock.runFor(25_000);
     await expect(page.getByText('I remember the small room and the rain.')).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: 'Why did you leave?' })).toBeVisible();
   });

@@ -10,6 +10,7 @@ import { MOCK_BASE_URL as BASE } from '../../mocks/config';
 import { studioKeys, studioScopes } from './studio';
 import {
   applyMessage,
+  chatLimitReached,
   chatKeys,
   chatMessagesInfiniteQueryOptions,
   chatsInfiniteQueryOptions,
@@ -51,6 +52,16 @@ afterEach(() => {
 });
 
 describe('studio chat queries and cache', () => {
+  it('computes the chat limit from all cached pages once', () => {
+    const pages = [
+      { items: Array.from({ length: 30 }, (_, index) => makeChat({ id: `chat-${index}` })) },
+      { items: Array.from({ length: 20 }, (_, index) => makeChat({ id: `chat-${index + 30}` })) },
+    ];
+    expect(chatLimitReached(pages, false)).toBe(true);
+    expect(chatLimitReached(pages, true)).toBe(false);
+    expect(chatLimitReached([{ items: pages[0]!.items.slice(0, 29) }], false)).toBe(false);
+  });
+
   it('uses stable artist, chat and message query keys', () => {
     expect(chatKeys.chats('artist-1')).toEqual([...studioKeys.artist('artist-1'), 'chats']);
     expect(chatKeys.chat('chat-1')).toEqual([...studioKeys.all, 'chat', 'chat-1']);

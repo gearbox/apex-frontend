@@ -36,10 +36,14 @@ describe('sendInterviewMessage', () => {
     });
     expect(createChat).toHaveBeenCalledOnce();
     expect(createChat).toHaveBeenCalledWith('Why did you leave?');
-    expect(sendMessage).toHaveBeenCalledWith('chat-1', {
-      client_message_id: 'idempotency-1',
-      content: 'Why did you leave?',
-    });
+    expect(sendMessage).toHaveBeenCalledWith(
+      'chat-1',
+      {
+        client_message_id: 'idempotency-1',
+        content: 'Why did you leave?',
+      },
+      { createdChat: true },
+    );
     expect(composer.text).toBe('');
     expect(onChatCreated).toHaveBeenCalledWith(chat);
   });
@@ -68,6 +72,57 @@ describe('sendInterviewMessage', () => {
       ['chat-1', 'retry-id'],
       ['chat-1', 'retry-id'],
     ]);
+  });
+
+  it('creates once even when the UI read pending.chatId before creation', async () => {
+    vi.stubGlobal('crypto', { randomUUID: () => 'early-read-id' });
+    const composer = getInterviewComposer('u', 'new:a');
+    composer.setText('same question');
+    const chat = makeChat({ id: 'chat-once' });
+    let resolveCreate!: (chat: ReturnType<typeof makeChat>) => void;
+    const createChat = vi.fn(
+      () => new Promise<ReturnType<typeof makeChat>>((resolve) => (resolveCreate = resolve)),
+    );
+    const sendMessage = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(undefined);
+    const deps = {
+      artistId: 'a',
+      createChat,
+      sendMessage,
+      onChatCreated: vi.fn(),
+      isCurrent: () => true,
+      notify: vi.fn(),
+    };
+    const firstAttempt = sendInterviewMessage(composer, deps);
+    expect(composer.pending?.chatId).toBeNull();
+    resolveCreate(chat);
+    await firstAttempt;
+    await sendInterviewMessage(composer, deps);
+    expect(createChat).toHaveBeenCalledOnce();
+    expect(
+      sendMessage.mock.calls.map(([id, body, options]) => [id, body.client_message_id, options]),
+    ).toEqual([
+      ['chat-once', 'early-read-id', { createdChat: true }],
+      ['chat-once', 'early-read-id', { createdChat: true }],
+    ]);
+  });
+
+  it('passes createdChat explicitly to sendMessage', async () => {
+    vi.stubGlobal('crypto', { randomUUID: () => 'created-flag' });
+    const composer = getInterviewComposer('u', 'new:a');
+    composer.setText('question');
+    const sendMessage = vi.fn().mockResolvedValue(undefined);
+    await sendInterviewMessage(composer, {
+      artistId: 'a',
+      createChat: vi.fn().mockResolvedValue(makeChat({ id: 'chat-flag' })),
+      sendMessage,
+      onChatCreated: vi.fn(),
+      isCurrent: () => true,
+      notify: vi.fn(),
+    });
+    expect(sendMessage.mock.calls[0]?.[2]).toEqual({ createdChat: true });
   });
 
   it('editing after a failed send starts a new user action', async () => {

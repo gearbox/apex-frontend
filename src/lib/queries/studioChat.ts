@@ -3,6 +3,7 @@ import apiClient from '$lib/api/client';
 import { ApiRequestError, isPlainNotFound, parseApiError } from '$lib/api/errors';
 import type { components } from '$lib/api/types';
 import { dropChatStreamsForChat } from '$lib/studio/chat/chatStreams.svelte';
+import { CHAT_LIMITS } from '$lib/studio/chat/chatLimits';
 import { studioKeys, studioScopes } from './studio';
 
 type Chat = components['schemas']['ChatOut'];
@@ -34,7 +35,12 @@ export function chatsInfiniteQueryOptions(artistId: string) {
     queryFn: async ({ pageParam }: { pageParam: string | null }) => {
       const { data, error, response } = await apiClient.GET(
         '/v1/studio/artists/{artist_id}/chats',
-        { params: { path: { artist_id: artistId }, query: { limit: 30, cursor: pageParam } } },
+        {
+          params: {
+            path: { artist_id: artistId },
+            query: { limit: CHAT_LIMITS.pageSize, cursor: pageParam },
+          },
+        },
       );
       if (error) throw new ApiRequestError(parseApiError(error, response.status));
       return data;
@@ -79,7 +85,10 @@ export function chatMessagesInfiniteQueryOptions(chatId: string) {
     retry: (failureCount: number, error: unknown) => !isNotFound(error) && failureCount < 2,
     queryFn: async ({ pageParam }: { pageParam: number | null }) => {
       const { data, error, response } = await apiClient.GET('/v1/studio/chats/{chat_id}/messages', {
-        params: { path: { chat_id: chatId }, query: { limit: 30, before: pageParam } },
+        params: {
+          path: { chat_id: chatId },
+          query: { limit: CHAT_LIMITS.pageSize, before: pageParam },
+        },
       });
       if (error) throw new ApiRequestError(parseApiError(error, response.status));
       return data;
@@ -154,7 +163,7 @@ export function mergeSendPair(
   if (!qc.getQueryData<MessagePages>(key) && createdChat) {
     const items = [pair.artist_message, pair.user_message].sort((a, b) => b.position - a.position);
     qc.setQueryData<MessagePages>(key, {
-      pages: [{ items, has_more: false, next_cursor: null, limit: 30 }],
+      pages: [{ items, has_more: false, next_cursor: null, limit: CHAT_LIMITS.pageSize }],
       pageParams: [null],
     });
   } else if (!createdChat) {
@@ -193,6 +202,16 @@ export function pendingArtistMessages(qc: QueryClient): string[] {
     }
   }
   return [...found];
+}
+
+export function chatLimitReached(
+  pages: readonly { items: readonly Chat[] }[] | undefined,
+  hasNextPage: boolean,
+): boolean {
+  return (
+    (pages?.reduce((count, page) => count + page.items.length, 0) ?? 0) >=
+      CHAT_LIMITS.chatsPerArtist && !hasNextPage
+  );
 }
 
 export async function refetchPendingChatMessages(qc: QueryClient): Promise<void> {

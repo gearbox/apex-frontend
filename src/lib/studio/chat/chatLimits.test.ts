@@ -9,6 +9,7 @@ describe('CHAT_LIMITS', () => {
       chatsPerArtist: 50,
       messagesPerChat: 200,
       pageSize: 30,
+      counterFrom: 3600,
     });
   });
 });

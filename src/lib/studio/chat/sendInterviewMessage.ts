@@ -11,7 +11,11 @@ interface SendDeps {
   artistId: string;
   chatId?: string | null;
   createChat: (title: string) => Promise<Chat>;
-  sendMessage: (chatId: string, body: MessageCreate) => Promise<unknown>;
+  sendMessage: (
+    chatId: string,
+    body: MessageCreate,
+    options: { createdChat: boolean },
+  ) => Promise<unknown>;
   onChatCreated: (chat: Chat) => void;
   isCurrent: () => boolean;
   notify: (message: string) => void;
@@ -22,21 +26,26 @@ export async function sendInterviewMessage(
   composer: InterviewComposer,
   deps: SendDeps,
 ): Promise<void> {
-  const snap = composer.begin(deps.chatId ?? null);
+  let snap = composer.begin(deps.chatId ?? null);
   if (!snap) return;
   let chatTitle = deps.chatTitle ?? '';
+  let chatId = snap.chatId;
   try {
-    if (snap.chatId === null) {
+    if (chatId === null) {
       const chat = await deps.createChat(deriveChatTitle(snap.raw));
-      snap.chatId = chat.id;
-      snap.createdChat = true;
+      snap = composer.attachChat(chat.id);
+      chatId = chat.id;
       chatTitle = chat.title;
       deps.onChatCreated(chat);
     }
-    await deps.sendMessage(snap.chatId, {
-      client_message_id: snap.clientMessageId,
-      content: snap.content,
-    });
+    await deps.sendMessage(
+      chatId,
+      {
+        client_message_id: snap.clientMessageId,
+        content: snap.content,
+      },
+      { createdChat: snap.createdChat },
+    );
     composer.settle('accepted');
   } catch (error) {
     const message = chatSendError(error);

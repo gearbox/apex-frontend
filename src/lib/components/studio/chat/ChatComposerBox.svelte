@@ -43,17 +43,13 @@
   const createChat = createMutation(() => createChatMutationOptions(queryClient, artistId));
   const controlId = $props.id();
   let length = $derived(messageLength(composer.text));
-  let counterVisible = $derived(length > 3600);
+  let counterVisible = $derived(length > CHAT_LIMITS.counterFrom);
   let overLimit = $derived(length > CHAT_LIMITS.message);
   let full = $derived((chat?.message_count ?? 0) >= CHAT_LIMITS.messagesPerChat);
+  let sendPending = $derived(composer.pending !== null);
   let error = $derived(composer.error || (overLimit ? m.studio_chat_message_too_long() : ''));
   let disabled = $derived(
-    composer.pending !== null ||
-      isReplyPending(messages) ||
-      length === 0 ||
-      overLimit ||
-      full ||
-      !userId,
+    sendPending || isReplyPending(messages) || length === 0 || overLimit || full || !userId,
   );
   let described = $derived(
     describedBy(
@@ -73,8 +69,8 @@
       artistId,
       chatId,
       createChat: (title) => createChat.mutateAsync(title),
-      sendMessage: (id, body) =>
-        sendChatMessage(queryClient, id, body, composer.pending?.createdChat ?? false),
+      sendMessage: (id, body, { createdChat }) =>
+        sendChatMessage(queryClient, id, body, createdChat),
       onChatCreated: (created) => {
         createdChatId = created.id;
         rekeyInterviewComposer(userId, `new:${artistId}`, created.id);
@@ -104,7 +100,6 @@
   }
 
   function onKeydown(event: KeyboardEvent): void {
-    if (navigator.maxTouchPoints > 0) return;
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
       submit();
@@ -154,7 +149,7 @@
         class="min-h-12 rounded-2xl bg-accent px-5 py-3 text-sm font-semibold text-bg disabled:cursor-not-allowed disabled:opacity-50"
         aria-label={m.studio_chat_send()}
         {disabled}
-        onclick={submit}>{composer.pending ? m.studio_chat_sending() : m.studio_chat_send()}</button
+        onclick={submit}>{sendPending ? m.studio_chat_sending() : m.studio_chat_send()}</button
       >
     </div>
     {#if error}<p id={`${controlId}-error`} role="alert" class="mt-2 text-sm text-danger">
@@ -165,7 +160,7 @@
         >{m.studio_run_go_to_billing()}</a
       >
     {/if}
-    {#if composer.pending || isReplyPending(messages)}
+    {#if sendPending || isReplyPending(messages)}
       <p class="mt-2 text-center text-xs text-text-muted" role="status">
         {m.studio_chat_sending()}
       </p>

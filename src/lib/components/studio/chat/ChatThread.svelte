@@ -37,7 +37,12 @@
   const announced = new Set<string>();
   let lastNewestPosition = 0;
   let lastStreamVersion = -1;
-  let streams = $derived($currentUser?.id ? getChatStreams($currentUser.id) : null);
+  let streams = $derived($currentUser?.id ? getChatStreams($currentUser.id) : undefined);
+
+  function announce(text: string): void {
+    announcement = '';
+    void tick().then(() => (announcement = text));
+  }
 
   function onScroll(): void {
     if (!scrollArea) return;
@@ -85,10 +90,11 @@
         !announced.has(message.id)
       ) {
         announced.add(message.id);
-        announcement =
+        announce(
           message.status === 'complete'
             ? m.studio_chat_reply_ready()
-            : replyFailureMessage(message.error_code);
+            : replyFailureMessage(message.error_code),
+        );
       }
     }
     lastNewestPosition = Math.max(lastNewestPosition, newestPosition);
@@ -110,7 +116,7 @@
       class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center"
       role="alert"
     >
-      <p class="text-sm text-text-muted">{m.studio_chat_send_error()}</p>
+      <p class="text-sm text-text-muted">{m.studio_chat_load_error()}</p>
       <button class="font-semibold text-accent" onclick={() => void messagesQuery.refetch()}
         >{m.common_retry()}</button
       >
@@ -150,19 +156,21 @@
         </div>
       {/if}
       <div role="log" aria-live="off" class="mx-auto flex max-w-3xl flex-col gap-3">
-        {#each messages as message, index (message.id)}
-          <ChatMessageBubble
-            {message}
-            {artistId}
-            question={message.role === 'artist'
-              ? messages[index - 1]?.role === 'user'
-                ? messages[index - 1].content
-                : ''
-              : ''}
-            {composer}
-            streams={streams ?? getChatStreams('anonymous')}
-          />
-        {/each}
+        {#if streams}
+          {#each messages as message, index (message.id)}
+            <ChatMessageBubble
+              {message}
+              {artistId}
+              question={message.role === 'artist'
+                ? messages[index - 1]?.role === 'user'
+                  ? messages[index - 1].content
+                  : ''
+                : ''}
+              {composer}
+              {streams}
+            />
+          {/each}
+        {/if}
       </div>
     </div>
     {#if showNewReply}
