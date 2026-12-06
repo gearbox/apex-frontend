@@ -88,6 +88,7 @@
   "studio_chat_sending": "Sending…",
   "studio_chat_replace": "Replace",
   "studio_chat_counter": "{count} / {max}",
+  "studio_chat_too_long": "Your question is longer than 4,000 characters.",
   "studio_chat_privacy_note": "Your messages, the artist's profile and memories, and its lyrics are sent to our AI provider to write the reply. Nothing else leaves {brand}.",
   "studio_chat_price_note": "Each reply uses your tokens. Refunded in full if it fails.",
   "studio_chat_rename": "Rename",

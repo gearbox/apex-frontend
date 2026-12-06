@@ -94,6 +94,13 @@ export function createChatEventSink(deps: {
     }
   }
 
+  function isTerminal(id: string): boolean {
+    const status = deps.queryClient.getQueryData<{ status?: string }>(
+      studioKeys.chatMessage(id),
+    )?.status;
+    return status === 'complete' || status === 'failed';
+  }
+
   async function readMessage(id: string): Promise<void> {
     if (disposed) return;
     if (inFlight.has(id)) {
@@ -105,10 +112,7 @@ export function createChatEventSink(deps: {
     inFlight.add(id);
     try {
       await fetchMessage(id);
-      const message = deps.queryClient.getQueryData<{ status?: string }>(
-        studioKeys.chatMessage(id),
-      );
-      if (message?.status === 'complete' || message?.status === 'failed') {
+      if (isTerminal(id)) {
         deps.streams.settle(id);
         pendingReads.delete(id);
       } else {
@@ -124,7 +128,7 @@ export function createChatEventSink(deps: {
       read.nextAttemptAt = now + delay;
     } finally {
       inFlight.delete(id);
-      if (!disposed && rereadAfterFlight.delete(id)) void readMessage(id);
+      if (!disposed && rereadAfterFlight.delete(id) && !isTerminal(id)) void readMessage(id);
     }
   }
 
@@ -145,6 +149,7 @@ export function createChatEventSink(deps: {
       }
 
       const due = [...new Set([...pending, ...terminal])].filter((id) => {
+        if (inFlight.has(id)) return false;
         const read = pendingReads.get(id);
         if (!read || now < read.nextAttemptAt) return false;
         const lastActivity = Math.max(read.firstSeenAt, deps.streams.lastActivity(id) ?? 0);

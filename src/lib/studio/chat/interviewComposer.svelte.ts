@@ -15,6 +15,7 @@ export class InterviewComposer {
   text = $state('');
   pending = $state.raw<PendingSend | null>(null);
   error = $state('');
+  needsTopUp = $state(false);
   private retrySnapshot: PendingSend | null = null;
 
   begin(chatId: string | null = null): PendingSend | null {
@@ -35,6 +36,7 @@ export class InterviewComposer {
     this.retrySnapshot = snapshot;
     this.pending = snapshot;
     this.error = '';
+    this.needsTopUp = false;
     return snapshot;
   }
 
@@ -45,6 +47,7 @@ export class InterviewComposer {
       if (this.text === snapshot.raw) this.text = '';
       this.retrySnapshot = null;
       this.error = '';
+      this.needsTopUp = false;
     } else {
       this.retrySnapshot = snapshot;
     }
@@ -63,6 +66,7 @@ export class InterviewComposer {
   setText(value: string): void {
     this.text = value;
     this.error = '';
+    this.needsTopUp = false;
     if (this.retrySnapshot && this.retrySnapshot.raw !== value) this.retrySnapshot = null;
   }
 

@@ -224,6 +224,18 @@ async function wireInterviewApi(
   };
 }
 
+async function openChatAction(page: Page, label: 'Rename' | 'Delete'): Promise<void> {
+  const moreOptions = page
+    .locator('header[class~="md:hidden"]')
+    .getByRole('button', { name: 'More' });
+  if (await moreOptions.isVisible()) {
+    await moreOptions.click();
+    await page.getByRole('menuitem', { name: label }).click();
+  } else {
+    await page.getByRole('button', { name: label }).first().click();
+  }
+}
+
 test.describe('Artist interview', () => {
   test('tab is hidden when chat is off and appears when chat list is available', async ({
     authenticatedPage: page,
@@ -279,26 +291,59 @@ test.describe('Artist interview', () => {
       id: 'chat-history',
       artist_id: artist.id,
       title: 'Old stories',
-      message_count: 4,
+      message_count: 10,
     });
-    const older = [makeMessage(chat.id, { id: 'oldest', position: 1, content: 'The first story' })];
-    const newer = [
-      makeMessage(chat.id, { id: 'new-user', position: 3, content: 'Another question' }),
+    const older = [
+      makeMessage(chat.id, { id: 'oldest', position: 1, content: 'The first story' }),
       makeMessage(chat.id, {
-        id: 'new-artist',
-        position: 4,
+        id: 'oldest-reply',
+        position: 2,
         role: 'artist',
         status: 'complete',
-        content: 'Another answer',
+        content: 'The first reply',
       }),
     ];
+    const newer = Array.from({ length: 4 }, (_, index) => {
+      const position = 3 + index * 2;
+      return [
+        makeMessage(chat.id, {
+          id: `recent-question-${index}`,
+          position,
+          content: `Recent question ${index + 1}. ${'The memory keeps returning. '.repeat(8)}`,
+        }),
+        makeMessage(chat.id, {
+          id: `recent-reply-${index}`,
+          position: position + 1,
+          role: 'artist',
+          status: 'complete',
+          content: `Recent reply ${index + 1}. ${'I remember the room in detail. '.repeat(8)}`,
+        }),
+      ];
+    }).flat();
     const state = await wireInterviewApi(page, { messagePages: [newer, older] });
     state.chats.set(chat.id, chat);
     state.messages.set(chat.id, [...older, ...newer]);
     await page.goto(`/app/artists/${artist.id}/interview/${chat.id}`);
-    await expect(page.getByRole('button', { name: 'Show earlier messages' })).toBeVisible();
-    await page.getByRole('button', { name: 'Show earlier messages' }).click();
+    const showEarlier = page.getByRole('button', { name: 'Show earlier messages' });
+    await expect(showEarlier).toBeVisible();
+    await showEarlier.scrollIntoViewIfNeeded();
+    const firstMessage = page
+      .getByRole('log')
+      .locator('article')
+      .filter({ hasText: 'Recent question 1.' })
+      .first();
+    const firstMessageY = (await firstMessage.boundingBox())?.y;
+    expect(firstMessageY).toBeDefined();
+    await showEarlier.click();
     await expect(page.getByText('The first story')).toBeVisible();
+    await expect
+      .poll(async () => {
+        const y = (await firstMessage.boundingBox())?.y;
+        return y === undefined || firstMessageY === undefined
+          ? Number.POSITIVE_INFINITY
+          : Math.abs(y - firstMessageY);
+      })
+      .toBeLessThanOrEqual(4);
   });
 
   test('rename and delete handle chat_busy, then return to the list', async ({
@@ -309,11 +354,11 @@ test.describe('Artist interview', () => {
     state.chats.set(chat.id, chat);
     state.setDeleteBusyOnce();
     await page.goto(`/app/artists/${artist.id}/interview/${chat.id}`);
-    await page.getByRole('button', { name: 'Rename' }).first().click();
+    await openChatAction(page, 'Rename');
     await page.getByLabel('Title').fill('After rename');
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByRole('heading', { name: 'After rename' })).toBeVisible();
-    await page.getByRole('button', { name: 'Delete' }).first().click();
+    await openChatAction(page, 'Delete');
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: 'Delete' }).click();
     await expect(dialog.getByRole('alert')).toContainText('finishing a reply');

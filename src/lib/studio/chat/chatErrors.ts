@@ -6,6 +6,10 @@ function apiError(error: unknown): ApiRequestError | undefined {
   return error instanceof ApiRequestError ? error : undefined;
 }
 
+export function isNotEnoughTokens(error: unknown): boolean {
+  return apiError(error)?.status_code === 402;
+}
+
 function issueCode(error: ApiRequestError, path: string): string | undefined {
   const detail = error.detail;
   if (!detail || typeof detail !== 'object' || !('issues' in detail)) return undefined;
@@ -23,7 +27,7 @@ export function chatSendError(error: unknown): string {
   if (error == null || isHandledGlobally(error)) return '';
   const api = apiError(error);
   if (!api) return m.studio_chat_send_error();
-  if (api.status_code === 402) return m.studio_chat_not_enough_tokens();
+  if (isNotEnoughTokens(error)) return m.studio_chat_not_enough_tokens();
   if (api.status_code === 409) {
     if (api.error === 'chat_reply_in_progress') return m.studio_chat_reply_in_progress();
     if (api.error === 'chat_full') return m.studio_chat_full();

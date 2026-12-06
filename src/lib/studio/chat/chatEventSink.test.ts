@@ -181,6 +181,105 @@ describe('chat event sink', () => {
     qc.clear();
   });
 
+  it('does not re-read when the in-flight read already returned the final reply', async () => {
+    const qc = new QueryClient();
+    const streams = new ChatStreams();
+    const pending = makeChatMessage({
+      id: 'artist-flight-final',
+      chat_id: 'chat-1',
+      role: 'artist',
+      status: 'pending',
+      position: 2,
+      content: '',
+    });
+    const complete = {
+      ...pending,
+      status: 'complete' as const,
+      content: 'finished while the read was in flight',
+      revision: 2,
+    };
+    qc.setQueryData(studioKeys.chatMessage(pending.id), pending);
+    let releaseFirstRead!: () => void;
+    const firstRead = new Promise<void>((resolve) => {
+      releaseFirstRead = resolve;
+    });
+    let reads = 0;
+    const sink = createChatEventSink({
+      queryClient: qc,
+      streams,
+      fetchMessage: async (id) => {
+        reads += 1;
+        await firstRead;
+        qc.setQueryData(studioKeys.chatMessage(id), complete);
+      },
+    });
+    sink.start();
+    const reconciliation = sink.reconcile('visible');
+    await vi.waitFor(() => expect(reads).toBe(1));
+    sink.messageUpdated({
+      chat_id: pending.chat_id,
+      message_id: pending.id,
+      status: 'complete',
+      revision: 2,
+    });
+
+    releaseFirstRead();
+    await reconciliation;
+    await vi.waitFor(() =>
+      expect(qc.getQueryData(studioKeys.chatMessage(pending.id))).toEqual(complete),
+    );
+    expect(reads).toBe(1);
+    sink.dispose();
+    qc.clear();
+  });
+
+  it('a read slower than a tick is not re-queued by the tick', async () => {
+    const timer = makeClock();
+    const qc = new QueryClient();
+    const streams = new ChatStreams();
+    const pending = makeChatMessage({
+      id: 'artist-flight-tick',
+      chat_id: 'chat-1',
+      role: 'artist',
+      status: 'pending',
+      position: 2,
+      content: '',
+    });
+    qc.setQueryData(studioKeys.chatMessage(pending.id), pending);
+    let releaseRead!: () => void;
+    const heldRead = new Promise<void>((resolve) => {
+      releaseRead = resolve;
+    });
+    let reads = 0;
+    const sink = createChatEventSink({
+      queryClient: qc,
+      streams,
+      clock: timer.clock,
+      fetchMessage: async () => {
+        reads += 1;
+        await heldRead;
+      },
+    });
+    sink.start();
+    sink.messageUpdated({
+      chat_id: pending.chat_id,
+      message_id: pending.id,
+      status: 'complete',
+      revision: 2,
+    });
+    await vi.waitFor(() => expect(reads).toBe(1));
+
+    timer.advance(CHAT_WATCH_TICK_MS);
+    releaseRead();
+    await vi.waitFor(() =>
+      expect(qc.getQueryData(studioKeys.chatMessage(pending.id))).toEqual(pending),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(reads).toBe(1);
+    sink.dispose();
+    qc.clear();
+  });
+
   it('retries a failed terminal read with backoff and settles', async () => {
     const qc = new QueryClient();
     const streams = new ChatStreams();

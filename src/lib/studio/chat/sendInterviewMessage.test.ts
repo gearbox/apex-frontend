@@ -172,4 +172,28 @@ describe('sendInterviewMessage', () => {
     expect(composer.error).toBe('');
     expect(notify).toHaveBeenCalledWith(expect.stringContaining('A chat'));
   });
+
+  it('a 402 sets needsTopUp; any other error clears it', async () => {
+    vi.stubGlobal('crypto', { randomUUID: () => 'top-up-flag' });
+    const composer = getInterviewComposer('u', 'chat-top-up-flag');
+    const deps = {
+      artistId: 'a',
+      chatId: 'chat-top-up-flag',
+      createChat: vi.fn(),
+      sendMessage: vi
+        .fn()
+        .mockRejectedValueOnce(error(402, 'payment_required'))
+        .mockRejectedValueOnce(error(500, 'internal_error')),
+      onChatCreated: vi.fn(),
+      isCurrent: () => true,
+      notify: vi.fn(),
+    };
+    composer.setText('first question');
+    await sendInterviewMessage(composer, deps);
+    expect(composer.needsTopUp).toBe(true);
+
+    composer.setText('second question');
+    await sendInterviewMessage(composer, deps);
+    expect(composer.needsTopUp).toBe(false);
+  });
 });

@@ -47,7 +47,7 @@
   let overLimit = $derived(length > CHAT_LIMITS.message);
   let full = $derived((chat?.message_count ?? 0) >= CHAT_LIMITS.messagesPerChat);
   let sendPending = $derived(composer.pending !== null);
-  let error = $derived(composer.error || (overLimit ? m.studio_chat_message_too_long() : ''));
+  let error = $derived(overLimit ? m.studio_chat_too_long() : composer.error);
   let disabled = $derived(
     sendPending || isReplyPending(messages) || length === 0 || overLimit || full || !userId,
   );
@@ -127,7 +127,6 @@
       <p
         id={`${controlId}-counter`}
         class="mb-1 text-right text-xs {overLimit ? 'text-danger' : 'text-text-muted'}"
-        aria-live="polite"
       >
         {m.studio_chat_counter({ count: String(length), max: String(CHAT_LIMITS.message) })}
       </p>
@@ -147,7 +146,6 @@
       <button
         type="button"
         class="min-h-12 rounded-2xl bg-accent px-5 py-3 text-sm font-semibold text-bg disabled:cursor-not-allowed disabled:opacity-50"
-        aria-label={m.studio_chat_send()}
         {disabled}
         onclick={submit}>{sendPending ? m.studio_chat_sending() : m.studio_chat_send()}</button
       >
@@ -155,15 +153,17 @@
     {#if error}<p id={`${controlId}-error`} role="alert" class="mt-2 text-sm text-danger">
         {error}
       </p>{/if}
-    {#if error === m.studio_chat_not_enough_tokens()}
+    {#if composer.needsTopUp}
       <a class="mt-1 inline-block text-sm text-accent underline" href={ROUTES.billing}
         >{m.studio_run_go_to_billing()}</a
       >
     {/if}
-    {#if sendPending || isReplyPending(messages)}
+    {#if sendPending}
       <p class="mt-2 text-center text-xs text-text-muted" role="status">
         {m.studio_chat_sending()}
       </p>
+    {:else if isReplyPending(messages)}
+      <p class="mt-2 text-center text-xs text-text-muted">{m.studio_chat_writing()}</p>
     {/if}
     <p class="mt-2 text-center text-xs text-text-muted">
       {m.studio_chat_privacy_note({ brand: $appDisplayName })}

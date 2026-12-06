@@ -5,6 +5,7 @@ import { http, HttpResponse } from 'msw';
 import type { Component } from 'svelte';
 import { setAuth, clearAuth } from '$lib/stores/auth';
 import { makeUserProfile } from '../../../../mocks/factories/user';
+import { makeChatMessage } from '../../../../mocks/factories/chat';
 import { server } from '../../../../mocks/server';
 import { MOCK_BASE_URL as BASE } from '../../../../mocks/config';
 import QueryHarness from '../../../../tests/QueryHarness.svelte';
@@ -30,14 +31,14 @@ vi.mock('$app/stores', () => ({
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
-function renderComposer() {
+function renderComposer(messages: ReturnType<typeof makeChatMessage>[] = []) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   render(QueryHarness, {
     props: {
       component: ChatComposerBox as Component<object>,
-      componentProps: { artistId: 'artist-1', chatId: null, chat: undefined, messages: [] },
+      componentProps: { artistId: 'artist-1', chatId: null, chat: undefined, messages },
       client,
     },
   });
@@ -121,5 +122,48 @@ describe('ChatComposerBox', () => {
         content: 'Ask the first question',
       }),
     );
+  });
+
+  it('while a reply is pending the composer says the artist is writing, not sending', async () => {
+    setAuth(
+      { accessToken: 'a', refreshToken: 'r', expiresAt: 'later', contentCookieExpiresAt: 'later' },
+      makeUserProfile({ id: 'chat-composer-writing-user' }),
+    );
+    renderComposer([
+      makeChatMessage({
+        id: 'pending-reply',
+        chat_id: 'chat-writing',
+        role: 'artist',
+        status: 'pending',
+        content: '',
+        finished_at: null,
+      }),
+    ]);
+
+    expect(screen.getByText('Writing a reply…')).toBeTruthy();
+    expect(screen.queryByRole('status')).toBeNull();
+    const send = screen.getByRole('button', { name: 'Send question' });
+    expect(send.getAttribute('aria-label')).toBeNull();
+  });
+
+  it('the counter is not live; crossing the limit raises one alert', async () => {
+    setAuth(
+      { accessToken: 'a', refreshToken: 'r', expiresAt: 'later', contentCookieExpiresAt: 'later' },
+      makeUserProfile({ id: 'chat-composer-counter-user' }),
+    );
+    renderComposer();
+    const input = screen.getByRole('textbox', { name: 'Ask your artist something…' });
+    await fireEvent.input(input, { target: { value: '🙂'.repeat(4000) } });
+    await fireEvent.input(input, { target: { value: '🙂'.repeat(4001) } });
+
+    const counter = screen.getByText('4001 / 4000');
+    expect(counter.getAttribute('aria-live')).toBeNull();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Your question is longer than 4,000 characters.',
+    );
+
+    await fireEvent.input(input, { target: { value: '🙂'.repeat(4000) } });
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

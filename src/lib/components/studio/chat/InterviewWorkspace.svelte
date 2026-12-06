@@ -99,7 +99,7 @@
     backLabel={m.artists_tab_interview()}
   >
     {#snippet actions()}
-      {#if chatData}<ChatActions chat={chatData} menu={false} ondeleted={deleted} />{/if}
+      {#if chatData}<ChatActions chat={chatData} menu={true} ondeleted={deleted} />{/if}
     {/snippet}
   </WorkspaceTopBar>
   <header class="hidden items-center gap-3 border-b border-border px-6 py-4 md:flex">
@@ -115,7 +115,7 @@
       <ActivityButton />
     </div>
   </header>
-  <h1 class="sr-only md:not-sr-only md:absolute md:left-[-10000px]">{workspaceTitle}</h1>
+  <h1 class="sr-only">{workspaceTitle}</h1>
   <div class="flex min-h-0 flex-1">
     <aside
       aria-label={m.artists_tab_interview()}

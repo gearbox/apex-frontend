@@ -88,6 +88,7 @@
   "studio_chat_sending": "Slanje…",
   "studio_chat_replace": "Zameni",
   "studio_chat_counter": "{count} / {max}",
+  "studio_chat_too_long": "Pitanje ne može biti duže od 4.000 znakova.",
   "studio_chat_privacy_note": "Tvoje poruke, profil i sećanja izvođača, kao i njegovi tekstovi, šalju se našem AI provajderu radi pisanja odgovora. Ništa drugo ne napušta {brand}.",
   "studio_chat_price_note": "Svaki odgovor koristi tvoje tokene. Ako ne uspe, vraćaju se u celosti.",
   "studio_chat_rename": "Preimenuj",

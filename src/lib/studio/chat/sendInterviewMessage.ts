@@ -1,5 +1,5 @@
 import type { components } from '$lib/api/types';
-import { chatSendError } from './chatErrors';
+import { chatSendError, isNotEnoughTokens } from './chatErrors';
 import { deriveChatTitle } from './chatText';
 import type { InterviewComposer } from './interviewComposer.svelte';
 import * as m from '$paraglide/messages';
@@ -51,6 +51,7 @@ export async function sendInterviewMessage(
     const message = chatSendError(error);
     if (deps.isCurrent()) {
       composer.error = message;
+      composer.needsTopUp = isNotEnoughTokens(error);
       composer.settle('failed');
     } else {
       deps.notify(

@@ -8,10 +8,13 @@
   import { codePointLength } from '$lib/studio/text';
   import { CHAT_LIMITS } from '$lib/studio/chat/chatLimits';
   import { normalizeText } from '$lib/studio/normalize';
+  import { componentSession } from '$lib/utils/sessionTracker';
+  import { addToast } from '$lib/stores/toasts';
   import * as m from '$paraglide/messages';
 
   let { chat, onclose }: { chat: components['schemas']['ChatOut']; onclose: () => void } = $props();
   const queryClient = useQueryClient();
+  const sessionTracker = componentSession();
   const rename = createMutation(() => renameChatMutationOptions(queryClient, chat.id));
   let title = $state('');
   let saving = $state(false);
@@ -26,15 +29,21 @@
       error = normalized ? m.studio_chat_title_too_long() : m.studio_chat_title_invalid();
       return;
     }
+    if (normalized === normalizeText(chat.title)) {
+      onclose();
+      return;
+    }
+    const session = sessionTracker.capture();
     saving = true;
     error = '';
     try {
       await rename.mutateAsync(normalized);
-      onclose();
+      if (session.active) onclose();
     } catch (cause) {
-      error = chatRenameError(cause);
+      if (session.active) error = chatRenameError(cause);
+      else addToast({ type: 'error', message: m.studio_chat_rename_error() });
     } finally {
-      saving = false;
+      if (session.active) saving = false;
     }
   }
 </script>
