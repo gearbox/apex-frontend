@@ -34,6 +34,8 @@ import {
   isGpuSessionCreditWarningPayload,
   isStudioRunUpdatedPayload,
   isSunoGenerationUpdatedPayload,
+  isStudioChatDeltaPayload,
+  isStudioChatMessageUpdatedPayload,
   type JobStatusPayload,
   type JobProgressPayload,
   type BalanceUpdatedPayload,
@@ -62,6 +64,8 @@ import {
 } from '$lib/queries/sunoGeneration';
 import { announceSunoGenerationForApp } from '$lib/services/sunoGenerationAnnouncer';
 import { onSunoGenerationFinished } from '$lib/studio/sunoGenerationTransitions';
+import { createChatEventSink, type ChatEventSink } from '$lib/studio/chat/chatEventSink';
+import { getChatStreams } from '$lib/studio/chat/chatStreams.svelte';
 import { get } from 'svelte/store';
 import { getCurrentUser } from '$lib/stores/auth';
 import { getAuthEpoch, isAuthEpochCurrent } from '$lib/stores/authLifecycle';
@@ -70,6 +74,7 @@ interface EventStreamServiceOptions {
   queryClient: QueryClient;
   /** Required by the app layout. Optional only for existing isolated service tests. */
   userId?: string;
+  chatSink?: ChatEventSink;
 }
 
 interface ConnectionIdentity {
@@ -109,16 +114,34 @@ export class EventStreamService {
   private readonly stopAnnouncingSunoGenerations: () => void;
   private readonly stopWatchingStatus: () => void;
   private readonly userId: string | null;
+  private readonly chatSink: ChatEventSink;
   private readonly onVisibilityChange = (): void => {
     if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      if (this.userId !== null && getCurrentUser()?.id !== this.userId) return;
       void refetchActiveRuns(this.queryClient);
       void refetchActiveSunoGenerations(this.queryClient);
+      void this.chatSink.reconcile('visible');
     }
   };
 
   constructor(options: EventStreamServiceOptions) {
     this.queryClient = options.queryClient;
     this.userId = options.userId ?? getCurrentUser()?.id ?? null;
+    this.chatSink =
+      options.chatSink ??
+      (this.userId
+        ? createChatEventSink({
+            queryClient: this.queryClient,
+            streams: getChatStreams(this.userId),
+          })
+        : {
+            delta: () => undefined,
+            messageUpdated: () => undefined,
+            reconcile: async () => undefined,
+            start: () => undefined,
+            dispose: () => undefined,
+          });
+    this.chatSink.start();
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', this.onVisibilityChange);
     }
@@ -174,6 +197,7 @@ export class EventStreamService {
     this.stopAnnouncingSunoGenerations();
     this.stopWatchingStatus();
     this.stopActiveRunPoll();
+    this.chatSink.dispose();
     this.disconnect();
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.onVisibilityChange);
@@ -267,6 +291,7 @@ export class EventStreamService {
       this.reconcileKnownGpuSessions(connection);
       void refetchActiveRuns(this.queryClient);
       void refetchActiveSunoGenerations(this.queryClient);
+      void this.chatSink.reconcile('connected');
     };
 
     es.onerror = () => {
@@ -318,6 +343,14 @@ export class EventStreamService {
 
     es.addEventListener(SSE_EVENTS.STUDIO_SUNO_GENERATION_UPDATED, (e: MessageEvent) => {
       if (this.isCurrent(connection)) this.handleSunoGenerationUpdated(e, connection);
+    });
+
+    es.addEventListener(SSE_EVENTS.STUDIO_CHAT_DELTA, (e: MessageEvent) => {
+      if (this.isCurrent(connection)) this.handleStudioChatDelta(e, connection);
+    });
+
+    es.addEventListener(SSE_EVENTS.STUDIO_CHAT_MESSAGE_UPDATED, (e: MessageEvent) => {
+      if (this.isCurrent(connection)) this.handleStudioChatMessageUpdated(e, connection);
     });
 
     this.eventSource = es;
@@ -631,6 +664,26 @@ export class EventStreamService {
       upsertGenerationFromEvent(this.queryClient, data);
     } catch {
       // Malformed event — active-generation reconciliation will recover through REST.
+    }
+  }
+
+  private handleStudioChatDelta(e: MessageEvent, connection: ConnectionIdentity): void {
+    try {
+      const data = JSON.parse(e.data);
+      if (isStudioChatDeltaPayload(data) && this.isCurrent(connection)) this.chatSink.delta(data);
+    } catch {
+      // Malformed event — ignore.
+    }
+  }
+
+  private handleStudioChatMessageUpdated(e: MessageEvent, connection: ConnectionIdentity): void {
+    try {
+      const data = JSON.parse(e.data);
+      if (isStudioChatMessageUpdatedPayload(data) && this.isCurrent(connection)) {
+        this.chatSink.messageUpdated(data);
+      }
+    } catch {
+      // Malformed event — ignore.
     }
   }
 

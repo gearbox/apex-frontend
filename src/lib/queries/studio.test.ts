@@ -18,6 +18,7 @@ import {
   updateMemoryMutationOptions,
 } from './studio';
 import { makeArtist, makeMemory } from '../../mocks/factories/studio';
+import { makeChat, makeChatMessage } from '../../mocks/factories/chat';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -100,10 +101,48 @@ describe('studio query options', () => {
     expect(remove.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
       studioKeys.artist(artist.id),
       [...studioKeys.artist(artist.id), 'memories'],
+      studioKeys.chats(artist.id),
+      undefined,
     ]);
     expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
       studioKeys.artists(),
     ]);
+    qc.clear();
+  });
+
+  it('delete artist drops its chats and messages from the query cache', async () => {
+    const qc = new QueryClient();
+    const artist = makeArtist({ id: 'artist_delete_cache' });
+    const chat = makeChat({ id: 'chat_artist_delete', artist_id: artist.id });
+    const message = makeChatMessage({ id: 'message_artist_delete', chat_id: chat.id });
+    const otherChat = makeChat({ id: 'chat_other_artist', artist_id: 'another_artist' });
+    const otherMessage = makeChatMessage({ id: 'message_other_artist', chat_id: otherChat.id });
+    qc.setQueryData(studioKeys.chats(artist.id), {
+      pages: [{ items: [chat], limit: 30, has_more: false, next_cursor: null }],
+      pageParams: [null],
+    });
+    qc.setQueryData(studioKeys.chat(chat.id), chat);
+    qc.setQueryData(studioKeys.chatMessages(chat.id), {
+      pages: [{ items: [message], limit: 30, has_more: false, next_cursor: null }],
+      pageParams: [null],
+    });
+    qc.setQueryData(studioKeys.chatMessage(message.id), message);
+    qc.setQueryData(studioKeys.chat(otherChat.id), otherChat);
+    qc.setQueryData(studioKeys.chatMessages(otherChat.id), {
+      pages: [{ items: [otherMessage], limit: 30, has_more: false, next_cursor: null }],
+      pageParams: [null],
+    });
+    qc.setQueryData(studioKeys.chatMessage(otherMessage.id), otherMessage);
+
+    deleteArtistMutationOptions(qc).onSuccess(undefined, artist.id);
+
+    expect(qc.getQueryData(studioKeys.chats(artist.id))).toBeUndefined();
+    expect(qc.getQueryData(studioKeys.chat(chat.id))).toBeUndefined();
+    expect(qc.getQueryData(studioKeys.chatMessages(chat.id))).toBeUndefined();
+    expect(qc.getQueryData(studioKeys.chatMessage(message.id))).toBeUndefined();
+    expect(qc.getQueryData(studioKeys.chat(otherChat.id))).toEqual(otherChat);
+    expect(qc.getQueryData(studioKeys.chatMessages(otherChat.id))).toBeDefined();
+    expect(qc.getQueryData(studioKeys.chatMessage(otherMessage.id))).toEqual(otherMessage);
     qc.clear();
   });
 

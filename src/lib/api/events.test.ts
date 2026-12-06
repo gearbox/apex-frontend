@@ -8,6 +8,8 @@ import {
   isGpuDeploymentStatusPayload,
   isOperationResponse,
   isSunoGenerationUpdatedPayload,
+  isStudioChatDeltaPayload,
+  isStudioChatMessageUpdatedPayload,
   SSE_EVENTS,
   KNOWN_TRANSACTION_TYPES,
 } from './events';
@@ -21,6 +23,21 @@ describe('SSE_EVENTS', () => {
     expect(SSE_EVENTS.GPU_SESSION_STATUS).toBe('gpu_session.status_changed');
     expect(SSE_EVENTS.GPU_SESSION_DEPLOYMENT_STATUS).toBe('gpu_session.deployment_status_changed');
     expect(SSE_EVENTS.GPU_SESSION_OPERATION_UPDATED).toBe('gpu_session.operation_updated');
+    expect(SSE_EVENTS.STUDIO_CHAT_DELTA).toBe('studio.chat.delta');
+    expect(SSE_EVENTS.STUDIO_CHAT_MESSAGE_UPDATED).toBe('studio.chat.message.updated');
+  });
+});
+
+describe('artist chat event payloads', () => {
+  it('accepts valid frames and rejects non-integer sequence and revision values', () => {
+    const delta = { chat_id: 'chat-1', message_id: 'message-1', seq: 1, text: 'hello' };
+    const updated = { chat_id: 'chat-1', message_id: 'message-1', status: 'complete', revision: 2 };
+    expect(isStudioChatDeltaPayload(delta)).toBe(true);
+    expect(isStudioChatDeltaPayload({ ...delta, seq: 1.5 })).toBe(false);
+    expect(isStudioChatDeltaPayload({ ...delta, seq: 0 })).toBe(false);
+    expect(isStudioChatMessageUpdatedPayload(updated)).toBe(true);
+    expect(isStudioChatMessageUpdatedPayload({ ...updated, revision: 2.5 })).toBe(false);
+    expect(isStudioChatMessageUpdatedPayload({ ...updated, status: 'streaming' })).toBe(false);
   });
 });
 

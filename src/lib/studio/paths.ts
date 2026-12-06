@@ -13,6 +13,11 @@ export const studioTrackEdit = (projectId: string, trackId: string) =>
 export const studioTrackHistory = (projectId: string, trackId: string) =>
   `${studioTrack(projectId, trackId)}/history`;
 export const artistProfile = (id: string) => `${ROUTES.artists}/${encodeURIComponent(id)}/profile`;
+export const artistInterview = (id: string) =>
+  `${ROUTES.artists}/${encodeURIComponent(id)}/interview`;
+export const artistInterviewNew = (id: string) => `${artistInterview(id)}/new`;
+export const artistInterviewChat = (id: string, chatId: string) =>
+  `${artistInterview(id)}/${encodeURIComponent(chatId)}`;
 
 export function workspaceBack(
   routeId: string | null | undefined,

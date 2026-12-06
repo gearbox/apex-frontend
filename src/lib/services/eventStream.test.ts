@@ -241,6 +241,67 @@ describe('EventStreamService — happy path', () => {
   });
 });
 
+describe('EventStreamService — chat event sink', () => {
+  it('forwards guarded chat frames, reconciles on open and visible, and leaves poll to runs', async () => {
+    const queryClient = new QueryClient();
+    const sink = {
+      delta: vi.fn(),
+      messageUpdated: vi.fn(),
+      reconcile: vi.fn().mockResolvedValue(undefined),
+      start: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const svc = new EventStreamService({ queryClient, chatSink: sink });
+    await svc.connect();
+    await vi.waitFor(() => expect(sink.reconcile).toHaveBeenCalledWith('connected'));
+    const source = MockEventSource.instances.at(-1)!;
+    source._emit('studio.chat.delta', {
+      chat_id: 'chat-1',
+      message_id: 'artist-1',
+      seq: 1,
+      text: 'live',
+    });
+    source._emit('studio.chat.message.updated', {
+      chat_id: 'chat-1',
+      message_id: 'artist-1',
+      status: 'complete',
+      revision: 2,
+    });
+    source._emit('studio.chat.delta', {
+      chat_id: 'chat-1',
+      message_id: 'bad',
+      seq: 1.5,
+      text: 'ignored',
+    });
+    expect(sink.delta).toHaveBeenCalledOnce();
+    expect(sink.messageUpdated).toHaveBeenCalledOnce();
+
+    (svc as unknown as { pollActiveRuns: () => void }).pollActiveRuns();
+    expect(sink.reconcile).not.toHaveBeenCalledWith('poll');
+    const visibility = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(sink.reconcile).toHaveBeenCalledWith('visible');
+    svc.dispose();
+    expect(sink.dispose).toHaveBeenCalledOnce();
+    if (visibility) Object.defineProperty(document, 'visibilityState', visibility);
+  });
+
+  it('starts the chat watchdog and disposes it with the service', () => {
+    const sink = {
+      delta: vi.fn(),
+      messageUpdated: vi.fn(),
+      reconcile: vi.fn().mockResolvedValue(undefined),
+      start: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const svc = new EventStreamService({ queryClient: new QueryClient(), chatSink: sink });
+    expect(sink.start).toHaveBeenCalledOnce();
+    svc.dispose();
+    expect(sink.dispose).toHaveBeenCalledOnce();
+  });
+});
+
 describe('EventStreamService — auth/session isolation', () => {
   it('does not open EventSource when disconnect wins a deferred ticket request', async () => {
     authenticate('user-a');

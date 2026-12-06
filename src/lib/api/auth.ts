@@ -29,6 +29,8 @@ import { parseApiError, AuthError } from '$lib/api/errors';
 import { songDraftStore } from '$lib/studio/songDraftStore';
 import { activityStore } from '$lib/activity/activityStore';
 import { clearRunFormsForUser } from '$lib/studio/runForms.svelte';
+import { clearInterviewComposersForUser } from '$lib/studio/chat/interviewComposer.svelte';
+import { clearChatStreamsForUser } from '$lib/studio/chat/chatStreams.svelte';
 import { clearAddAudioFlowsForUser } from '$lib/studio/addAudioFlow.svelte';
 import { clearSunoReturn } from '$lib/integrations/sunoReturn';
 import { clearSunoDownloadFlowsForUser } from '$lib/studio/sunoDownloadFlow.svelte';
@@ -400,6 +402,8 @@ export async function logout(): Promise<void> {
     songDraftStore.clearUser(userId);
     activityStore.clear(userId);
     clearRunFormsForUser(userId);
+    clearInterviewComposersForUser(userId);
+    clearChatStreamsForUser(userId);
     clearAddAudioFlowsForUser(userId);
     clearSunoDownloadFlowsForUser(userId);
     clearSunoGenerateFormsForUser(userId);
@@ -435,6 +439,8 @@ export async function logout(): Promise<void> {
     songDraftStore.clearUser(userId);
     activityStore.clear(userId);
     clearRunFormsForUser(userId);
+    clearInterviewComposersForUser(userId);
+    clearChatStreamsForUser(userId);
     clearAddAudioFlowsForUser(userId);
     clearSunoDownloadFlowsForUser(userId);
     clearSunoGenerateFormsForUser(userId);

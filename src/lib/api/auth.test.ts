@@ -43,6 +43,8 @@ import { songDraftStore } from '$lib/studio/songDraftStore';
 import { newDraft } from '$lib/studio/songDraft';
 import { activityStore } from '$lib/activity/activityStore';
 import { getRunForms } from '$lib/studio/runForms.svelte';
+import { getInterviewComposer } from '$lib/studio/chat/interviewComposer.svelte';
+import { getChatStreams } from '$lib/studio/chat/chatStreams.svelte';
 import { getSunoDownloadFlow } from '$lib/studio/sunoDownloadFlow.svelte';
 import { getSunoGenerateForm } from '$lib/studio/sunoGenerateForm.svelte';
 import { upsertGenerationFromEvent } from '$lib/queries/sunoGeneration';
@@ -840,6 +842,10 @@ describe('logout()', () => {
     recordRun('run-1');
     const forms = getRunForms(profile.id, 'track-1');
     forms.plan.brief = 'A private brief';
+    const composer = getInterviewComposer(profile.id, 'chat-1');
+    composer.setText('A private interview draft');
+    const streams = getChatStreams(profile.id);
+    streams.delta({ chat_id: 'chat-1', message_id: 'reply-1', seq: 1, text: 'partial' });
     server.use(
       http.post(`${BASE}/v1/auth/logout`, () => {
         // A run finishes while sign-out is in flight.
@@ -853,6 +859,10 @@ describe('logout()', () => {
     expect(activityStore.list(profile.id)).toEqual([]);
     expect(getRunForms(profile.id, 'track-1')).not.toBe(forms);
     expect(getRunForms(profile.id, 'track-1').plan.brief).toBe('');
+    expect(getInterviewComposer(profile.id, 'chat-1')).not.toBe(composer);
+    expect(getInterviewComposer(profile.id, 'chat-1').text).toBe('');
+    expect(getChatStreams(profile.id)).not.toBe(streams);
+    expect(getChatStreams(profile.id).view('reply-1').text).toBe('');
   });
 
   it('logout clears Suno download and generation form state and frame revisions', async () => {

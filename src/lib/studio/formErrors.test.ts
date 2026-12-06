@@ -261,7 +261,10 @@ describe('artistDeleteError', () => {
       apiError('artist_in_use', 409, { project_count: 3 }),
       'This artist is used by 3 project(s). Remove the artist from them first.',
     ],
-    [apiError('artist_busy', 409), 'This artist is finishing a reply. Try again in a few seconds.'],
+    [
+      apiError('artist_busy', 409),
+      'This artist is finishing a chat reply or a memory draft. Try again in a few seconds.',
+    ],
     [apiError('server_error', 500), 'We could not delete this artist.'],
   ])('maps %s', (error, expected) => {
     expect(artistDeleteError(error)).toBe(expected);

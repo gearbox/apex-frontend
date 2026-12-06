@@ -19,6 +19,8 @@ import { songDraftStore } from '$lib/studio/songDraftStore';
 import { newDraft } from '$lib/studio/songDraft';
 import { activityStore } from '$lib/activity/activityStore';
 import { getRunForms } from '$lib/studio/runForms.svelte';
+import { getInterviewComposer } from '$lib/studio/chat/interviewComposer.svelte';
+import { getChatStreams } from '$lib/studio/chat/chatStreams.svelte';
 import { STORAGE_KEYS } from '$lib/utils/constants';
 
 const BASE = 'http://localhost:8000';
@@ -347,6 +349,10 @@ describe('deleteAccount()', () => {
     });
     const forms = getRunForms(user.id, 'track-1');
     forms.plan.brief = 'A private brief';
+    const composer = getInterviewComposer(user.id, 'chat-1');
+    composer.setText('A private interview draft');
+    const streams = getChatStreams(user.id);
+    streams.delta({ chat_id: 'chat-1', message_id: 'reply-1', seq: 1, text: 'partial' });
     server.use(
       http.delete(`${BASE}/v1/users/me`, () =>
         HttpResponse.json({
@@ -360,6 +366,10 @@ describe('deleteAccount()', () => {
 
     expect(activityStore.list(user.id)).toEqual([]);
     expect(getRunForms(user.id, 'track-1')).not.toBe(forms);
+    expect(getInterviewComposer(user.id, 'chat-1')).not.toBe(composer);
+    expect(getInterviewComposer(user.id, 'chat-1').text).toBe('');
+    expect(getChatStreams(user.id)).not.toBe(streams);
+    expect(getChatStreams(user.id).view('reply-1').text).toBe('');
   });
 
   it('a failed account deletion keeps them', async () => {
