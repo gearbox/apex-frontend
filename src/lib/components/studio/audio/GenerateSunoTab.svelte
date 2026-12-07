@@ -12,6 +12,7 @@
     SunoGenerationCreate,
   } from '$lib/queries/sunoGeneration';
   import {
+    acceptPendingPrefill,
     applyPlanPrefill,
     buildGenerationBody,
     effectiveVoice,
@@ -98,6 +99,12 @@
   let pickedVoiceRadio: HTMLInputElement | undefined = $state();
   let retrySnapshot = $state<{ key: string; body: SunoGenerationCreate } | null>(null);
   const hasPlan = $derived(openSnapshot.pair !== null);
+  const pendingForOpenPlan = $derived(
+    form.pendingPrefill !== null &&
+      form.pendingPrefill.planVersionId === openSnapshot.pair?.planVersionId
+      ? form.pendingPrefill
+      : null,
+  );
   const instrumental = $derived(openSnapshot.instrumental);
   const artistVoiceId = $derived(openSnapshot.artistVoiceId);
   const voicesAllowed = $derived(account.data?.can.voices ?? false);
@@ -113,16 +120,24 @@
   );
   const voiceApplies = $derived(effective.kind !== 'none');
 
-  function prefillPlanOptions(force = false) {
+  function prefillPlanOptions() {
     const accountData = account.data;
     if (!accountData) return;
     untrack(() =>
       applyPlanPrefill(form, openSnapshot, {
         allowedModels: accountData.allowed_models,
         rememberedModel: readRememberedSunoModel(userId),
-        force,
       }),
     );
+  }
+
+  function acceptPendingPlanOptions() {
+    const accountData = account.data;
+    if (!accountData) return;
+    acceptPendingPrefill(form, openSnapshot, {
+      allowedModels: accountData.allowed_models,
+      rememberedModel: readRememberedSunoModel(userId),
+    });
   }
 
   $effect(() => {
@@ -535,11 +550,10 @@
       {/if}
       {#if hasPlan}
         <SunoControlsFields
-          value={form.values.controls}
+          bind:value={form.values.controls}
           idPrefix="suno-generation-controls"
           advancedAllowed={advancedControls}
           disabled={!hasPlan || form.pending}
-          onvaluechange={(value) => (form.values.controls = value)}
           onedit={() => form.markEdited()}
         />
       {/if}
@@ -551,18 +565,16 @@
         </p>{/if}
     </fieldset>
 
-    {#if form.pendingPrefill}
+    {#if pendingForOpenPlan}
       <p role="status" class="flex flex-wrap items-center gap-2 text-sm text-text-muted">
         {m.suno_generate_prefill_pending({
-          version: String(form.pendingPrefill.versionNumber ?? ''),
+          version: String(pendingForOpenPlan.versionNumber ?? ''),
         })}
         <button
           type="button"
           class="font-semibold text-accent underline"
           disabled={form.pending}
-          onclick={() => {
-            prefillPlanOptions(true);
-          }}>{m.suno_generate_prefill_use()}</button
+          onclick={acceptPendingPlanOptions}>{m.suno_generate_prefill_use()}</button
         >
       </p>
     {/if}

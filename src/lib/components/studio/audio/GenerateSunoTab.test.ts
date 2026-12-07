@@ -137,6 +137,51 @@ describe('GenerateSunoTab', () => {
     first.client.clear();
   });
 
+  it('keeps the pending prefill tied to the open plan across mounts', async () => {
+    const form = new SunoGenerateForm();
+    const plan = (id: string, version: number, weirdness: number) => ({
+      pair: { planVersionId: id, lyricsVersionId: null },
+      planVersionNumber: version,
+      lyricsVersionNumber: null,
+      instrumental: false,
+      planOptions: {
+        model: null,
+        vocalGender: null,
+        controls: { weirdness, styleInfluence: null, variety: null },
+      },
+      artistVoiceId: 'voice-1',
+    });
+
+    const first = mount({ form, openSnapshot: plan('plan-a', 1, 0.2) });
+    await waitFor(() => expect(form.values.controls.weirdness).toBe(0.2));
+    await fireEvent.input(screen.getByRole('slider', { name: m.suno_options_weirdness() }), {
+      target: { value: '90' },
+    });
+    expect(form.values.controls.weirdness).toBe(0.9);
+    expect(form.edited).toBe(true);
+    first.unmount();
+    first.client.clear();
+
+    const second = mount({ form, openSnapshot: plan('plan-b', 2, 0.7) });
+    await waitFor(() =>
+      expect(form.pendingPrefill).toEqual({ planVersionId: 'plan-b', versionNumber: 2 }),
+    );
+    expect(screen.getByText(/Plan v2's Suno options are available/)).toBeTruthy();
+    second.unmount();
+    second.client.clear();
+
+    const third = mount({ form, openSnapshot: plan('plan-a', 1, 0.2) });
+    await waitFor(() => expect(form.pendingPrefill).toBeNull());
+    expect(screen.queryByText(/Plan v2's Suno options are available/)).toBeNull();
+    expect(form.values.controls.weirdness).toBe(0.9);
+    expect(
+      screen
+        .getByRole('slider', { name: m.suno_options_weirdness() })
+        .getAttribute('aria-valuetext'),
+    ).toBe('90%');
+    third.client.clear();
+  });
+
   it('shows gated plan values, keeps the singer greyed, and omits gated fields', async () => {
     const submitGeneration = vi.fn().mockResolvedValue({
       status: 202,

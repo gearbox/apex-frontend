@@ -166,12 +166,18 @@ export function readRememberedSunoModel(userId: string): string | null {
 export function applyPlanPrefill(
   form: SunoGenerateForm,
   open: GenerateOpenSnapshot,
-  ctx: { allowedModels: readonly string[]; rememberedModel: string | null; force?: boolean },
+  ctx: { allowedModels: readonly string[]; rememberedModel: string | null },
 ): void {
   const pair = open.pair;
-  if (!pair) return;
-  if (form.prefilledFor === pair.planVersionId && !ctx.force) return;
-  if (form.edited && !ctx.force) {
+  if (!pair) {
+    form.pendingPrefill = null;
+    return;
+  }
+  if (form.prefilledFor === pair.planVersionId) {
+    form.pendingPrefill = null;
+    return;
+  }
+  if (form.edited) {
     form.pendingPrefill = {
       planVersionId: pair.planVersionId,
       versionNumber: open.planVersionNumber,
@@ -179,6 +185,30 @@ export function applyPlanPrefill(
     return;
   }
 
+  applyOptions(form, open, ctx);
+}
+
+/** Applies the open plan's options only if they are the pending ones; returns whether it applied. */
+export function acceptPendingPrefill(
+  form: SunoGenerateForm,
+  open: GenerateOpenSnapshot,
+  ctx: { allowedModels: readonly string[]; rememberedModel: string | null },
+): boolean {
+  const pending = form.pendingPrefill;
+  if (!pending || !open.pair || pending.planVersionId !== open.pair.planVersionId) {
+    form.pendingPrefill = null;
+    return false;
+  }
+  return applyOptions(form, open, ctx);
+}
+
+function applyOptions(
+  form: SunoGenerateForm,
+  open: GenerateOpenSnapshot,
+  ctx: { allowedModels: readonly string[]; rememberedModel: string | null },
+): boolean {
+  const pair = open.pair;
+  if (!pair) return false;
   const planModel = open.planOptions.model;
   const planModelAllowed = planModel !== null && ctx.allowedModels.includes(planModel);
   const rememberedAllowed =
@@ -190,6 +220,7 @@ export function applyPlanPrefill(
   form.prefilledFor = pair.planVersionId;
   form.edited = false;
   form.pendingPrefill = null;
+  return true;
 }
 
 export function rememberSunoModel(userId: string, model: string | null): void {

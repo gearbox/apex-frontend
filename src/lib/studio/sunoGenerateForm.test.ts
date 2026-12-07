@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   SunoGenerateForm,
+  acceptPendingPrefill,
   applyPlanPrefill,
   buildGenerationBody,
   clearAllSunoGenerateFormsForTesting,
@@ -10,6 +11,7 @@ import {
   readRememberedSunoModel,
   rememberSunoModel,
   type SunoGenerateSnapshot,
+  type GenerateOpenSnapshot,
   type SunoVoiceChoice,
 } from './sunoGenerateForm.svelte';
 
@@ -244,11 +246,129 @@ describe('Suno generation form', () => {
     applyPlanPrefill(form, next, ctx);
     expect(form.pendingPrefill).toEqual({ planVersionId: 'plan-v2', versionNumber: 2 });
     expect(form.values.controls).toMatchObject({ weirdness: 0.4, variety: 1 });
-    applyPlanPrefill(form, next, { ...ctx, force: true });
+    expect(acceptPendingPrefill(form, next, ctx)).toBe(true);
     expect(form.values.controls).toMatchObject({ weirdness: 0.63, variety: 2 });
     expect(form.prefilledFor).toBe('plan-v2');
     expect(form.edited).toBe(false);
     expect(form.pendingPrefill).toBeNull();
+  });
+
+  it('clears a pending prefill for another plan when returning to the prefilled plan', () => {
+    const form = new SunoGenerateForm();
+    const ctx = { allowedModels: [], rememberedModel: null };
+    const plan = (id: string, version: number, weirdness: number): GenerateOpenSnapshot => ({
+      pair: { planVersionId: id, lyricsVersionId: null },
+      planVersionNumber: version,
+      lyricsVersionNumber: null,
+      instrumental: false,
+      planOptions: {
+        ...emptyOptions,
+        controls: { ...emptyOptions.controls, weirdness },
+      },
+      artistVoiceId: null,
+    });
+    const a = plan('plan-a', 1, 0.2);
+    const b = plan('plan-b', 2, 0.7);
+
+    applyPlanPrefill(form, a, ctx);
+    form.values.controls.weirdness = 0.9;
+    form.markEdited();
+    applyPlanPrefill(form, b, ctx);
+    expect(form.pendingPrefill).toEqual({ planVersionId: 'plan-b', versionNumber: 2 });
+
+    applyPlanPrefill(form, a, ctx);
+    expect(form.pendingPrefill).toBeNull();
+    expect(form.values.controls.weirdness).toBe(0.9);
+    expect(form.edited).toBe(true);
+  });
+
+  it('clears a pending prefill when opening without a plan', () => {
+    const form = new SunoGenerateForm();
+    const ctx = { allowedModels: [], rememberedModel: null };
+    const plan: GenerateOpenSnapshot = {
+      pair: { planVersionId: 'plan-b', lyricsVersionId: null },
+      planVersionNumber: 2,
+      lyricsVersionNumber: null,
+      instrumental: false,
+      planOptions: emptyOptions,
+      artistVoiceId: null,
+    };
+    applyPlanPrefill(form, plan, ctx);
+    form.markEdited();
+    applyPlanPrefill(
+      form,
+      { ...plan, pair: { planVersionId: 'plan-c', lyricsVersionId: null } },
+      ctx,
+    );
+    expect(form.pendingPrefill?.planVersionId).toBe('plan-c');
+
+    applyPlanPrefill(form, { ...plan, pair: null, planVersionNumber: null }, ctx);
+    expect(form.pendingPrefill).toBeNull();
+  });
+
+  it('accepts only the prefill for the open plan', () => {
+    const form = new SunoGenerateForm();
+    const ctx = { allowedModels: [], rememberedModel: null };
+    const plan = (id: string, version: number, weirdness: number): GenerateOpenSnapshot => ({
+      pair: { planVersionId: id, lyricsVersionId: null },
+      planVersionNumber: version,
+      lyricsVersionNumber: null,
+      instrumental: false,
+      planOptions: {
+        ...emptyOptions,
+        controls: { ...emptyOptions.controls, weirdness },
+      },
+      artistVoiceId: null,
+    });
+    const a = plan('plan-a', 1, 0.2);
+    const b = plan('plan-b', 2, 0.7);
+    applyPlanPrefill(form, a, ctx);
+    form.values.controls.weirdness = 0.9;
+    form.markEdited();
+    applyPlanPrefill(form, b, ctx);
+
+    expect(acceptPendingPrefill(form, a, ctx)).toBe(false);
+    expect(form.values.controls.weirdness).toBe(0.9);
+    expect(form.pendingPrefill).toBeNull();
+    expect(form.edited).toBe(true);
+
+    applyPlanPrefill(form, b, ctx);
+    expect(acceptPendingPrefill(form, b, ctx)).toBe(true);
+    expect(form.values.controls.weirdness).toBe(0.7);
+    expect(form.prefilledFor).toBe('plan-b');
+    expect(form.edited).toBe(false);
+    expect(form.pendingPrefill).toBeNull();
+  });
+
+  it.each([
+    { name: 'A, edit, B, A', nextPlans: ['plan-b', 'plan-a'] },
+    { name: 'A, edit, B, C', nextPlans: ['plan-b', 'plan-c'] },
+    { name: 'A, edit, no plan, A', nextPlans: ['none', 'plan-a'] },
+  ])('keeps pending prefill tied to each open plan in sequence $name', ({ nextPlans }) => {
+    const form = new SunoGenerateForm();
+    const ctx = { allowedModels: [], rememberedModel: null };
+    const plan = (id: string): GenerateOpenSnapshot => ({
+      pair: { planVersionId: id, lyricsVersionId: null },
+      planVersionNumber: id === 'plan-a' ? 1 : id === 'plan-b' ? 2 : 3,
+      lyricsVersionNumber: null,
+      instrumental: false,
+      planOptions: emptyOptions,
+      artistVoiceId: null,
+    });
+    applyPlanPrefill(form, plan('plan-a'), ctx);
+    form.markEdited();
+
+    for (const nextPlan of nextPlans) {
+      const open =
+        nextPlan === 'none'
+          ? { ...plan('plan-a'), pair: null, planVersionNumber: null }
+          : plan(nextPlan);
+      applyPlanPrefill(form, open, ctx);
+      expect(
+        form.pendingPrefill === null ||
+          form.pendingPrefill.planVersionId === open.pair?.planVersionId,
+      ).toBe(true);
+    }
   });
 
   it('uses an allowed remembered model or the Suno default when the plan model is unavailable', () => {
