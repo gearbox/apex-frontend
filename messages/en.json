@@ -1414,7 +1414,7 @@
   "studio_editor_issue_delivery_twice": "Use one delivery row before each lyric row.",
   "studio_editor_issue_empty_delivery": "Every delivery item needs a value.",
   "studio_editor_issue_delivery_too_many": "Use at most 6 delivery items on a row.",
-  "studio_editor_issue_delivery_too_long": "Keep each delivery item to 40 characters or fewer.",
+  "studio_editor_issue_delivery_too_long": "Keep each delivery item to {max} characters or fewer.",
   "studio_editor_saved_plan_removed": "Saved: plan v{plan}, lyrics removed",
   "studio_editor_device_only": "Some text is kept only on this device",
   "studio_editor_nothing_to_save": "No changes to save",

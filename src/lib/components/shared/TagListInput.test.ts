@@ -69,6 +69,24 @@ describe('TagListInput', () => {
     await fireEvent.keyDown(input, { key: 'Enter' });
     expect(screen.getByText(sixtyEmoji)).toBeTruthy();
   });
+
+  it('wraps a 300-character chip without hiding it and keeps the remove action available', async () => {
+    const tag = 'x'.repeat(300);
+    render(TagListInput, {
+      props: { id: 'long-tags', label: 'Style tags', values: [], maxItems: 2, maxLength: 1000 },
+    });
+    const input = screen.getByRole('textbox', { name: 'Style tags' });
+    await fireEvent.input(input, { target: { value: tag } });
+    await fireEvent.keyDown(input, { key: 'Enter' });
+
+    const chip = screen.getByText(tag);
+    expect(chip.className).toContain('break-words');
+    expect(chip.className).toContain('[overflow-wrap:anywhere]');
+    expect(chip.closest('li')?.className).toContain('max-w-full');
+    expect(chip.closest('li')?.className).toContain('min-w-0');
+    await fireEvent.click(screen.getByRole('button', { name: `Remove ${tag}` }));
+    expect(screen.queryByText(tag)).toBeNull();
+  });
   it('disabled blocks both adding and removing', async () => {
     render(TagListInput, {
       props: {

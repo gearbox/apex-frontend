@@ -98,8 +98,8 @@
       id="song-style-tags"
       label={m.studio_editor_style_tags()}
       bind:values={draft.styleTags}
-      maxItems={40}
-      maxLength={60}
+      maxItems={STUDIO_LIMITS.styleTags.items}
+      maxLength={STUDIO_LIMITS.styleTags.length}
       field="*"
       issues={globalTags}
     />
@@ -107,8 +107,8 @@
       id="song-style-avoid"
       label={m.studio_editor_exclude()}
       bind:values={draft.styleAvoid}
-      maxItems={40}
-      maxLength={60}
+      maxItems={STUDIO_LIMITS.globalAvoid.items}
+      maxLength={STUDIO_LIMITS.globalAvoid.length}
       field="*"
       issues={globalAvoid}
     />

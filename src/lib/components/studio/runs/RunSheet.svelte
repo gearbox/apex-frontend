@@ -15,6 +15,7 @@
     type StudioValidationIssue,
   } from '$lib/studio/formErrors';
   import { studioTrackEdit } from '$lib/studio/paths';
+  import { STUDIO_LIMITS } from '$lib/studio/limits';
   import { componentSession } from '$lib/utils/sessionTracker';
   import { addToast } from '$lib/stores/toasts';
   import { ROUTES } from '$lib/utils/routes';
@@ -527,8 +528,8 @@
           id="run-lyrics-avoid"
           label={m.studio_run_avoid_words()}
           bind:values={forms.lyrics.avoidWords}
-          maxItems={30}
-          maxLength={40}
+          maxItems={STUDIO_LIMITS.avoidWords.items}
+          maxLength={STUDIO_LIMITS.avoidWords.length}
           field="avoid_words"
           issues={issuesFor('avoid_words')}
           disabled={locked}
@@ -626,8 +627,8 @@
           id="run-revise-avoid"
           label={m.studio_run_avoid_words()}
           bind:values={forms.revise_lyrics.avoidWords}
-          maxItems={30}
-          maxLength={40}
+          maxItems={STUDIO_LIMITS.avoidWords.items}
+          maxLength={STUDIO_LIMITS.avoidWords.length}
           field="avoid_words"
           issues={issuesFor('avoid_words')}
           disabled={locked}

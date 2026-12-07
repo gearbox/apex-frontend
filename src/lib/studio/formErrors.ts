@@ -1,5 +1,6 @@
 import { ApiRequestError } from '$lib/api/errors';
 import { StudioProjectSetupError } from '$lib/queries/studioProjects';
+import { STUDIO_LIMITS } from './limits';
 import * as m from '$paraglide/messages';
 
 export interface StudioValidationIssue {
@@ -107,7 +108,7 @@ export function issueField(issue: StudioValidationIssue): string {
   return issue.path.split('[', 1)[0];
 }
 
-export function issueMessage(issue: StudioValidationIssue): string {
+export function issueMessage(issue: StudioValidationIssue & { max?: number }): string {
   switch (issue.code) {
     case 'empty_after_normalization':
       return m.studio_issue_empty();
@@ -168,7 +169,9 @@ export function issueMessage(issue: StudioValidationIssue): string {
     case 'delivery_too_many':
       return m.studio_editor_issue_delivery_too_many();
     case 'delivery_too_long':
-      return m.studio_editor_issue_delivery_too_long();
+      return m.studio_editor_issue_delivery_too_long({
+        max: String(issue.max ?? STUDIO_LIMITS.lineDelivery.length),
+      });
     case 'unsupported_inline_tag':
       return m.studio_issue_unsupported_inline_tag();
     default:

@@ -47,6 +47,33 @@ describe('validateSong', () => {
     ]);
   });
 
+  it('accepts 1000-character tags and 200-character section delivery values, then reports 1001 and 201', () => {
+    const draft = newDraft('blank', 'Song', 'en', () => 's1');
+    draft.styleTags = ['t'.repeat(1000)];
+    draft.sections = [
+      {
+        id: 'section',
+        kind: 'verse',
+        label: '',
+        delivery: ['d'.repeat(200)],
+        styleTags: [],
+        styleAvoid: [],
+        instrumental: false,
+        duration: '',
+        notes: '',
+        lyrics: '',
+      },
+    ];
+    expect(validate(draft)).toEqual([]);
+
+    draft.styleTags = ['t'.repeat(1001)];
+    draft.sections[0]!.delivery = ['d'.repeat(201)];
+    expect(validate(draft).map(({ max, path }) => ({ max, path }))).toEqual([
+      { max: 1000, path: 'global_style.tags[0]' },
+      { max: 200, path: 'sections[0].delivery[0]' },
+    ]);
+  });
+
   it('maps delivery row issues to their textarea row and requires lyrics language', () => {
     const draft = newDraft('blank', 'Song', '', () => 's1');
     const sectionId = draft.sections.push({

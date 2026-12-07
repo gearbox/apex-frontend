@@ -1414,7 +1414,7 @@
   "studio_editor_issue_delivery_twice": "Koristi jedan red izvođenja pre svakog reda teksta.",
   "studio_editor_issue_empty_delivery": "Svaka oznaka izvođenja mora imati vrednost.",
   "studio_editor_issue_delivery_too_many": "U redu izvođenja koristi najviše 6 oznaka.",
-  "studio_editor_issue_delivery_too_long": "Oznaka izvođenja može imati najviše 40 znakova.",
+  "studio_editor_issue_delivery_too_long": "Oznaka izvođenja može imati najviše {max} znakova.",
   "studio_editor_saved_plan_removed": "Sačuvano: plan v{plan}, tekst uklonjen",
   "studio_editor_device_only": "Deo teksta se čuva samo na ovom uređaju",
   "studio_editor_nothing_to_save": "Nema izmena za čuvanje",

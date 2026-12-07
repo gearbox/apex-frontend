@@ -5,6 +5,7 @@
   import SectionLyricsField from './SectionLyricsField.svelte';
   import { targetIssues } from '$lib/studio/editorIssues';
   import { describedBy } from '$lib/studio/formErrors';
+  import { STUDIO_LIMITS } from '$lib/studio/limits';
   import { sectionDisplayName } from '$lib/studio/sections';
   import { isHiddenSection, type PlanSection } from '$lib/studio/songDraft';
   import type { SectionDraft, SectionKind, SongDraft } from '$lib/studio/songDraft';
@@ -119,6 +120,7 @@
       aria-invalid={labelIssues.length > 0}
       value={section.label}
       placeholder={defaultName}
+      maxlength={STUDIO_LIMITS.sectionLabel}
       oninput={(event) => (section.label = event.currentTarget.value)}
       class="min-w-32 flex-1 rounded-lg border border-border bg-bg px-3 py-2"
     />
@@ -178,8 +180,8 @@
         id={`section-${section.id}-delivery`}
         label={m.studio_editor_delivery()}
         bind:values={section.delivery}
-        maxItems={12}
-        maxLength={40}
+        maxItems={STUDIO_LIMITS.sectionDelivery.items}
+        maxLength={STUDIO_LIMITS.sectionDelivery.length}
         field="*"
         issues={deliveryIssues}
       />
@@ -187,8 +189,8 @@
         id={`section-${section.id}-style`}
         label={m.studio_editor_section_style()}
         bind:values={section.styleTags}
-        maxItems={40}
-        maxLength={60}
+        maxItems={STUDIO_LIMITS.styleTags.items}
+        maxLength={STUDIO_LIMITS.styleTags.length}
         field="*"
         issues={styleIssues}
       />
@@ -196,8 +198,8 @@
         id={`section-${section.id}-avoid`}
         label={m.studio_editor_section_avoid()}
         bind:values={section.styleAvoid}
-        maxItems={40}
-        maxLength={60}
+        maxItems={STUDIO_LIMITS.styleTags.items}
+        maxLength={STUDIO_LIMITS.styleTags.length}
         field="*"
         issues={avoidIssues}
         hint={m.studio_editor_not_sent()}

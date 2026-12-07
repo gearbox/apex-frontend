@@ -160,10 +160,10 @@ export function validateSong(draft: SongDraft, built: BuiltSong): DraftIssue[] {
       issues.push(issue(target, 'duplicate_section_id', { path: `${path}.id` }));
     seenIds.add(section.id);
     const label = normalizeText(section.label);
-    if (label && codePointLength(label) > 60)
+    if (label && codePointLength(label) > STUDIO_LIMITS.sectionLabel)
       issues.push(
         issue({ kind: 'section', id: section.id, field: 'label' }, 'too_long_after_normalization', {
-          max: 60,
+          max: STUDIO_LIMITS.sectionLabel,
           path: `${path}.label`,
         }),
       );
@@ -179,8 +179,8 @@ export function validateSong(draft: SongDraft, built: BuiltSong): DraftIssue[] {
         section.delivery,
         { kind: 'section', id: section.id, field: 'delivery' },
         `${path}.delivery`,
-        12,
-        40,
+        STUDIO_LIMITS.sectionDelivery.items,
+        STUDIO_LIMITS.sectionDelivery.length,
       ),
       ...checkStylePair(
         section.styleTags,
