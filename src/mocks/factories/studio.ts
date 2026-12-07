@@ -240,6 +240,7 @@ export function makeSunoExport(overrides: Partial<MockSunoExport> = {}): MockSun
       lyrics: { length: 18, limit: 5000, within_limit: true },
     },
     warnings: [],
+    options: null,
     ...overrides,
   };
 }
@@ -334,6 +335,7 @@ export function makeSunoGeneration(
     lyrics_version_id: 'lyrics_mock_001',
     model: null,
     vocal_gender: null,
+    controls: null,
     voice_id: null,
     voice_source: 'none',
     created_at: now,
