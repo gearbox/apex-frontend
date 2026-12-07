@@ -87,7 +87,6 @@ async function wireInterviewApi(
   const chats = new Map<string, Chat>();
   const messages = new Map<string, Message[]>();
   let nextChat = 1;
-  let nextReplyRead = 0;
   let deleteBusyOnce = false;
   let sendStatus: number | null = null;
   await page.route('**/v1/auth/product-info', jsonRoute(product));
@@ -195,8 +194,7 @@ async function wireInterviewApi(
           { error: 'message_not_found', message: 'missing', status_code: 404 },
           404,
         )(route);
-      nextReplyRead += 1;
-      if (found.status === 'pending' && nextReplyRead >= 2) {
+      if (found.status === 'pending') {
         const complete = {
           ...found,
           status: 'complete' as const,
@@ -264,7 +262,9 @@ test.describe('Artist interview', () => {
     await expect(page).toHaveURL(/\/interview\/chat-interview-1$/u);
     await expect(page.getByRole('log').getByText('Why did you leave?')).toBeVisible();
     await expect(page.getByLabel('Writing a reply…')).toBeVisible();
-    await page.clock.runFor(25_000);
+    const replyRead = page.waitForResponse('**/v1/studio/chat-messages/artist-message');
+    await page.clock.runFor(15_000);
+    expect((await replyRead).ok()).toBe(true);
     await expect(page.getByText('I remember the small room and the rain.')).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: 'Why did you leave?' })).toBeVisible();
   });

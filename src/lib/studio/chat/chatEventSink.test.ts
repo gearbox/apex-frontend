@@ -379,6 +379,42 @@ describe('chat event sink', () => {
     qc.clear();
   });
 
+  it('waits for another period of silence after a read still returns pending', async () => {
+    const qc = new QueryClient();
+    const pending = makeChatMessage({
+      id: 'artist-still-pending',
+      chat_id: 'chat-1',
+      role: 'artist',
+      status: 'pending',
+      position: 2,
+      content: '',
+    });
+    const complete = { ...pending, status: 'complete' as const, content: 'finished', revision: 2 };
+    qc.setQueryData(studioKeys.chatMessage(pending.id), pending);
+    const timer = makeClock();
+    const fetchMessage = vi.fn(async (id: string) => {
+      if (fetchMessage.mock.calls.length === 2)
+        qc.setQueryData(studioKeys.chatMessage(id), complete);
+    });
+    const sink = createChatEventSink({
+      queryClient: qc,
+      streams: new ChatStreams(),
+      clock: timer.clock,
+      fetchMessage,
+    });
+    sink.start();
+
+    timer.advance(CHAT_SILENCE_MS);
+    await vi.waitFor(() => expect(fetchMessage).toHaveBeenCalledTimes(1));
+    timer.advance(CHAT_SILENCE_MS - 1);
+    expect(fetchMessage).toHaveBeenCalledTimes(1);
+    timer.advance(1);
+    await vi.waitFor(() => expect(fetchMessage).toHaveBeenCalledTimes(2));
+    expect(qc.getQueryData(studioKeys.chatMessage(pending.id))).toEqual(complete);
+    sink.dispose();
+    qc.clear();
+  });
+
   it('does not read a reply that is still streaming', async () => {
     const qc = new QueryClient();
     const streams = new ChatStreams();
