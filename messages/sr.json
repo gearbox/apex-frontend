@@ -1605,6 +1605,7 @@
   "suno_options_invalid_model": "Unesite 1–32 mala slova, broja, tačke ili crtice; počnite slovom ili brojem.",
   "suno_options_instrumental_note": "Instrumentalni plan ne može da ima pevača.",
   "suno_options_clear_singer": "Ukloni pevača",
+  "suno_fill_reading": "Učitavanje…",
   "suno_option_not_on_plan": "Nije dostupno u vašem Suno paketu",
   "suno_variety_0": "Isključeno",
   "suno_variety_1": "Uobičajeno",

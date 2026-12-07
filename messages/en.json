@@ -1605,6 +1605,7 @@
   "suno_options_invalid_model": "Use 1–32 lowercase letters, numbers, dots, or hyphens; start with a letter or number.",
   "suno_options_instrumental_note": "An instrumental plan cannot have a singer.",
   "suno_options_clear_singer": "Clear singer",
+  "suno_fill_reading": "Reading…",
   "suno_option_not_on_plan": "Not on your Suno plan",
   "suno_variety_0": "Off",
   "suno_variety_1": "Normal",

@@ -1605,6 +1605,7 @@
   "suno_options_invalid_model": "Используйте 1–32 строчные латинские буквы, цифры, точки или дефисы; начните с буквы или цифры.",
   "suno_options_instrumental_note": "В инструментальном плане нельзя задать вокалиста.",
   "suno_options_clear_singer": "Очистить вокалиста",
+  "suno_fill_reading": "Читаем…",
   "suno_option_not_on_plan": "Недоступно в вашем тарифе Suno",
   "suno_variety_0": "Выкл.",
   "suno_variety_1": "Обычное",
