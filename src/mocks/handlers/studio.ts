@@ -25,6 +25,7 @@ import {
 import { makeAudioMediaObject } from '../factories/media';
 import { MOCK_BASE_URL as BASE } from '../config';
 import { sectionDisplayName } from '$lib/studio/sections';
+import { optionsFromPlan, toWirePlanOptions } from '$lib/studio/sunoOptions';
 
 type ArtistCreate = components['schemas']['ArtistCreate'];
 type ArtistPatch = components['schemas']['ArtistPatch'];
@@ -368,6 +369,12 @@ function mockImportDocuments(
     global_style: { tags: style, avoid: exclude },
     references: [],
     sections,
+    suno:
+      request.suno_options === undefined
+        ? toWirePlanOptions(optionsFromPlan(currentPlan?.content.suno))
+        : request.suno_options === null
+          ? null
+          : toWirePlanOptions(optionsFromPlan(request.suno_options)),
   };
   const lyrics: components['schemas']['LyricsDocument'] | null = lyricSections.length
     ? { language: request.language ?? 'en', sections: lyricSections }
@@ -575,6 +582,13 @@ export const studioHandlers = [
       lyrics_version_id: lyrics?.id ?? null,
       model: body.model ?? null,
       vocal_gender: body.vocal_gender ?? null,
+      controls: body.controls
+        ? {
+            weirdness: body.controls.weirdness ?? null,
+            style_influence: body.controls.style_influence ?? null,
+            variety: body.controls.variety ?? null,
+          }
+        : null,
       voice_id: mockVoiceId(body, usesArtistVoice, artistVoiceId),
       voice_source: mockVoiceSource(body, usesArtistVoice),
       created_at: new Date().toISOString(),
@@ -735,6 +749,22 @@ export const studioHandlers = [
       return apiError(404, 'not_found', 'Track not found.');
     const body = (await request.json()) as
       components['schemas']['PlanVersionCreate'] | components['schemas']['LyricsVersionCreate'];
+    if (
+      body.kind === 'plan' &&
+      body.content.instrumental &&
+      body.content.suno?.vocal_gender != null
+    )
+      return HttpResponse.json(
+        {
+          error: 'document_invalid',
+          message: 'An instrumental plan cannot set a singer.',
+          status_code: 422,
+          detail: {
+            issues: [{ path: 'suno.vocal_gender', code: 'vocals_on_instrumental' }],
+          },
+        },
+        { status: 422 },
+      );
     const parentId = body.parent_version_id ?? null;
     const parent = parentId
       ? versions.find(
@@ -1179,6 +1209,8 @@ export const studioHandlers = [
         exclude,
         lyrics: renderedLyrics,
         instrumental: plan.content.instrumental ?? false,
+        options: toWirePlanOptions(optionsFromPlan(plan.content.suno)) as
+          components['schemas']['SunoPlanOptionsOut'] | null,
         fields: {
           title: { length: count(plan.content.title), limit: null, within_limit: true },
           style: { length: count(style), limit: 1000, within_limit: count(style) <= 1000 },

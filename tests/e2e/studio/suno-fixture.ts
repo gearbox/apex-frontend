@@ -2,15 +2,18 @@ import { expect, type Page } from '@playwright/test';
 import { jsonRoute } from '../helpers/api';
 import { stubStudio } from './studio-fixture';
 
-export const account = (allowed: boolean, canUseVoices = true) => ({
+type SongDetailFixture =
+  Record<string, unknown> | { status: number; body: Record<string, unknown> };
+
+export const account = (allowed: boolean, canUseVoices = true, advancedControls = true) => ({
   plan_name: 'Premier',
   credits_remaining: 12,
   download_credits_remaining: 4,
   monthly_limit: 250,
-  allowed_models: ['V5'],
+  allowed_models: ['V5', 'v6-wild'],
   can: {
     generate_custom: allowed,
-    advanced_controls: true,
+    advanced_controls: advancedControls,
     voices: canUseVoices,
     download: true,
   },
@@ -62,6 +65,11 @@ export type FixtureGeneration = {
   lyrics_version_id: string | null;
   model: string | null;
   vocal_gender: string | null;
+  controls: {
+    weirdness: number | null;
+    style_influence: number | null;
+    variety: number | null;
+  } | null;
   voice_id: string | null;
   voice_source: 'none' | 'artist' | 'request';
   created_at: string;
@@ -102,6 +110,7 @@ export function fixtureGeneration(overrides: Partial<FixtureGeneration> = {}): F
     lyrics_version_id: null,
     model: null,
     vocal_gender: null,
+    controls: null,
     voice_id: null,
     voice_source: 'none',
     created_at: '2026-12-01T10:00:00Z',
@@ -216,18 +225,21 @@ export async function configureSuno(
   options: {
     canGenerate?: boolean;
     accountMissing?: boolean;
+    advancedControls?: boolean;
     generations?: () => FixtureGeneration[];
     audios?: () => ReturnType<typeof fixtureAudio>[];
     submit?: (body: Record<string, unknown>) => { data: unknown; status?: number };
     keep?: (songId: string, body: Record<string, unknown>) => { data: unknown; status?: number };
     dismiss?: (songId: string) => void;
     songs?: () => Array<Record<string, unknown>>;
+    songDetails?: Record<string, SongDetailFixture>;
     importSong?: (body: Record<string, unknown>) => { data: unknown; status?: number };
     voices?: { own?: FixtureVoice[]; loved?: FixtureVoice[]; canUseVoices?: boolean };
   } = {},
 ) {
   const canGenerate = options.canGenerate ?? true;
   const canUseVoices = options.voices?.canUseVoices ?? true;
+  const advancedControls = options.advancedControls ?? true;
   await page.route('**/v1/integrations/suno', (route) =>
     jsonRoute({
       connected: true,
@@ -240,7 +252,7 @@ export async function configureSuno(
   await page.route('**/v1/integrations/suno/account', (route) =>
     options.accountMissing
       ? jsonRoute({ error: 'not_found', message: 'Not found', status_code: 404 }, 404)(route)
-      : jsonRoute(account(canGenerate, canUseVoices))(route),
+      : jsonRoute(account(canGenerate, canUseVoices, advancedControls))(route),
   );
   await page.route('**/v1/integrations/suno/voices**', async (route) => {
     const url = new URL(route.request().url());
@@ -273,9 +285,23 @@ export async function configureSuno(
       next_cursor: start + 20 < filtered.length ? String(start + 20) : null,
     })(route);
   });
-  await page.route('**/v1/integrations/suno/songs**', (route) =>
-    jsonRoute({ items: options.songs?.() ?? [], next_cursor: null })(route),
-  );
+  await page.route('**/v1/integrations/suno/songs**', (route) => {
+    if (new URL(route.request().url()).pathname !== '/v1/integrations/suno/songs')
+      return route.fallback();
+    return jsonRoute({ items: options.songs?.() ?? [], next_cursor: null })(route);
+  });
+  await page.route('**/v1/integrations/suno/songs/*', (route) => {
+    const songId = new URL(route.request().url()).pathname.split('/').at(-1) ?? '';
+    const fixture = options.songDetails?.[songId];
+    if (!fixture)
+      return jsonRoute(
+        { error: 'suno_song_not_found', message: 'Song not found', status_code: 404 },
+        404,
+      )(route);
+    const response = fixture as { status?: number; body?: Record<string, unknown> };
+    const wrapped = typeof response.status === 'number' && response.body !== undefined;
+    return jsonRoute(wrapped ? response.body : fixture, wrapped ? response.status : 200)(route);
+  });
   await page.route('**/v1/studio/tracks/t1/audio**', (route) =>
     jsonRoute({ items: options.audios?.() ?? [], limit: 30, has_more: false, next_cursor: null })(
       route,
@@ -285,7 +311,27 @@ export async function configureSuno(
     if (route.request().method() === 'POST') {
       const body = route.request().postDataJSON() as Record<string, unknown>;
       const result = options.submit?.(body) ?? {
-        data: fixtureGeneration({ status: 'queued', songs: [] }),
+        data: fixtureGeneration({
+          status: 'queued',
+          songs: [],
+          controls:
+            typeof body.controls === 'object' && body.controls !== null
+              ? {
+                  weirdness:
+                    typeof (body.controls as Record<string, unknown>).weirdness === 'number'
+                      ? ((body.controls as Record<string, unknown>).weirdness as number)
+                      : null,
+                  style_influence:
+                    typeof (body.controls as Record<string, unknown>).style_influence === 'number'
+                      ? ((body.controls as Record<string, unknown>).style_influence as number)
+                      : null,
+                  variety:
+                    typeof (body.controls as Record<string, unknown>).variety === 'number'
+                      ? ((body.controls as Record<string, unknown>).variety as number)
+                      : null,
+                }
+              : null,
+        }),
         status: 202,
       };
       return jsonRoute(result.data, result.status ?? 202)(route);
