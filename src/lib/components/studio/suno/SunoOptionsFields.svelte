@@ -60,7 +60,7 @@
     <p id={`${modelInputId}-hint`} class="text-sm text-text-muted">
       {m.suno_options_default_model_hint()}
     </p>
-    {#if !validModel(value.model ?? '')}
+    {#if !validModel(value.model ?? '') && !modelIssues.length}
       <p id={`${modelInputId}-invalid`} class="text-sm text-danger">
         {m.suno_options_invalid_model()}
       </p>

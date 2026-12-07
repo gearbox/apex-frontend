@@ -7,6 +7,7 @@ import type {
   SongDraft,
 } from './songDraft';
 import { buildSong, draftFromDocuments, hasUnsentInput, newDraft, sameDocs } from './songDraft';
+import { optionsFromPlan } from './sunoOptions';
 import type { SongDraftStore, StoredSongDraft } from './songDraftStore';
 import { validateSong, type DraftIssue } from './songValidation';
 
@@ -60,6 +61,9 @@ export class SongEditor {
     this.base = { ...record.base };
     this.baseDocs = { ...docs };
     this.draft = JSON.parse(JSON.stringify(record.draft)) as SongDraft;
+    if (this.draft.suno === undefined) {
+      this.draft.suno = optionsFromPlan(docs.plan?.suno);
+    }
     this.lastWrittenAt = record.savedAt;
   }
 

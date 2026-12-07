@@ -27,6 +27,26 @@ describe('validateSong', () => {
     ]);
   });
 
+  it('blocks a singer on an instrumental plan and an invalid Suno model', () => {
+    const draft = newDraft('blank', 'Song', 'en', () => 's1');
+    draft.instrumental = true;
+    draft.suno.vocalGender = 'female';
+    draft.suno.model = 'Invalid Model';
+
+    expect(validate(draft).map(({ code, path, target }) => ({ code, path, target }))).toEqual([
+      {
+        code: 'vocals_on_instrumental',
+        path: 'suno.vocal_gender',
+        target: { kind: 'song', field: 'suno' },
+      },
+      {
+        code: 'invalid_suno_model',
+        path: 'suno.model',
+        target: { kind: 'song', field: 'suno' },
+      },
+    ]);
+  });
+
   it('maps delivery row issues to their textarea row and requires lyrics language', () => {
     const draft = newDraft('blank', 'Song', '', () => 's1');
     const sectionId = draft.sections.push({

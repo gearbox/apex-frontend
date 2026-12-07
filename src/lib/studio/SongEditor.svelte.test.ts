@@ -108,4 +108,53 @@ describe('SongEditor draft operations', () => {
     editor.persist();
     expect(store.load('u1', 't1')).toBeNull();
   });
+
+  it('restores a legacy draft with options from its base plan and persists the full shape', () => {
+    const store = createMemorySongDraftStore();
+    const editor = new SongEditor({
+      store,
+      userId: 'u1',
+      trackId: 't1',
+      makeId: () => 's1',
+      now: () => new Date('2026-01-01T00:00:00Z'),
+    });
+    const plan: PlanDocument = {
+      title: 'Base',
+      instrumental: false,
+      references: [],
+      sections: [],
+      suno: {
+        model: 'v6-wild',
+        vocal_gender: 'male',
+        controls: { weirdness: 0.635, style_influence: null, variety: 1 },
+      },
+    };
+    const draft = {
+      title: 'Draft',
+      idea: '',
+      tempo: '',
+      instrumental: false,
+      styleTags: [],
+      styleAvoid: [],
+      references: [],
+      language: 'en',
+      lineSyllables: null,
+      sections: [],
+    };
+    const record = {
+      savedAt: '2025-12-31T00:00:00Z',
+      base: { plan: 'p1', lyrics: null },
+      draft,
+    } as unknown as import('./songDraftStore').StoredSongDraft;
+
+    editor.restore(record, { plan, lyrics: null });
+    expect(editor.draft?.suno).toEqual({
+      model: 'v6-wild',
+      vocalGender: 'male',
+      controls: { weirdness: 0.635, styleInfluence: null, variety: 1 },
+    });
+    editor.draft!.title = 'Edited';
+    editor.persist();
+    expect(store.load('u1', 't1')?.draft.suno).toEqual(editor.draft?.suno);
+  });
 });

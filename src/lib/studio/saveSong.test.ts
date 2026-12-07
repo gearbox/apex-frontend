@@ -125,6 +125,47 @@ describe('saveSong version orchestration', () => {
     expect(bodies).toEqual(expected);
   });
 
+  it('saves the base plan Suno options from the snapshot after edits during the first await', async () => {
+    const plan: PlanDocument = {
+      ...plan1,
+      suno: {
+        model: 'v6-wild',
+        vocal_gender: 'female',
+        controls: { weirdness: 0.635, style_influence: 0.86, variety: 1 },
+      },
+    };
+    const draft = draftFromDocuments(plan, lyrics1, { language: '' });
+    draft.title = 'Changed title';
+    const snapshot = buildSong(draft);
+    const { api: client } = api();
+    const bodies: unknown[] = [];
+    const originalFetch = client.fetchServerPair;
+    let firstFetch = true;
+    client.fetchServerPair = async () => {
+      if (firstFetch) {
+        firstFetch = false;
+        draft.suno.controls.weirdness = 0.99;
+      }
+      return originalFetch();
+    };
+    client.loadVersionContent = async (id) => (id === 'p1' ? plan : lyrics1);
+    client.createPlan = async (body) => {
+      bodies.push(structuredClone(body.content));
+      return { id: 'p2', version_number: 2 };
+    };
+
+    await saveSong(client, { snapshot, base });
+
+    expect(bodies[0]).toMatchObject({
+      title: 'Changed title',
+      suno: {
+        model: 'v6-wild',
+        vocal_gender: 'female',
+        controls: { weirdness: 0.635, style_influence: 0.86, variety: 1 },
+      },
+    });
+  });
+
   it('keeps unchanged lyrics when only the plan changes', async () => {
     const { api: client, calls } = api();
     const result = await saveSong(client, { snapshot: snapshot('plan'), base });
