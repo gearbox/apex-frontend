@@ -1,5 +1,9 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
+  import { useQueryClient } from '@tanstack/svelte-query';
+  import type { components } from '$lib/api/types';
   import TagListInput from '$lib/components/shared/TagListInput.svelte';
+  import SunoOptionsFields from '$lib/components/studio/suno/SunoOptionsFields.svelte';
   import ToggleSwitch from '$lib/components/shared/ToggleSwitch.svelte';
   import FieldIssues from './FieldIssues.svelte';
   import { targetIssues } from '$lib/studio/editorIssues';
@@ -9,6 +13,8 @@
   import type { SongDraft } from '$lib/studio/songDraft';
   import { describedBy, type StudioValidationIssue } from '$lib/studio/formErrors';
   import { formatNumber } from '$lib/utils/format';
+  import { sunoKeys } from '$lib/queries/sunoLink';
+  import { isEmptySunoOptions } from '$lib/studio/sunoOptions';
   import * as m from '$paraglide/messages';
 
   let {
@@ -23,6 +29,13 @@
   let tempoIssues = $derived(targetIssues(issues, 'tempo'));
   let languageIssues = $derived(targetIssues(issues, 'language'));
   let ideaIssues = $derived(targetIssues(issues, 'idea'));
+  let sunoIssues = $derived(targetIssues(issues, 'suno'));
+  const qc = useQueryClient();
+  let sunoOpen = $state(untrack(() => !isEmptySunoOptions(draft.suno)));
+
+  $effect(() => {
+    if (sunoIssues.length > 0) sunoOpen = true;
+  });
 
   function issuesFor(path: string): StudioValidationIssue[] {
     return issues.flatMap((item) =>
@@ -91,8 +104,8 @@
       id="song-style-tags"
       label={m.studio_editor_style_tags()}
       bind:values={draft.styleTags}
-      maxItems={40}
-      maxLength={60}
+      maxItems={STUDIO_LIMITS.styleTags.items}
+      maxLength={STUDIO_LIMITS.styleTags.length}
       field="*"
       issues={globalTags}
     />
@@ -100,12 +113,30 @@
       id="song-style-avoid"
       label={m.studio_editor_exclude()}
       bind:values={draft.styleAvoid}
-      maxItems={40}
-      maxLength={60}
+      maxItems={STUDIO_LIMITS.globalAvoid.items}
+      maxLength={STUDIO_LIMITS.globalAvoid.length}
       field="*"
       issues={globalAvoid}
     />
   </div>
+  <details class="group border-t border-border pt-4" bind:open={sunoOpen}>
+    <summary class="cursor-pointer font-medium">{m.suno_options_heading()}</summary>
+    <div class="mt-4 space-y-3" id="song-suno-options">
+      <SunoOptionsFields
+        bind:value={draft.suno}
+        idPrefix="song-suno"
+        instrumental={draft.instrumental}
+        modelSuggestions={qc.getQueryData<components['schemas']['SunoAccountOut']>(
+          sunoKeys.account(),
+        )?.allowed_models}
+        issues={issuesFor('suno')}
+      />
+      <FieldIssues
+        controlId="song-suno-options"
+        issues={sunoIssues.filter((item) => item.code !== 'invalid_suno_model')}
+      />
+    </div>
+  </details>
   <div class="grid gap-4 sm:grid-cols-2">
     <div>
       <label class="mb-1 block text-sm font-medium" for="song-language"

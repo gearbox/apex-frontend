@@ -62,6 +62,7 @@ describe('Suno messages', () => {
     ['suno_reauth_required', m.suno_status_reauth],
     ['suno_access_not_enabled', m.suno_access_not_enabled],
     ['suno_song_not_found', m.suno_error_song_not_found],
+    ['invalid_suno_song_id', m.suno_error_invalid_song_id],
     ['suno_song_not_ready', m.suno_error_song_not_ready],
     ['suno_song_has_no_lyrics', m.suno_error_song_no_lyrics],
     ['suno_download_not_allowed', m.suno_error_download_not_allowed],

@@ -8,6 +8,7 @@
     getSunoGenerateForm,
     type GenerateOpenSnapshot,
   } from '$lib/studio/sunoGenerateForm.svelte';
+  import { optionsFromPlan } from '$lib/studio/sunoOptions';
   import {
     sunoConnectionQueryOptions,
     sunoState,
@@ -117,6 +118,7 @@
       planVersionNumber: currentPlan?.version_number ?? null,
       lyricsVersionNumber: track.current_lyrics?.version_number ?? null,
       instrumental: currentPlan?.content.instrumental ?? false,
+      planOptions: optionsFromPlan(currentPlan?.content.suno),
       artistVoiceId: artistKnown ? (artist.data?.suno_voice_id ?? null) : undefined,
     }));
     addAudioOpen = true;
@@ -183,7 +185,7 @@
   }
   onMount(() => {
     const reopen = takeSunoReopen(studioTrack(projectId, trackId));
-    if (reopen) openAudio(reopen);
+    if (reopen === 'suno' || reopen === 'generate') openAudio(reopen);
   });
   onDestroy(() => {
     destroyed = true;

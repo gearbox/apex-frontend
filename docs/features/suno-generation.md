@@ -4,6 +4,12 @@
 
 The Generate with Suno tab snapshots the selected plan and lyrics when Add audio opens. The client submits that pair with a model and optional voice controls using an idempotency key. A successful submit is queued by the API; its background worker submits it to Suno and updates the generation and its two song versions as they stream and settle. Completed songs can be played through `/v1/content/suno-songs/{id}` and kept as track audio. Keeping reuses the same per-track download flow as importing a song from the Suno library.
 
+## Suno options
+
+When the Generate tab opens, it prefills model, singer, and controls from the selected plan once for that plan version. A model unavailable on the user's Suno plan falls back to the remembered available model or Suno's default and is explained in the form. If the user has edited the Generate form since the previous prefill, those values remain; the form offers an explicit action to apply the newly selected plan's options. This does not change the voice choice.
+
+Weirdness and Style influence stay visible with their plan values when the account lacks advanced controls, but are disabled and omitted from the request. Variety remains available on every plan. Controls are sent for instrumental requests too. Slider values use whole percentages in the form and are sent as their corresponding decimal values; values read from a plan or song are preserved as received.
+
 Generation statuses move through `queued → submitted → succeeded | failed`. Songs move through `pending → streaming → complete | error`. A failed generation can still contain a song that can be kept. Dismissing a finished song removes it from the Apex generation list while leaving it in the Suno library.
 
 ## State ownership

@@ -9,12 +9,19 @@ import { server } from '../../../../../../../../../mocks/server';
 import { MOCK_BASE_URL as BASE } from '../../../../../../../../../mocks/config';
 import {
   makeProjectProfile,
+  makeSunoConnection,
   makeSunoImportResult,
   makeTrackDetail,
   makeVersionSummary,
 } from '../../../../../../../../../mocks/factories/studio';
 import { clearToasts, toasts } from '$lib/stores/toasts';
+import * as m from '$paraglide/messages';
 import { setCurrentMutationOptions } from '$lib/queries/studioVersions';
+import { captureSunoReturn, clearSunoReturn } from '$lib/integrations/sunoReturn';
+import {
+  resetSunoMockStore,
+  setSunoMockState,
+} from '../../../../../../../../../mocks/handlers/integrations';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/stores', () => ({
@@ -34,6 +41,8 @@ import ImportPage from './+page.svelte';
 afterEach(() => {
   cleanup();
   clearToasts();
+  clearSunoReturn();
+  resetSunoMockStore();
   vi.clearAllMocks();
 });
 
@@ -88,6 +97,109 @@ async function setup(
   return { client, previewBodies, importBodies };
 }
 
+function watchSunoSongList() {
+  let calls = 0;
+  server.use(
+    http.get(`${BASE}/v1/integrations/suno/songs`, () => {
+      calls += 1;
+      return HttpResponse.json({ items: [], next_cursor: null });
+    }),
+  );
+  return () => calls;
+}
+
+it('does not load the Suno library until the fill disclosure opens', async () => {
+  setSunoMockState(makeSunoConnection({ connected: true, status: 'active' }));
+  const listCalls = watchSunoSongList();
+  const { client } = await setup();
+  const disclosure = (await screen.findByText('Fill from a Suno song')).closest(
+    'details',
+  ) as HTMLDetailsElement;
+  expect(disclosure.open).toBe(false);
+  expect(listCalls()).toBe(0);
+
+  await fireEvent.click(await screen.findByText('Fill from a Suno song'));
+  await waitFor(() => expect(listCalls()).toBe(1));
+  expect(disclosure.open).toBe(true);
+  client.clear();
+});
+
+it('loads the Suno library when ?suno=fill reopens the disclosure', async () => {
+  setSunoMockState(makeSunoConnection({ connected: true, status: 'active' }));
+  captureSunoReturn(
+    {
+      pathname: '/app/studio/p1/tracks/t1/import',
+      search: '?suno=fill',
+      hash: '#suno=connected',
+    } as Location,
+    { state: null, replaceState: vi.fn() } as unknown as History,
+  );
+  const listCalls = watchSunoSongList();
+  const { client } = await setup();
+  await waitFor(() => expect(listCalls()).toBe(1));
+  expect(
+    (screen.getByText('Fill from a Suno song').closest('details') as HTMLDetailsElement).open,
+  ).toBe(true);
+  client.clear();
+});
+
+it('clears each fill note when its field changes', async () => {
+  setSunoMockState(makeSunoConnection({ connected: true, status: 'active' }));
+  server.use(
+    http.get(`${BASE}/v1/integrations/suno/songs`, () =>
+      HttpResponse.json({
+        items: [
+          {
+            id: 'long-max-song',
+            title: 'Long source song',
+            duration_ms: 180000,
+            created_at: '2026-12-01T00:00:00Z',
+            has_lyrics: false,
+            image_url: null,
+          },
+        ],
+        next_cursor: null,
+      }),
+    ),
+    http.get(`${BASE}/v1/integrations/suno/songs/long-max-song`, () =>
+      HttpResponse.json({
+        id: 'long-max-song',
+        title: 'x'.repeat(230),
+        duration_ms: 180000,
+        created_at: '2026-12-01T00:00:00Z',
+        image_url: null,
+        has_lyrics: false,
+        style: 'ambient',
+        exclude: '',
+        lyrics: '',
+        options: { model: 'v6-wild', weirdness: null, style_influence: null, variety: null },
+        max_mode: true,
+      }),
+    ),
+  );
+  const { client } = await setup();
+  await fireEvent.click(await screen.findByText('Fill from a Suno song'));
+  await fireEvent.click(await screen.findByRole('button', { name: /Long source song/ }));
+  expect(await screen.findByText(m.suno_fill_title_too_long())).toBeTruthy();
+  expect(screen.getByText(m.suno_fill_no_lyrics())).toBeTruthy();
+  expect(screen.getByText(m.suno_fill_max_mode())).toBeTruthy();
+
+  await fireEvent.input(screen.getByLabelText(m.studio_import_title_optional()), {
+    target: { value: 'Typed title' },
+  });
+  expect(screen.queryByText(m.suno_fill_title_too_long())).toBeNull();
+
+  const instrumental = screen.getByRole('radiogroup', {
+    name: m.studio_import_instrumental(),
+  });
+  await fireEvent.click(instrumental.querySelector('input[value="off"]')!);
+  expect(screen.queryByText(m.suno_fill_no_lyrics())).toBeNull();
+
+  await fireEvent.click(screen.getByRole('radio', { name: m.suno_options_clear() }));
+  expect(screen.queryByText(m.suno_fill_max_mode())).toBeNull();
+  client.clear();
+});
+
 it('disables Import before preview and after any request field changes', async () => {
   const { client } = await setup();
   expect((screen.getByRole('button', { name: 'Import' }) as HTMLButtonElement).disabled).toBe(true);
@@ -101,6 +213,101 @@ it('disables Import before preview and after any request field changes', async (
   );
   await fireEvent.input(screen.getByLabelText('Style of Music'), { target: { value: 'rock' } });
   expect((screen.getByRole('button', { name: 'Import' }) as HTMLButtonElement).disabled).toBe(true);
+  client.clear();
+});
+
+it('asks before replacing typed text; Cancel keeps it and Replace fills and previews once', async () => {
+  setSunoMockState(makeSunoConnection({ connected: true, status: 'active' }));
+  server.use(
+    http.get(`${BASE}/v1/integrations/suno/songs/:song_id`, () =>
+      HttpResponse.json({
+        id: 'song-1',
+        title: 'Suno title',
+        duration_ms: 180000,
+        created_at: '2026-01-01T00:00:00Z',
+        image_url: null,
+        has_lyrics: true,
+        style: 'filled style',
+        exclude: 'filled exclude',
+        lyrics: '[Verse]\nfilled lyrics',
+        options: {
+          model: 'v6-wild',
+          weirdness: 0.63,
+          style_influence: 0.86,
+          variety: 1,
+        },
+        max_mode: false,
+      }),
+    ),
+  );
+  const { client, previewBodies } = await setup();
+  await fireEvent.click(await screen.findByText('Fill from a Suno song'));
+  const lyrics = screen.getByLabelText('Lyrics') as HTMLTextAreaElement;
+  await fireEvent.input(lyrics, { target: { value: 'typed lyrics' } });
+  const song = await screen.findByRole('button', { name: /^Suno song 1 03:00/ });
+
+  await fireEvent.click(song);
+  await screen.findByRole('dialog');
+  await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(lyrics.value).toBe('typed lyrics');
+  expect(previewBodies).toHaveLength(0);
+
+  await fireEvent.click(song);
+  await screen.findByRole('dialog');
+  await fireEvent.click(screen.getByRole('button', { name: 'Replace' }));
+  await screen.findByText('Plan: new version');
+  expect(lyrics.value).toBe('[Verse]\nfilled lyrics');
+  expect(screen.getByText('Filled the import from Suno title.')).toBeTruthy();
+  expect(previewBodies).toHaveLength(1);
+  expect(previewBodies[0]).toMatchObject({
+    style: 'filled style',
+    exclude: 'filled exclude',
+    lyrics: '[Verse]\nfilled lyrics',
+    title: 'Suno title',
+    suno_options: {
+      model: 'v6-wild',
+      vocal_gender: null,
+      controls: { weirdness: 0.63, style_influence: 0.86, variety: 1 },
+    },
+    dry_run: true,
+  });
+  client.clear();
+});
+
+it('ignores a Suno song read that resolves after leaving the import page', async () => {
+  setSunoMockState(makeSunoConnection({ connected: true, status: 'active' }));
+  let release!: () => void;
+  let started!: () => void;
+  const requested = new Promise<void>((resolve) => (started = resolve));
+  const deferred = new Promise<void>((resolve) => (release = resolve));
+  server.use(
+    http.get(`${BASE}/v1/integrations/suno/songs/:song_id`, async () => {
+      started();
+      await deferred;
+      return HttpResponse.json({
+        id: 'song-1',
+        title: 'Late song',
+        duration_ms: 180000,
+        created_at: '2026-01-01T00:00:00Z',
+        image_url: null,
+        has_lyrics: true,
+        style: 'late style',
+        exclude: '',
+        lyrics: 'late lyrics',
+        options: null,
+        max_mode: false,
+      });
+    }),
+  );
+  const { client, previewBodies } = await setup();
+  await fireEvent.click(await screen.findByText('Fill from a Suno song'));
+  await fireEvent.click(await screen.findByRole('button', { name: /^Suno song 1 03:00/ }));
+  await requested;
+  cleanup();
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(previewBodies).toHaveLength(0);
+  expect(screen.queryByText('Filled the import from Late song.')).toBeNull();
   client.clear();
 });
 

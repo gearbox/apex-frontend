@@ -37,7 +37,7 @@ describe('section lyrics text format', () => {
       `[${Array.from({ length: 7 }, (_, index) => `tag${index}`).join(', ')}]\nline`,
       'delivery_too_many',
     ],
-    [`[${'a'.repeat(41)}]\nline`, 'delivery_too_long'],
+    [`[${'a'.repeat(201)}]\nline`, 'delivery_too_long'],
     [`${'x'.repeat(301)}`, 'line_too_long'],
     [Array.from({ length: 65 }, () => 'line').join('\n'), 'too_many_lines'],
   ] as const)('reports %s as %s', (text, code) => {
@@ -58,6 +58,13 @@ describe('section lyrics text format', () => {
     const started = performance.now();
     expect(looksLikeSectionHeader(row)).toBe(false);
     expect(performance.now() - started).toBeLessThan(50);
+  });
+
+  it('accepts a 200-character line delivery value and rejects 201 characters', () => {
+    expect(parseSectionLyrics(`[${'a'.repeat(200)}]\nline`).issues).toEqual([]);
+    expect(parseSectionLyrics(`[${'a'.repeat(201)}]\nline`).issues).toMatchObject([
+      { code: 'delivery_too_long', max: 200 },
+    ]);
   });
 
   it('Verse 123 and Verse2 are not headers; PRE-CHORUS 12 is', () => {

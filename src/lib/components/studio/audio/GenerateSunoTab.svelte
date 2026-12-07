@@ -1,7 +1,8 @@
 <script lang="ts">
   import ConfirmDialog from '$lib/components/shared/ConfirmDialog.svelte';
+  import SunoControlsFields from '$lib/components/studio/suno/SunoControlsFields.svelte';
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
-  import { tick, onMount } from 'svelte';
+  import { tick, onMount, untrack } from 'svelte';
   import type { components } from '$lib/api/types';
   import { startSunoConnect } from '$lib/queries/sunoLink';
   import { sunoVoiceQueryOptions, type SunoVoice } from '$lib/queries/sunoVoices';
@@ -11,9 +12,11 @@
     SunoGenerationCreate,
   } from '$lib/queries/sunoGeneration';
   import {
-    applyRememberedSunoModel,
+    acceptPendingPrefill,
+    applyPlanPrefill,
     buildGenerationBody,
     effectiveVoice,
+    readRememberedSunoModel,
     rememberSunoModel,
     type GenerateOpenSnapshot,
     type SunoGenerateForm,
@@ -94,12 +97,18 @@
   let artistRadio: HTMLInputElement | undefined = $state();
   let noVoiceRadio: HTMLInputElement | undefined = $state();
   let pickedVoiceRadio: HTMLInputElement | undefined = $state();
-  let modelApplied = $state(false);
   let retrySnapshot = $state<{ key: string; body: SunoGenerationCreate } | null>(null);
   const hasPlan = $derived(openSnapshot.pair !== null);
+  const pendingForOpenPlan = $derived(
+    form.pendingPrefill !== null &&
+      form.pendingPrefill.planVersionId === openSnapshot.pair?.planVersionId
+      ? form.pendingPrefill
+      : null,
+  );
   const instrumental = $derived(openSnapshot.instrumental);
   const artistVoiceId = $derived(openSnapshot.artistVoiceId);
   const voicesAllowed = $derived(account.data?.can.voices ?? false);
+  const advancedControls = $derived(account.data?.can.advanced_controls ?? false);
   const artistVoice = createQuery(() =>
     sunoVoiceQueryOptions(qc, artistVoiceId ?? null, voicesAllowed && !instrumental),
   );
@@ -111,11 +120,30 @@
   );
   const voiceApplies = $derived(effective.kind !== 'none');
 
+  function prefillPlanOptions() {
+    const accountData = account.data;
+    if (!accountData) return;
+    untrack(() =>
+      applyPlanPrefill(form, openSnapshot, {
+        allowedModels: accountData.allowed_models,
+        rememberedModel: readRememberedSunoModel(userId),
+      }),
+    );
+  }
+
+  function acceptPendingPlanOptions() {
+    const accountData = account.data;
+    if (!accountData) return;
+    acceptPendingPrefill(form, openSnapshot, {
+      allowedModels: accountData.allowed_models,
+      rememberedModel: readRememberedSunoModel(userId),
+    });
+  }
+
   $effect(() => {
-    const models = account.data?.allowed_models;
-    if (modelApplied || !models) return;
-    if (form.values.model === null) applyRememberedSunoModel(form, userId, models);
-    modelApplied = true;
+    const accountData = account.data;
+    if (!accountData) return;
+    prefillPlanOptions();
   });
 
   $effect(() => {
@@ -129,6 +157,7 @@
       instrumental,
       artistVoiceId: artistVoiceId ?? null,
       voicesAllowed,
+      advancedControls,
     });
     if (JSON.stringify(body) !== JSON.stringify(retry.body)) {
       retrySnapshot = null;
@@ -159,6 +188,7 @@
       instrumental,
       artistVoiceId: artistVoiceId ?? null,
       voicesAllowed,
+      advancedControls,
     };
   }
 
@@ -221,6 +251,7 @@
 
   function chooseGender(gender: 'male' | 'female' | null) {
     form.values.vocalGender = gender;
+    form.markEdited();
     if (gender !== null && voiceApplies) {
       form.values.voice = { kind: 'none' };
       switchNote = true;
@@ -357,13 +388,24 @@
       <select
         id="suno-generation-model"
         class="w-full rounded-lg border border-border bg-bg p-2"
-        bind:value={form.values.model}
+        value={form.values.model ?? ''}
+        onchange={(event) => {
+          const selected = (event.currentTarget as HTMLSelectElement).value;
+          form.values.model = selected === '' ? null : selected;
+          form.markEdited();
+        }}
       >
-        <option value={null}>{m.suno_generate_default_model()}</option>
+        <option value="">{m.suno_generate_default_model()}</option>
         {#each account.data?.allowed_models ?? [] as model (model)}<option value={model}
             >{model}</option
           >{/each}
       </select>
+      {#if form.planModelUnavailable}<p role="status" class="text-sm text-warning">
+          {m.suno_generate_prefill_model_unavailable({
+            model: form.planModelUnavailable,
+            fallback: form.values.model ?? m.suno_generate_default_model(),
+          })}
+        </p>{/if}
 
       {#if !instrumental && (voicesAllowed || artistVoiceId !== null)}
         <fieldset class="space-y-2" disabled={!hasPlan || form.pending}>
@@ -456,11 +498,17 @@
         {/if}
       {/if}
 
-      {#if artistVoiceId !== undefined && account.data?.can.advanced_controls && !instrumental}
+      {#if artistVoiceId !== undefined && !instrumental && (advancedControls || form.values.vocalGender !== null)}
         <fieldset
-          class="space-y-2"
-          aria-describedby={voiceApplies ? 'suno-voice-note' : undefined}
-          aria-disabled={voiceApplies}
+          class="space-y-2 disabled:opacity-60"
+          disabled={!advancedControls || !hasPlan || form.pending}
+          aria-describedby={[
+            voiceApplies ? 'suno-voice-note' : '',
+            !advancedControls ? 'suno-generation-controls-not-on-plan' : '',
+          ]
+            .filter(Boolean)
+            .join(' ') || undefined}
+          aria-disabled={voiceApplies || !advancedControls || !hasPlan || form.pending}
         >
           <legend class="text-sm font-medium">{m.suno_generate_singer_legend()}</legend>
           <div class:opacity-50={voiceApplies} class="space-y-2">
@@ -469,6 +517,7 @@
                 type="radio"
                 name="suno-gender"
                 checked={form.values.vocalGender === null}
+                disabled={!advancedControls || !hasPlan || form.pending}
                 onchange={() => chooseGender(null)}
               />{m.suno_generate_any()}</label
             >
@@ -477,6 +526,7 @@
                 type="radio"
                 name="suno-gender"
                 checked={form.values.vocalGender === 'male'}
+                disabled={!advancedControls || !hasPlan || form.pending}
                 onchange={() => chooseGender('male')}
               />{m.suno_generate_male()}</label
             >
@@ -485,6 +535,7 @@
                 type="radio"
                 name="suno-gender"
                 checked={form.values.vocalGender === 'female'}
+                disabled={!advancedControls || !hasPlan || form.pending}
                 onchange={() => chooseGender('female')}
               />{m.suno_generate_female()}</label
             >
@@ -497,6 +548,15 @@
             </p>{/if}
         </fieldset>
       {/if}
+      {#if hasPlan}
+        <SunoControlsFields
+          bind:value={form.values.controls}
+          idPrefix="suno-generation-controls"
+          advancedAllowed={advancedControls}
+          disabled={!hasPlan || form.pending}
+          onedit={() => form.markEdited()}
+        />
+      {/if}
       {#if instrumental}<p role="status" class="text-sm text-text-muted">
           {m.suno_generate_instrumental_note()}
         </p>{/if}
@@ -504,6 +564,20 @@
           {m.suno_generate_credits({ count: String(account.data.credits_remaining) })}
         </p>{/if}
     </fieldset>
+
+    {#if pendingForOpenPlan}
+      <p role="status" class="flex flex-wrap items-center gap-2 text-sm text-text-muted">
+        {m.suno_generate_prefill_pending({
+          version: String(pendingForOpenPlan.versionNumber ?? ''),
+        })}
+        <button
+          type="button"
+          class="font-semibold text-accent underline"
+          disabled={form.pending}
+          onclick={acceptPendingPlanOptions}>{m.suno_generate_prefill_use()}</button
+        >
+      </p>
+    {/if}
 
     {#if form.error && generateError()}<p role="alert" class="text-sm text-danger">
         {generateError()}

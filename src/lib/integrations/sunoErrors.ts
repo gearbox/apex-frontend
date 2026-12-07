@@ -56,6 +56,8 @@ export function sunoErrorMessage(error: unknown): string {
       return m.suno_access_not_enabled();
     case 'suno_song_not_found':
       return m.suno_error_song_not_found();
+    case 'invalid_suno_song_id':
+      return m.suno_error_invalid_song_id();
     case 'suno_song_not_ready':
       return m.suno_error_song_not_ready();
     case 'suno_song_has_no_lyrics':

@@ -86,6 +86,18 @@ describe('SunoGenerationCard', () => {
     client.clear();
   });
 
+  it('shows frozen generation controls in the meta line', () => {
+    const { client, container } = mount(
+      makeGeneration({
+        controls: { weirdness: 0.63, style_influence: 0.86, variety: 1 },
+      }),
+    );
+    expect(container.textContent).toContain(
+      `${m.suno_options_weirdness()} 63% · ${m.suno_options_style_influence()} 86% · ${m.suno_options_variety()}: ${m.suno_variety_1()}`,
+    );
+    client.clear();
+  });
+
   it.each([
     ['queued', m.suno_generation_waiting()],
     ['submitted', m.suno_generation_submitted()],

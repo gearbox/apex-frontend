@@ -2,6 +2,7 @@ import { STUDIO_LIMITS } from './limits';
 import { casefold, normalizeText } from './normalize';
 import { isLanguageTag } from './language';
 import { codePointLength } from './text';
+import { validModel } from './sunoOptions';
 import { isHiddenSection, lyricsLength, type BuiltSong, type SongDraft } from './songDraft';
 
 export type DraftTarget =
@@ -105,6 +106,12 @@ function checkTextLength(
 export function validateSong(draft: SongDraft, built: BuiltSong): DraftIssue[] {
   const issues: DraftIssue[] = [];
   const song = (field: string): DraftTarget => ({ kind: 'song', field });
+  if (draft.instrumental && draft.suno.vocalGender !== null) {
+    issues.push(issue(song('suno'), 'vocals_on_instrumental', { path: 'suno.vocal_gender' }));
+  }
+  if (!validModel(draft.suno.model ?? '')) {
+    issues.push(issue(song('suno'), 'invalid_suno_model', { path: 'suno.model' }));
+  }
   const title = normalizeText(draft.title);
   if (!title) issues.push(issue(song('title'), 'empty_after_normalization', { path: 'title' }));
   else if (codePointLength(title) > 200)
@@ -153,10 +160,10 @@ export function validateSong(draft: SongDraft, built: BuiltSong): DraftIssue[] {
       issues.push(issue(target, 'duplicate_section_id', { path: `${path}.id` }));
     seenIds.add(section.id);
     const label = normalizeText(section.label);
-    if (label && codePointLength(label) > 60)
+    if (label && codePointLength(label) > STUDIO_LIMITS.sectionLabel)
       issues.push(
         issue({ kind: 'section', id: section.id, field: 'label' }, 'too_long_after_normalization', {
-          max: 60,
+          max: STUDIO_LIMITS.sectionLabel,
           path: `${path}.label`,
         }),
       );
@@ -172,8 +179,8 @@ export function validateSong(draft: SongDraft, built: BuiltSong): DraftIssue[] {
         section.delivery,
         { kind: 'section', id: section.id, field: 'delivery' },
         `${path}.delivery`,
-        12,
-        40,
+        STUDIO_LIMITS.sectionDelivery.items,
+        STUDIO_LIMITS.sectionDelivery.length,
       ),
       ...checkStylePair(
         section.styleTags,

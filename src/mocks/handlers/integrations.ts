@@ -59,11 +59,21 @@ function notFound() {
 const songs: components['schemas']['SunoSongOut'][] = Array.from({ length: 25 }, (_, index) =>
   makeSunoSong({
     id:
-      index === 0 ? 'credit-processing-song' : index === 1 ? 'nolyrics-song' : `song-${index + 1}`,
+      index === 0
+        ? 'credit-processing-song'
+        : index === 1
+          ? 'nolyrics-song'
+          : index === 2
+            ? 'song-1'
+            : index === 3
+              ? 'song-2'
+              : index === 4
+                ? 'max-mode-song'
+                : `song-${index + 1}`,
     title: `Suno song ${index + 1}`,
     duration_ms: index === 2 ? null : 180000,
     created_at: new Date(Date.UTC(2026, 0, 25 - index)).toISOString(),
-    has_lyrics: index !== 1,
+    has_lyrics: index !== 1 && index !== 3,
     image_url: null,
   }),
 );
@@ -186,5 +196,81 @@ export const integrationHandlers = [
       next_cursor: start === 0 ? 'page-2' : null,
     };
     return HttpResponse.json(page);
+  }),
+  http.get(`${BASE}/v1/integrations/suno/songs/:song_id`, ({ params }) => {
+    if (!enabled) return notFound();
+    if (!connection?.connected) {
+      const code =
+        connection?.status === 'reauth_required' ? 'suno_reauth_required' : 'suno_not_connected';
+      return HttpResponse.json(
+        { error: code, message: 'Suno is not connected', status_code: 409 },
+        { status: 409 },
+      );
+    }
+    const songId = String(params.song_id);
+    if (songId === 'generating-song')
+      return HttpResponse.json(
+        {
+          error: 'suno_song_not_ready',
+          message: 'The song is still generating.',
+          status_code: 409,
+        },
+        { status: 409 },
+      );
+    if (songId === 'song-1')
+      return HttpResponse.json(
+        {
+          id: songId,
+          title: 'Suno song 3',
+          duration_ms: 180000,
+          created_at: new Date().toISOString(),
+          image_url: null,
+          has_lyrics: true,
+          style: 'dream pop, warm synths',
+          exclude: 'harsh noise',
+          lyrics: '[Verse]\nA line from Suno',
+          options: { model: 'v6-wild', weirdness: 0.63, style_influence: 0.86, variety: 1 },
+          max_mode: false,
+        } satisfies components['schemas']['SunoSongDetailOut'],
+        { headers: { 'Cache-Control': 'no-store' } },
+      );
+    if (songId === 'song-2')
+      return HttpResponse.json(
+        {
+          id: songId,
+          title: 'Suno song 4',
+          duration_ms: 180000,
+          created_at: new Date().toISOString(),
+          image_url: null,
+          has_lyrics: false,
+          style: 'ambient',
+          exclude: '',
+          lyrics: '',
+          options: null,
+          max_mode: false,
+        } satisfies components['schemas']['SunoSongDetailOut'],
+        { headers: { 'Cache-Control': 'no-store' } },
+      );
+    if (songId === 'max-mode-song')
+      return HttpResponse.json(
+        {
+          id: songId,
+          title: 'L'.repeat(230),
+          duration_ms: 180000,
+          created_at: new Date().toISOString(),
+          image_url: null,
+          has_lyrics: true,
+          style: 'cinematic',
+          exclude: '',
+          lyrics: '[Verse]\nA long mode line',
+          options: null,
+          max_mode: true,
+        } satisfies components['schemas']['SunoSongDetailOut'],
+        { headers: { 'Cache-Control': 'no-store' } },
+      );
+    return HttpResponse.json(
+      { error: 'suno_song_not_found', message: 'Song not found.', status_code: 404 },
+      { status: 404 },
+    );
   }),
 ];

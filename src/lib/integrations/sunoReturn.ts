@@ -13,7 +13,7 @@ export type SunoReturnOutcome =
 export interface SunoReturn {
   outcome: SunoReturnOutcome;
   path: string;
-  reopenSource: 'suno' | 'generate' | null;
+  reopenSource: 'suno' | 'generate' | 'fill' | null;
 }
 
 const errorCodes = new Set<SunoLinkErrorCode>([
@@ -26,14 +26,16 @@ const errorCodes = new Set<SunoLinkErrorCode>([
   'internal_error',
 ]);
 let captured: SunoReturn | null = null;
-let reopenTarget: { path: string; source: 'suno' | 'generate' } | null = null;
+let reopenTarget: { path: string; source: 'suno' | 'generate' | 'fill' } | null = null;
 
-function reopenSourceFor(value: string | null): 'suno' | 'generate' | null {
+function reopenSourceFor(value: string | null): 'suno' | 'generate' | 'fill' | null {
   switch (value) {
     case 'add':
       return 'suno';
     case 'generate':
       return 'generate';
+    case 'fill':
+      return 'fill';
     default:
       return null;
   }
@@ -80,7 +82,7 @@ export function takeSunoReturn(): SunoReturn | null {
   return result;
 }
 
-export function takeSunoReopen(path: string): 'suno' | 'generate' | null {
+export function takeSunoReopen(path: string): 'suno' | 'generate' | 'fill' | null {
   if (reopenTarget?.path !== path) return null;
   const source = reopenTarget.source;
   reopenTarget = null;

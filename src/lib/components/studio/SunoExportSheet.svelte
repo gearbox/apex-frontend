@@ -10,6 +10,8 @@
   import { versionQueryOptions, sunoExportQueryOptions } from '$lib/queries/studioVersions';
   import type { components } from '$lib/api/types';
   import Sheet from '$lib/components/shared/Sheet.svelte';
+  import SunoOptionsSummary from '$lib/components/studio/suno/SunoOptionsSummary.svelte';
+  import { optionsFromPlan } from '$lib/studio/sunoOptions';
   import * as m from '$paraglide/messages';
 
   let {
@@ -156,6 +158,17 @@
           {/if}
         </section>
       {/each}
+      {#if query.data.options}
+        <section class="rounded-xl border border-border p-3" aria-labelledby="suno-export-options">
+          <h3 id="suno-export-options" class="font-semibold">
+            {m.suno_export_options_heading()}
+          </h3>
+          <p class="mt-1 text-sm text-text-muted">{m.suno_export_options_hint()}</p>
+          <div class="mt-3">
+            <SunoOptionsSummary options={optionsFromPlan(query.data.options)} compact />
+          </div>
+        </section>
+      {/if}
     </div>
     {#if copyMessage}<p role="status" class="mt-3 text-sm">{copyMessage}</p>{/if}
     {#if query.data.warnings.length}

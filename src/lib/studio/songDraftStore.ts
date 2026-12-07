@@ -21,6 +21,32 @@ function draftKey(userId: string, trackId: string): string {
   return `${STORAGE_KEYS.STUDIO_SONG_DRAFT}:${userId}:${trackId}`;
 }
 
+function isStoredSunoOptions(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const options = value as Record<string, unknown>;
+  const controlsValue = options.controls;
+  if (!controlsValue || typeof controlsValue !== 'object' || Array.isArray(controlsValue)) {
+    return false;
+  }
+  const controls = controlsValue as Record<string, unknown>;
+  const inRange = (entry: unknown, min: number, max: number) =>
+    entry === null ||
+    (typeof entry === 'number' && Number.isFinite(entry) && entry >= min && entry <= max);
+  return (
+    (typeof options.model === 'string' || options.model === null) &&
+    (options.vocalGender === null ||
+      options.vocalGender === 'male' ||
+      options.vocalGender === 'female') &&
+    inRange(controls.weirdness, 0, 1) &&
+    inRange(controls.styleInfluence, 0, 1) &&
+    (controls.variety === null ||
+      (typeof controls.variety === 'number' &&
+        Number.isInteger(controls.variety) &&
+        controls.variety >= 0 &&
+        controls.variety <= 4))
+  );
+}
+
 function parseRecord(raw: string): StoredSongDraft | null {
   try {
     const value = JSON.parse(raw) as Partial<StoredSongDraft>;
@@ -43,6 +69,9 @@ function parseRecord(raw: string): StoredSongDraft | null {
           isStringList(section.styleTags) &&
           isStringList(section.styleAvoid),
       );
+    const sunoValid =
+      !!draft &&
+      (!Object.prototype.hasOwnProperty.call(draft, 'suno') || isStoredSunoOptions(draft.suno));
     if (
       typeof value.savedAt === 'string' &&
       !Number.isNaN(Date.parse(value.savedAt)) &&
@@ -62,7 +91,8 @@ function parseRecord(raw: string): StoredSongDraft | null {
       isStringList(draft.styleTags) &&
       isStringList(draft.styleAvoid) &&
       isStringList(draft.references) &&
-      sectionsValid
+      sectionsValid &&
+      sunoValid
     ) {
       return value as StoredSongDraft;
     }

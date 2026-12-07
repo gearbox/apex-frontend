@@ -74,6 +74,19 @@ describe('Suno return fragment', () => {
     expect(takeSunoReopen(location.pathname)).toBe('generate');
     expect(takeSunoReopen(location.pathname)).toBeNull();
   });
+  it('reopens the import fill disclosure once for ?suno=fill', () => {
+    const history = { state: null, replaceState: vi.fn() } as unknown as History;
+    const location = {
+      pathname: '/app/studio/p/tracks/t/import',
+      search: '?suno=fill',
+      hash: '#suno=connected',
+    } as Location;
+    captureSunoReturn(location, history);
+    expect(takeSunoReturn()?.reopenSource).toBe('fill');
+    expect(takeSunoReopen(location.pathname)).toBe('fill');
+    expect(takeSunoReopen(location.pathname)).toBeNull();
+    expect(takeSunoReopen('/app/studio/p/tracks/t')).toBeNull();
+  });
   it('strips prototype property markers without selecting a reopen source', () => {
     const history = { state: null, replaceState: vi.fn() } as unknown as History;
     const location = {

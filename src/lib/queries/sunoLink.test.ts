@@ -18,11 +18,36 @@ import {
   importSunoSongMutationOptions,
   noteSunoConnectionError,
   disconnectSunoMutationOptions,
+  readSunoSong,
 } from './sunoLink';
 
 afterEach(resetSunoMockStore);
 
 describe('Suno link queries', () => {
+  it('reads song text directly without putting it in the query cache', async () => {
+    server.use(
+      http.get(`${BASE}/v1/integrations/suno/songs/song-1`, () =>
+        HttpResponse.json({
+          id: 'song-1',
+          title: 'A private song',
+          duration_ms: 180000,
+          created_at: '2026-01-01T00:00:00Z',
+          image_url: null,
+          has_lyrics: true,
+          style: 'private style',
+          exclude: '',
+          lyrics: 'private lyrics',
+          options: null,
+          max_mode: false,
+        }),
+      ),
+    );
+    const qc = new QueryClient();
+    const detail = await readSunoSong('song-1');
+    expect(detail.lyrics).toBe('private lyrics');
+    expect(qc.getQueryCache().findAll()).toHaveLength(0);
+    qc.clear();
+  });
   it('authorize sends credentials and only return_to', async () => {
     let body: unknown;
     let credentials: RequestCredentials | undefined;

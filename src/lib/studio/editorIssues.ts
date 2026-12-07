@@ -65,6 +65,7 @@ export function mapServerIssues(error: unknown, snapshot: BuiltSong): DraftIssue
     if (path.startsWith('references'))
       return { target: { kind: 'song', field: 'references' }, code, path };
     if (path === 'idea') return { target: { kind: 'song', field: 'idea' }, code, path };
+    if (path.startsWith('suno.')) return { target: { kind: 'song', field: 'suno' }, code, path };
     if (path === 'sections' && code === 'lyrics_too_long')
       return { target: { kind: 'song', field: 'lyrics' }, code, path };
     return { target: null, code, path };

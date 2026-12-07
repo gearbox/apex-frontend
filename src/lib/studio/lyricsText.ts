@@ -1,4 +1,5 @@
 import { casefold, normalizeText } from './normalize';
+import { STUDIO_LIMITS } from './limits';
 import type { LyricLine } from './songDraft';
 export type LyricRowCode =
   | 'reserved_characters'
@@ -99,9 +100,13 @@ export function parseSectionLyrics(text: string): ParsedSectionLyrics {
       const items = inside.split(',').map(normalizeText);
       if (items.some((item) => !item)) addIssue(row, 'empty_delivery');
       const delivery = items.filter(Boolean);
-      if (delivery.length > 6) addIssue(row, 'delivery_too_many', 6);
+      if (delivery.length > STUDIO_LIMITS.lineDelivery.items) {
+        addIssue(row, 'delivery_too_many', STUDIO_LIMITS.lineDelivery.items);
+      }
       for (const item of delivery) {
-        if (Array.from(item).length > 40) addIssue(row, 'delivery_too_long', 40);
+        if (Array.from(item).length > STUDIO_LIMITS.lineDelivery.length) {
+          addIssue(row, 'delivery_too_long', STUDIO_LIMITS.lineDelivery.length);
+        }
       }
       pendingDelivery = delivery;
       pendingDeliveryRow = row;

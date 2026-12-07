@@ -99,12 +99,12 @@
     <ul class="flex flex-wrap gap-2" aria-label={label}>
       {#each values as tag, index (`${tag}-${index}`)}
         <li
-          class="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1 text-sm text-text"
+          class="inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1 text-sm text-text"
         >
-          <span>{tag}</span>
+          <span class="min-w-0 break-words [overflow-wrap:anywhere]">{tag}</span>
           <button
             type="button"
-            class="rounded-full p-0.5 text-text-muted hover:bg-surface-hover hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+            class="flex-none rounded-full p-0.5 text-text-muted hover:bg-surface-hover hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
             {disabled}
             aria-label={m.studio_tag_remove({ tag })}
             onclick={() => removeTag(tag, index)}><X size={13} aria-hidden="true" /></button

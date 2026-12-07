@@ -2,6 +2,13 @@ import type { components } from '$lib/api/types';
 import { normalizeBlock, normalizeText } from './normalize';
 import { parseSectionLyrics, serializeSectionLyrics, type LyricRowIssue } from './lyricsText';
 import { codePointLength } from './text';
+import {
+  EMPTY_SUNO_OPTIONS,
+  optionsFromPlan,
+  toWirePlanOptions,
+  type PlanSuno,
+  type SunoOptions,
+} from './sunoOptions';
 
 export type SectionKind = components['schemas']['StudioSectionKind'];
 export type Pair = { plan: string | null; lyrics: string | null };
@@ -31,6 +38,7 @@ export interface PlanDocument {
   global_style?: StyleSpec;
   references: string[];
   sections: PlanSection[];
+  suno?: PlanSuno | null;
 }
 
 export interface LyricsDocument {
@@ -67,6 +75,7 @@ export interface SongDraft {
   references: string[];
   language: string;
   lineSyllables: { min: number; max: number } | null;
+  suno: SunoOptions;
   sections: SectionDraft[];
 }
 
@@ -112,6 +121,7 @@ export function draftFromDocuments(
     references: [...(plan.references ?? [])],
     language: lyrics?.language ?? defaults.language,
     lineSyllables: lyrics?.line_syllables ?? null,
+    suno: optionsFromPlan(plan.suno),
     sections: (plan.sections ?? []).map((section) => ({
       id: section.id,
       kind: section.kind,
@@ -143,6 +153,7 @@ export function newDraft(
     references: [],
     language,
     lineSyllables: null,
+    suno: { ...EMPTY_SUNO_OPTIONS, controls: { ...EMPTY_SUNO_OPTIONS.controls } },
     sections: [],
   };
   if (template === 'verse_chorus') {
@@ -199,6 +210,7 @@ export function buildSong(draft: SongDraft): BuiltSong {
     },
     references: draft.references.map(normalizeText),
     sections,
+    suno: toWirePlanOptions(draft.suno),
   };
 
   const rows = new Map<string, number[]>();
@@ -258,6 +270,21 @@ function canonicalPlan(plan: PlanDocument | null) {
       instrumental: section.instrumental ?? false,
       notes: normalizeBlock(section.notes),
     })),
+    suno: canonicalSuno(plan.suno),
+  };
+}
+
+function canonicalSuno(suno?: PlanSuno | null) {
+  const wire = toWirePlanOptions(optionsFromPlan(suno));
+  if (wire === null) return null;
+  return {
+    model: wire.model ?? null,
+    vocal_gender: wire.vocal_gender ?? null,
+    controls: {
+      weirdness: wire.controls?.weirdness ?? null,
+      style_influence: wire.controls?.style_influence ?? null,
+      variety: wire.controls?.variety ?? null,
+    },
   };
 }
 

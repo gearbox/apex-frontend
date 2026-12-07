@@ -1,10 +1,17 @@
 import type { components } from '$lib/api/types';
+import {
+  toGenerationControls,
+  toGenerationSinger,
+  type SunoControlValues,
+  type SunoOptions,
+} from './sunoOptions';
 
 export interface GenerateOpenSnapshot {
   pair: { planVersionId: string; lyricsVersionId: string | null } | null;
   planVersionNumber: number | null;
   lyricsVersionNumber: number | null;
   instrumental: boolean;
+  planOptions: SunoOptions;
   /** undefined = artist is still loading; null = the artist has no Suno voice. */
   artistVoiceId: string | null | undefined;
 }
@@ -16,6 +23,7 @@ export interface SunoGenerateValues {
   model: string | null;
   voice: SunoVoiceChoice;
   vocalGender: 'male' | 'female' | null;
+  controls: SunoControlValues;
 }
 
 export interface SunoGenerateSnapshot {
@@ -24,6 +32,7 @@ export interface SunoGenerateSnapshot {
   instrumental: boolean;
   artistVoiceId: string | null;
   voicesAllowed: boolean;
+  advancedControls: boolean;
 }
 
 export function effectiveVoice(
@@ -44,6 +53,8 @@ export function buildGenerationBody(snapshot: SunoGenerateSnapshot): SunoGenerat
     lyrics_version_id: snapshot.pair.lyricsVersionId,
     ...(snapshot.values.model !== null ? { model: snapshot.values.model } : {}),
   };
+  const controls = toGenerationControls(snapshot.values.controls, snapshot.advancedControls);
+  if (controls) body.controls = controls;
   if (snapshot.instrumental) return body;
 
   const voice = effectiveVoice(snapshot.values.voice, {
@@ -56,9 +67,8 @@ export function buildGenerationBody(snapshot: SunoGenerateSnapshot): SunoGenerat
     return body;
   }
   if (snapshot.artistVoiceId !== null) body.voice_id = null;
-  if (snapshot.values.vocalGender !== null) {
-    body.vocal_gender = snapshot.values.vocalGender;
-  }
+  const singer = toGenerationSinger(snapshot.values.vocalGender, snapshot.advancedControls);
+  if (singer !== undefined) body.vocal_gender = singer;
   return body;
 }
 
@@ -84,11 +94,20 @@ export class SunoGenerateForm {
     model: null,
     voice: { kind: 'artist' },
     vocalGender: null,
+    controls: { weirdness: null, styleInfluence: null, variety: null },
   });
+  prefilledFor = $state<string | null>(null);
+  edited = $state(false);
+  pendingPrefill = $state<{ planVersionId: string; versionNumber: number | null } | null>(null);
+  planModelUnavailable = $state<string | null>(null);
   lastPickedVoice = $state<{ id: string; name: string } | null>(null);
   pending = $state(false);
   error = $state<unknown>(null);
   private retryAttempt: RetryAttempt | null = null;
+
+  markEdited(): void {
+    this.edited = true;
+  }
 
   keyFor(body: SunoGenerationCreate): string {
     const canonicalBody = canonical(body);
@@ -134,17 +153,74 @@ function modelStorageKey(userId: string): string {
   return `apex:suno-model:v1:${userId}`;
 }
 
-export function applyRememberedSunoModel(
-  form: SunoGenerateForm,
-  userId: string,
-  allowedModels: readonly string[],
-): void {
+export function readRememberedSunoModel(userId: string): string | null {
   try {
     const model = localStorage.getItem(modelStorageKey(userId));
-    if (model && allowedModels.includes(model)) form.values.model = model;
+    return model;
   } catch {
     // localStorage is optional, and a storage failure must not block generation.
+    return null;
   }
+}
+
+export function applyPlanPrefill(
+  form: SunoGenerateForm,
+  open: GenerateOpenSnapshot,
+  ctx: { allowedModels: readonly string[]; rememberedModel: string | null },
+): void {
+  const pair = open.pair;
+  if (!pair) {
+    form.pendingPrefill = null;
+    return;
+  }
+  if (form.prefilledFor === pair.planVersionId) {
+    form.pendingPrefill = null;
+    return;
+  }
+  if (form.edited) {
+    form.pendingPrefill = {
+      planVersionId: pair.planVersionId,
+      versionNumber: open.planVersionNumber,
+    };
+    return;
+  }
+
+  applyOptions(form, open, ctx);
+}
+
+/** Applies the open plan's options only if they are the pending ones; returns whether it applied. */
+export function acceptPendingPrefill(
+  form: SunoGenerateForm,
+  open: GenerateOpenSnapshot,
+  ctx: { allowedModels: readonly string[]; rememberedModel: string | null },
+): boolean {
+  const pending = form.pendingPrefill;
+  if (!pending || !open.pair || pending.planVersionId !== open.pair.planVersionId) {
+    form.pendingPrefill = null;
+    return false;
+  }
+  return applyOptions(form, open, ctx);
+}
+
+function applyOptions(
+  form: SunoGenerateForm,
+  open: GenerateOpenSnapshot,
+  ctx: { allowedModels: readonly string[]; rememberedModel: string | null },
+): boolean {
+  const pair = open.pair;
+  if (!pair) return false;
+  const planModel = open.planOptions.model;
+  const planModelAllowed = planModel !== null && ctx.allowedModels.includes(planModel);
+  const rememberedAllowed =
+    ctx.rememberedModel !== null && ctx.allowedModels.includes(ctx.rememberedModel);
+  form.values.model = planModelAllowed ? planModel : rememberedAllowed ? ctx.rememberedModel : null;
+  form.planModelUnavailable = planModel !== null && !planModelAllowed ? planModel : null;
+  form.values.vocalGender = open.instrumental ? null : open.planOptions.vocalGender;
+  form.values.controls = { ...open.planOptions.controls };
+  form.prefilledFor = pair.planVersionId;
+  form.edited = false;
+  form.pendingPrefill = null;
+  return true;
 }
 
 export function rememberSunoModel(userId: string, model: string | null): void {

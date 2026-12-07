@@ -1,5 +1,6 @@
 import { ApiRequestError } from '$lib/api/errors';
 import { StudioProjectSetupError } from '$lib/queries/studioProjects';
+import { STUDIO_LIMITS } from './limits';
 import * as m from '$paraglide/messages';
 
 export interface StudioValidationIssue {
@@ -107,7 +108,7 @@ export function issueField(issue: StudioValidationIssue): string {
   return issue.path.split('[', 1)[0];
 }
 
-export function issueMessage(issue: StudioValidationIssue): string {
+export function issueMessage(issue: StudioValidationIssue & { max?: number }): string {
   switch (issue.code) {
     case 'empty_after_normalization':
       return m.studio_issue_empty();
@@ -129,6 +130,16 @@ export function issueMessage(issue: StudioValidationIssue): string {
       return m.studio_issue_reserved_delivery_tag();
     case 'instrumental_plan_has_lines':
       return m.studio_issue_instrumental_plan_has_lines();
+    case 'vocals_on_instrumental':
+      return m.suno_options_instrumental_note();
+    case 'invalid_suno_model':
+      return m.suno_options_invalid_model();
+    case 'suno_style_over_limit':
+      return m.studio_issue_suno_style_over_limit();
+    case 'suno_exclude_over_limit':
+      return m.studio_issue_suno_exclude_over_limit();
+    case 'suno_lyrics_over_limit':
+      return m.studio_issue_suno_lyrics_over_limit();
     case 'total_duration_exceeded':
       return m.studio_issue_total_duration_exceeded();
     case 'unknown_section':
@@ -168,7 +179,9 @@ export function issueMessage(issue: StudioValidationIssue): string {
     case 'delivery_too_many':
       return m.studio_editor_issue_delivery_too_many();
     case 'delivery_too_long':
-      return m.studio_editor_issue_delivery_too_long();
+      return m.studio_editor_issue_delivery_too_long({
+        max: String(issue.max ?? STUDIO_LIMITS.lineDelivery.length),
+      });
     case 'unsupported_inline_tag':
       return m.studio_issue_unsupported_inline_tag();
     default:

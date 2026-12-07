@@ -158,6 +158,20 @@ describe('planner run helpers', () => {
     expect(runFailureIssues(run())[0]).toContain('Section 2, line 3');
   });
 
+  it('keeps a run-level sections issue global when its path has no section index', () => {
+    expect(
+      runFailureIssues(
+        run({
+          error_detail: {
+            issues: [{ path: 'sections', code: 'suno_lyrics_over_limit' }],
+          },
+        }),
+      ),
+    ).toEqual([
+      "The generated Lyrics are over Suno's 5,000-character limit. Shorten the lyrics and retry.",
+    ]);
+  });
+
   it('recognizes queued and running as active, and only the three finished states as terminal', () => {
     expect(isActiveRun(run({ status: 'queued' }))).toBe(true);
     expect(isActiveRun(run({ status: 'running' }))).toBe(true);

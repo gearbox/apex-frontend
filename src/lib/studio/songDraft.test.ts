@@ -60,6 +60,48 @@ describe('song draft document mapping', () => {
     expect(sameLyrics(built.lyrics, lyrics)).toBe(true);
   });
 
+  it('buildSong carries Suno options when editing another plan field', () => {
+    const optionsPlan = {
+      ...plan,
+      suno: {
+        model: 'v6-wild',
+        vocal_gender: 'female' as const,
+        controls: { weirdness: 0.63, style_influence: 0.86, variety: 1 },
+      },
+    };
+    const draft = draftFromDocuments(optionsPlan, null, { language: 'en' });
+    draft.title = 'Changed title';
+
+    expect(buildSong(draft).plan.suno).toEqual(optionsPlan.suno);
+  });
+
+  it('canonicalizes empty and fully populated Suno option blocks', () => {
+    const emptyDraft = draftFromDocuments(plan, null, { language: 'en' });
+    const emptyBuilt = buildSong(emptyDraft).plan;
+    expect(emptyBuilt.suno).toBeNull();
+    expect(
+      samePlan(emptyBuilt, {
+        ...emptyBuilt,
+        suno: {
+          model: null,
+          vocal_gender: null,
+          controls: { weirdness: null, style_influence: null, variety: null },
+        },
+      }),
+    ).toBe(true);
+
+    const optionsPlan = {
+      ...plan,
+      suno: {
+        model: 'v6-wild',
+        vocal_gender: 'female' as const,
+        controls: { weirdness: 0.63, style_influence: 0.86, variety: 1 },
+      },
+    };
+    const built = buildSong(draftFromDocuments(optionsPlan, null, { language: 'en' })).plan;
+    expect(samePlan(built, optionsPlan)).toBe(true);
+  });
+
   it('keeps lyrics in the draft but hides them from instrumental documents', () => {
     const draft = draftFromDocuments(plan, null, { language: 'en' });
     draft.sections[0]!.lyrics = '[soft]\nVerse line';

@@ -1,5 +1,6 @@
 import type { components } from '$lib/api/types';
 import { issueMessage } from '$lib/studio/formErrors';
+import { STUDIO_LIMITS } from '$lib/studio/limits';
 import * as m from '$paraglide/messages';
 
 // Storyboard runs are supplied by the API but are not created by this editor yet.
@@ -233,9 +234,13 @@ export class RunFormValidationError extends Error {
 function validateAvoidWords(words: string[]): string[] {
   const clean = words.map((word) => word.normalize('NFC').trim());
   if (
-    clean.length > 30 ||
+    clean.length > STUDIO_LIMITS.avoidWords.items ||
     clean.some(
-      (word) => !word || Array.from(word).length > 40 || word.includes('[') || word.includes(']'),
+      (word) =>
+        !word ||
+        Array.from(word).length > STUDIO_LIMITS.avoidWords.length ||
+        word.includes('[') ||
+        word.includes(']'),
     ) ||
     new Set(clean.map((word) => word.toLowerCase())).size !== clean.length
   ) {

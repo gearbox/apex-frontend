@@ -1,29 +1,20 @@
 <script lang="ts">
-  import { createInfiniteQuery, createQuery, useQueryClient } from '@tanstack/svelte-query';
+  import { createQuery, useQueryClient } from '@tanstack/svelte-query';
   import { AudioLines } from '@lucide/svelte';
   import { onMount, untrack } from 'svelte';
   import type { components } from '$lib/api/types';
   import { ApiRequestError } from '$lib/api/errors';
   import ConfirmDialog from '$lib/components/shared/ConfirmDialog.svelte';
-  import {
-    sunoKeys,
-    sunoSongsInfiniteQueryOptions,
-    noteSunoConnectionError,
-    startSunoConnect,
-    type SunoState,
-  } from '$lib/queries/sunoLink';
-  import {
-    sunoErrorMessage,
-    sunoImportErrorMessage,
-    sunoRetryable,
-  } from '$lib/integrations/sunoErrors';
+  import { sunoKeys, type SunoState } from '$lib/queries/sunoLink';
+  import { sunoImportErrorMessage, sunoRetryable } from '$lib/integrations/sunoErrors';
+  import SunoConnectPrompt from '$lib/components/studio/suno/SunoConnectPrompt.svelte';
+  import SunoSongList from '$lib/components/studio/suno/SunoSongList.svelte';
   import type { SunoDownloadFlow, SunoDownloadRequest } from '$lib/studio/sunoDownloadFlow.svelte';
   import { studioIntegrations, studioProjectSettings, studioTrack } from '$lib/studio/paths';
   import { projectQueryOptions } from '$lib/queries/studioProjects';
   import { validationIssues } from '$lib/studio/formErrors';
   import { ROUTES } from '$lib/utils/routes';
-  import { formatCountdown, formatRelativeDate } from '$lib/utils/format';
-  import { appDisplayName } from '$lib/stores/product';
+  import { formatCountdown } from '$lib/utils/format';
   import * as m from '$paraglide/messages';
 
   type Song = components['schemas']['SunoSongOut'];
@@ -58,10 +49,6 @@
   } = $props();
   const qc = useQueryClient();
   const project = createQuery(() => projectQueryOptions(projectId));
-  const songs = createInfiniteQuery(() => ({
-    ...sunoSongsInfiniteQueryOptions(),
-    enabled: connection === 'active',
-  }));
   let picked = $state<Song | null>(null);
   let documents = $state<'import' | 'current' | 'none'>(
     untrack(() => (flow.request?.kind === 'import' ? flow.request.documents : 'import')),
@@ -72,19 +59,14 @@
   let makeCurrent = $state(
     untrack(() => (flow.request?.kind === 'import' ? flow.request.makeCurrent : false)),
   );
-  let connectError = $state('');
-  let connecting = $state(false);
-  let confirmLeave = $state(false);
   let brokenCovers = $state<string[]>([]);
   let now = $state(Date.now());
-  let rows = $derived(songs.data?.pages.flatMap((page) => page.items) ?? []);
   let importRequest = $derived(flow.request?.kind === 'import' ? flow.request : null);
   let showingStep = $derived(
     Boolean(picked || (importRequest && (flow.locked || flow.phase === 'failed'))),
   );
   let activeSong = $derived(
     picked ??
-      rows.find((song) => song.id === importRequest?.song.id) ??
       (importRequest
         ? {
             id: importRequest.song.id,
@@ -105,12 +87,6 @@
   });
   $effect(() => {
     if (replayCount > 0) picked = null;
-  });
-  $effect(() => {
-    if (!songs.error) return;
-    if (songs.error instanceof ApiRequestError && songs.error.error === 'invalid_cursor') {
-      void qc.resetQueries({ queryKey: sunoKeys.songs() });
-    } else noteSunoConnectionError(qc, songs.error);
   });
   $effect(() => {
     if (
@@ -144,18 +120,6 @@
       makeCurrent,
     });
   }
-  async function connect() {
-    confirmLeave = false;
-    connecting = true;
-    connectError = '';
-    try {
-      await startSunoConnect(`${studioTrack(projectId, trackId)}?suno=add`);
-    } catch (error) {
-      connectError = sunoErrorMessage(error);
-    } finally {
-      connecting = false;
-    }
-  }
 </script>
 
 <div class="space-y-4">
@@ -166,23 +130,12 @@
     </p>
   {/if}
   {#if connection === 'not_connected' || connection === 'reauth'}
-    <p class="text-sm text-text-muted">
-      {connection === 'reauth'
-        ? m.suno_status_reauth()
-        : m.suno_explain({ product: $appDisplayName })}
-    </p>
-    <button
-      type="button"
-      class="rounded-lg bg-accent px-4 py-2 font-semibold text-bg disabled:opacity-50"
-      disabled={connecting}
-      onclick={() => (connectBlocked() ? (confirmLeave = true) : void connect())}
-      >{connecting
-        ? m.suno_connecting()
-        : connection === 'reauth'
-          ? m.suno_reconnect()
-          : m.suno_connect()}</button
-    >
-    {#if connectError}<p role="alert" class="text-danger">{connectError}</p>{/if}
+    <SunoConnectPrompt
+      connectionState={connection}
+      returnTo={`${studioTrack(projectId, trackId)}?suno=add`}
+      {connectBlocked}
+      {connectWarning}
+    />
   {:else if connection === 'error'}
     <p role="alert">{m.suno_songs_error()}</p>
     <button
@@ -192,84 +145,16 @@
       >{m.common_retry()}</button
     >
   {:else if connection === 'active'}
-    <div hidden={showingStep} class="space-y-3">
-      {#if songs.isPending}<p role="status">{m.common_loading()}</p>
-      {:else if songs.isLoadingError && !(songs.error instanceof ApiRequestError && songs.error.error === 'invalid_cursor')}
-        <p role="alert">
-          {songs.error instanceof ApiRequestError && songs.error.error === 'suno_access_not_enabled'
-            ? m.suno_access_not_enabled()
-            : sunoErrorMessage(songs.error) || m.suno_songs_error()}
-        </p>
-        {#if songs.error instanceof ApiRequestError && songs.error.error === 'suno_access_not_enabled'}<a
-            href="https://suno.com/mcp"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="underline">{m.suno_access_not_enabled_link()}</a
-          >{/if}
-        <button type="button" class="underline" onclick={() => void songs.refetch()}
-          >{m.common_retry()}</button
-        >
-      {:else}
-        {#if songs.isError && rows.length && !(songs.error instanceof ApiRequestError && songs.error.error === 'invalid_cursor')}<p
-            role="status"
-          >
-            {m.suno_songs_error()}
-            <button
-              type="button"
-              class="underline"
-              onclick={() =>
-                songs.isFetchNextPageError ? void songs.fetchNextPage() : void songs.refetch()}
-              >{m.common_retry()}</button
-            >
-          </p>{/if}
-        {#if flow.request?.kind === 'keep' && flow.locked}<p
-            role="status"
-            class="rounded-lg border border-border p-3"
-          >
-            {m.suno_keep_another_in_progress()}
-          </p>{/if}
-        {#if !rows.length}<p>{m.suno_songs_empty()}</p>{/if}
-        <ul class="space-y-2">
-          {#each rows as song (song.id)}
-            <li>
-              <button
-                type="button"
-                disabled={song.duration_ms === null || flow.locked}
-                onclick={() => choose(song)}
-                class="flex w-full items-center gap-3 rounded-lg border border-border p-2 text-left disabled:opacity-50"
-              >
-                {#if song.image_url && !brokenCovers.includes(song.id)}<img
-                    src={song.image_url}
-                    alt=""
-                    referrerpolicy="no-referrer"
-                    loading="lazy"
-                    decoding="async"
-                    onerror={() => (brokenCovers = [...brokenCovers, song.id])}
-                    class="h-12 w-12 rounded object-cover"
-                  />{:else}<AudioLines class="h-12 w-12 p-2" aria-hidden="true" />{/if}
-                <span class="min-w-0 flex-1"
-                  ><span class="block truncate font-semibold">{song.title}</span>
-                  <span class="text-xs text-text-muted"
-                    >{song.duration_ms === null
-                      ? m.suno_song_generating()
-                      : formatCountdown(song.duration_ms)} · {formatRelativeDate(
-                      song.created_at,
-                    )}</span
-                  ></span
-                >
-                {#if !song.has_lyrics}<span class="text-xs">{m.suno_song_no_lyrics()}</span>{/if}
-              </button>
-            </li>
-          {/each}
-        </ul>
-        {#if songs.hasNextPage}<button
-            type="button"
-            class="underline"
-            disabled={songs.isFetchingNextPage}
-            onclick={() => void songs.fetchNextPage()}
-            >{songs.isFetchingNextPage ? m.common_loading() : m.suno_songs_show_more()}</button
-          >{/if}
-      {/if}
+    <div hidden={showingStep}>
+      <SunoSongList enabled={connection === 'active'} disabled={flow.locked} onpick={choose}>
+        {#snippet banner()}
+          {#if flow.request?.kind === 'keep' && flow.locked}
+            <p role="status" class="rounded-lg border border-border p-3">
+              {m.suno_keep_another_in_progress()}
+            </p>
+          {/if}
+        {/snippet}
+      </SunoSongList>
     </div>
     {#if showingStep && activeSong}
       <div class="space-y-4">
@@ -373,10 +258,3 @@
         {m.suno_credit_remaining({ count: String(flow.creditsRemaining) })}
       </p>{/if}</ConfirmDialog
   >{/if}
-{#if confirmLeave}<ConfirmDialog
-    title={m.suno_leave_title()}
-    message={connectWarning()}
-    confirmLabel={m.suno_leave_confirm()}
-    oncancel={() => (confirmLeave = false)}
-    onconfirm={() => void connect()}
-  />{/if}

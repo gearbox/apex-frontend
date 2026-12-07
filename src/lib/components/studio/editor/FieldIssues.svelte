@@ -9,6 +9,6 @@
 
 {#each issues as item, index (`${item.code}-${index}`)}
   <p id={issueId(controlId, index)} class="mt-1 text-xs text-danger">
-    {issueMessage({ path: item.path ?? '', code: item.code })}
+    {issueMessage({ path: item.path ?? '', code: item.code, max: item.max })}
   </p>
 {/each}

@@ -149,7 +149,7 @@ export function makePlanVersion(overrides: Partial<MockPlanVersion> = {}): MockP
     version_number: 1,
     parent_version_id: null,
     origin: 'user',
-    schema_version: 2,
+    schema_version: 3,
     content_hash: 'hash',
     created_at: new Date().toISOString(),
     is_current: true,
@@ -214,7 +214,7 @@ export function makeVersionSummary(
     parent_version_id: null,
     based_on_plan_version_id: null,
     origin: 'user',
-    schema_version: 2,
+    schema_version: 3,
     content_hash: 'hash',
     created_at: new Date().toISOString(),
     is_current: true,
@@ -240,6 +240,7 @@ export function makeSunoExport(overrides: Partial<MockSunoExport> = {}): MockSun
       lyrics: { length: 18, limit: 5000, within_limit: true },
     },
     warnings: [],
+    options: null,
     ...overrides,
   };
 }
@@ -334,6 +335,7 @@ export function makeSunoGeneration(
     lyrics_version_id: 'lyrics_mock_001',
     model: null,
     vocal_gender: null,
+    controls: null,
     voice_id: null,
     voice_source: 'none',
     created_at: now,

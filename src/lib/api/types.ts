@@ -2659,6 +2659,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/integrations/suno/songs/{song_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GetSong */
+        get: operations["V1IntegrationsSunoSongsSongIdGetSong"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/integrations/suno/songs": {
         parameters: {
             query?: never;
@@ -4645,6 +4662,7 @@ export interface components {
             references: (string | unknown)[];
             /** @default [] */
             sections: (components["schemas"]["PlanSection"] | unknown)[];
+            suno?: components["schemas"]["SunoPlanOptions"] | null;
         };
         /** PlanRunRequest */
         PlanRunRequest: {
@@ -5266,6 +5284,31 @@ export interface components {
             connected_at: string | null;
             can_generate: boolean;
         };
+        /**
+         * SunoControls
+         * @default {
+         *       "weirdness": null,
+         *       "style_influence": null,
+         *       "variety": null
+         *     }
+         */
+        SunoControls: {
+            weirdness?: number | null;
+            style_influence?: number | null;
+            variety?: number | null;
+        };
+        /** SunoControlsIn */
+        SunoControlsIn: {
+            weirdness?: number | null;
+            style_influence?: number | null;
+            variety?: number | null;
+        };
+        /** SunoControlsOut */
+        SunoControlsOut: {
+            weirdness: number | null;
+            style_influence: number | null;
+            variety: number | null;
+        };
         /** SunoExportOut */
         SunoExportOut: {
             target: components["schemas"]["StudioExportTarget"];
@@ -5282,6 +5325,7 @@ export interface components {
                 [key: string]: components["schemas"]["ExportFieldOut"];
             };
             warnings: components["schemas"]["ExportWarningOut"][];
+            options: components["schemas"]["SunoPlanOptionsOut"] | null;
         };
         /** SunoGenerationCreate */
         SunoGenerationCreate: {
@@ -5290,6 +5334,7 @@ export interface components {
             model?: string | null;
             /** @enum {null|string} */
             vocal_gender?: "male" | "female" | null;
+            controls?: components["schemas"]["SunoControlsIn"];
             voice_id?: string | null;
         };
         /** SunoGenerationDetailOut */
@@ -5322,6 +5367,7 @@ export interface components {
             vocal_gender: "male" | "female" | null;
             voice_id: string | null;
             voice_source: components["schemas"]["SunoVoiceSource"];
+            controls: components["schemas"]["SunoControlsOut"] | null;
             /** Format: date-time */
             created_at: string;
             submitted_at: string | null;
@@ -5361,6 +5407,43 @@ export interface components {
             language?: string | null;
             /** @default false */
             dry_run: boolean;
+            suno_options?: components["schemas"]["SunoPlanOptionsIn"] | null;
+        };
+        /** SunoPlanOptions */
+        SunoPlanOptions: {
+            model?: string | null;
+            /** @enum {null|string} */
+            vocal_gender?: "male" | "female" | null;
+            controls?: components["schemas"]["SunoControls"];
+        };
+        /** SunoPlanOptionsIn */
+        SunoPlanOptionsIn: {
+            model?: string | null;
+            /** @enum {null|string} */
+            vocal_gender?: "male" | "female" | null;
+            controls?: components["schemas"]["SunoControlsIn"];
+        };
+        /** SunoPlanOptionsOut */
+        SunoPlanOptionsOut: {
+            model: string | null;
+            /** @enum {null|string} */
+            vocal_gender: "male" | "female" | null;
+            controls: components["schemas"]["SunoControlsOut"];
+        };
+        /** SunoSongDetailOut */
+        SunoSongDetailOut: {
+            id: string;
+            title: string;
+            duration_ms: number;
+            /** Format: date-time */
+            created_at: string;
+            image_url: string | null;
+            has_lyrics: boolean;
+            style: string;
+            exclude: string;
+            lyrics: string;
+            options: components["schemas"]["SunoSongOptionsOut"] | null;
+            max_mode: boolean;
         };
         /** SunoSongImportOut */
         SunoSongImportOut: {
@@ -5392,6 +5475,13 @@ export interface components {
             timing: boolean;
             /** @default false */
             confirm_download_credit: boolean;
+        };
+        /** SunoSongOptionsOut */
+        SunoSongOptionsOut: {
+            model: string | null;
+            weirdness: number | null;
+            style_influence: number | null;
+            variety: number | null;
         };
         /** SunoSongOut */
         SunoSongOut: {
@@ -15485,6 +15575,82 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    V1IntegrationsSunoSongsSongIdGetSong: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                song_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SunoSongDetailOut"];
+                };
+            };
+            /** @description invalid_suno_song_id. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_access_not_enabled. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_song_not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_song_not_ready, suno_not_connected or suno_reauth_required. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_rate_limited. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
             };
         };
     };

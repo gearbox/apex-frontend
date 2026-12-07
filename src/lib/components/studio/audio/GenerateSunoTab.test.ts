@@ -12,6 +12,9 @@ import {
   makeTrackDetail,
 } from '../../../../mocks/factories/studio';
 import { SunoGenerateForm } from '$lib/studio/sunoGenerateForm.svelte';
+import * as sunoGenerateForm from '$lib/studio/sunoGenerateForm.svelte';
+import { EMPTY_SUNO_OPTIONS } from '$lib/studio/sunoOptions';
+import type { GenerateOpenSnapshot } from '$lib/studio/sunoGenerateForm.svelte';
 import { sunoKeys } from '$lib/queries/sunoLink';
 import * as m from '$paraglide/messages';
 import GenerateSunoTab from './GenerateSunoTab.svelte';
@@ -23,18 +26,20 @@ afterEach(() => {
 
 function mount(overrides: Record<string, unknown> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { openSnapshot: openSnapshotOverride, ...otherOverrides } = overrides;
+  const defaultOpenSnapshot: GenerateOpenSnapshot = {
+    pair: { planVersionId: 'plan-at-open', lyricsVersionId: 'lyrics-at-open' },
+    planVersionNumber: 3,
+    lyricsVersionNumber: 2,
+    instrumental: false,
+    planOptions: EMPTY_SUNO_OPTIONS,
+    artistVoiceId: 'voice-1',
+  };
   const props = {
     projectId: 'project-1',
     trackId: 'track-1',
     track: makeTrackDetail({ id: 'track-1', title: 'Song' }),
     userId: 'user-1',
-    openSnapshot: {
-      pair: { planVersionId: 'plan-at-open', lyricsVersionId: 'lyrics-at-open' },
-      planVersionNumber: 3,
-      lyricsVersionNumber: 2,
-      instrumental: false,
-      artistVoiceId: 'voice-1',
-    },
     generationState: 'ready',
     statusError: null,
     onretrystatus: vi.fn(),
@@ -53,7 +58,12 @@ function mount(overrides: Record<string, unknown> = {}) {
     onclose: vi.fn(),
     onexport: vi.fn(),
     onscoperequired: vi.fn(),
-    ...overrides,
+    openSnapshot: defaultOpenSnapshot,
+  };
+  Object.assign(props, otherOverrides);
+  props.openSnapshot = {
+    ...defaultOpenSnapshot,
+    ...(openSnapshotOverride as Partial<GenerateOpenSnapshot> | undefined),
   };
   client.setQueryData(sunoKeys.voice('voice-1'), {
     id: 'voice-1',
@@ -82,6 +92,233 @@ function mount(overrides: Record<string, unknown> = {}) {
 }
 
 describe('GenerateSunoTab', () => {
+  it('prefills plan options once and keeps user edits across a new plan version', async () => {
+    const planOptions = {
+      model: 'V5',
+      vocalGender: 'female' as const,
+      controls: { weirdness: 0.63, styleInfluence: 0.86, variety: 1 },
+    };
+    const form = new SunoGenerateForm();
+    const first = mount({
+      form,
+      openSnapshot: {
+        pair: { planVersionId: 'plan-prefill-1', lyricsVersionId: null },
+        planVersionNumber: 10,
+        lyricsVersionNumber: null,
+        instrumental: false,
+        planOptions,
+        artistVoiceId: 'voice-1',
+      },
+    });
+
+    await waitFor(() => expect(form.values.controls.weirdness).toBe(0.63));
+    expect(form.values.model).toBe('V5');
+    expect(form.values.vocalGender).toBe('female');
+    const weirdness = screen.getByRole('slider', { name: m.suno_options_weirdness() });
+    expect(weirdness.getAttribute('aria-valuetext')).toBe('63%');
+    await fireEvent.input(weirdness, { target: { value: '40' } });
+    expect(form.values.controls.weirdness).toBe(0.4);
+
+    await first.update({
+      openSnapshot: {
+        pair: { planVersionId: 'plan-prefill-2', lyricsVersionId: null },
+        planVersionNumber: 11,
+        lyricsVersionNumber: null,
+        instrumental: false,
+        planOptions: { ...planOptions, controls: { ...planOptions.controls, variety: 2 } },
+        artistVoiceId: 'voice-1',
+      },
+    });
+    expect(screen.getByText(/Plan v11's Suno options are available/)).toBeTruthy();
+    expect(form.values.controls.weirdness).toBe(0.4);
+    await fireEvent.click(screen.getByRole('button', { name: m.suno_generate_prefill_use() }));
+    expect(form.values.controls).toEqual({ weirdness: 0.63, styleInfluence: 0.86, variety: 2 });
+    expect(form.prefilledFor).toBe('plan-prefill-2');
+    first.client.clear();
+  });
+
+  it('keeps the pending prefill tied to the open plan across mounts', async () => {
+    const form = new SunoGenerateForm();
+    const plan = (id: string, version: number, weirdness: number) => ({
+      pair: { planVersionId: id, lyricsVersionId: null },
+      planVersionNumber: version,
+      lyricsVersionNumber: null,
+      instrumental: false,
+      planOptions: {
+        model: null,
+        vocalGender: null,
+        controls: { weirdness, styleInfluence: null, variety: null },
+      },
+      artistVoiceId: 'voice-1',
+    });
+
+    const first = mount({ form, openSnapshot: plan('plan-a', 1, 0.2) });
+    await waitFor(() => expect(form.values.controls.weirdness).toBe(0.2));
+    await fireEvent.input(screen.getByRole('slider', { name: m.suno_options_weirdness() }), {
+      target: { value: '90' },
+    });
+    expect(form.values.controls.weirdness).toBe(0.9);
+    expect(form.edited).toBe(true);
+    first.unmount();
+    first.client.clear();
+
+    const second = mount({ form, openSnapshot: plan('plan-b', 2, 0.7) });
+    await waitFor(() =>
+      expect(form.pendingPrefill).toEqual({ planVersionId: 'plan-b', versionNumber: 2 }),
+    );
+    expect(screen.getByText(/Plan v2's Suno options are available/)).toBeTruthy();
+    second.unmount();
+    second.client.clear();
+
+    const third = mount({ form, openSnapshot: plan('plan-a', 1, 0.2) });
+    await waitFor(() => expect(form.pendingPrefill).toBeNull());
+    expect(screen.queryByText(/Plan v2's Suno options are available/)).toBeNull();
+    expect(form.values.controls.weirdness).toBe(0.9);
+    expect(
+      screen
+        .getByRole('slider', { name: m.suno_options_weirdness() })
+        .getAttribute('aria-valuetext'),
+    ).toBe('90%');
+    third.client.clear();
+  });
+
+  it('shows gated plan values, keeps the singer greyed, and omits gated fields', async () => {
+    const submitGeneration = vi.fn().mockResolvedValue({
+      status: 202,
+      generation: makeSunoGeneration(),
+    });
+    const form = new SunoGenerateForm();
+    const { client } = mount({
+      form,
+      submitGeneration,
+      openSnapshot: {
+        pair: { planVersionId: 'gated-plan', lyricsVersionId: null },
+        planVersionNumber: 3,
+        lyricsVersionNumber: null,
+        instrumental: false,
+        planOptions: {
+          model: null,
+          vocalGender: 'female',
+          controls: { weirdness: 0.63, styleInfluence: 0.86, variety: 1 },
+        },
+        artistVoiceId: null,
+      },
+      account: {
+        data: makeSunoAccount({
+          can: { generate_custom: true, advanced_controls: false, voices: true, download: true },
+        }),
+        error: null,
+        isPending: false,
+        isRefetchError: false,
+        refetch: vi.fn(),
+      },
+    });
+    expect(screen.getByRole('slider', { name: m.suno_options_weirdness() })).toHaveProperty(
+      'disabled',
+      true,
+    );
+    expect(screen.getByText(m.suno_option_not_on_plan())).toBeTruthy();
+    const singerGroup = screen.getByRole('group', { name: m.suno_generate_singer_legend() });
+    const female = screen.getByLabelText(m.suno_generate_female()) as HTMLInputElement;
+    await waitFor(() => expect(female.checked).toBe(true));
+    expect(female.disabled).toBe(true);
+    const describedBy = singerGroup.getAttribute('aria-describedby')?.split(' ') ?? [];
+    expect(describedBy).toContain('suno-generation-controls-not-on-plan');
+    expect(document.getElementById('suno-generation-controls-not-on-plan')?.textContent).toContain(
+      m.suno_option_not_on_plan(),
+    );
+    await fireEvent.click(screen.getByRole('button', { name: m.suno_generate_submit() }));
+    await waitFor(() => expect(submitGeneration).toHaveBeenCalledOnce());
+    expect(submitGeneration.mock.calls[0]?.[0].body.controls).toEqual({ variety: 1 });
+    expect(submitGeneration.mock.calls[0]?.[0].body).not.toHaveProperty('vocal_gender');
+    client.clear();
+  });
+
+  it('does not rerun plan prefill when the user edits a slider', async () => {
+    const prefill = vi.spyOn(sunoGenerateForm, 'applyPlanPrefill');
+    const { client } = mount();
+    await waitFor(() => expect(prefill).toHaveBeenCalledOnce());
+    await fireEvent.input(screen.getByRole('slider', { name: m.suno_options_weirdness() }), {
+      target: { value: '40' },
+    });
+    expect(prefill).toHaveBeenCalledOnce();
+    client.clear();
+  });
+
+  it('updates the variety selector when plan prefill arrives after the controls mount', async () => {
+    const { client, update } = mount({
+      account: {
+        data: null,
+        error: null,
+        isPending: true,
+        isRefetchError: false,
+        refetch: vi.fn(),
+      },
+    });
+    expect((screen.getByLabelText(m.suno_options_variety()) as HTMLSelectElement).value).toBe('');
+    await update({
+      account: {
+        data: makeSunoAccount({
+          can: { generate_custom: true, advanced_controls: true, voices: true, download: true },
+        }),
+        error: null,
+        isPending: false,
+        isRefetchError: false,
+        refetch: vi.fn(),
+      },
+      openSnapshot: {
+        pair: { planVersionId: 'late-variety-plan', lyricsVersionId: null },
+        planVersionNumber: 13,
+        lyricsVersionNumber: null,
+        instrumental: false,
+        planOptions: {
+          model: null,
+          vocalGender: null,
+          controls: { weirdness: null, styleInfluence: null, variety: 1 },
+        },
+        artistVoiceId: null,
+      },
+    });
+    expect(
+      (await screen.findByLabelText(m.suno_options_variety())) as HTMLSelectElement,
+    ).toHaveProperty('value', '1');
+    client.clear();
+  });
+
+  it('keeps plan controls for instrumental generation and never prefills its singer', async () => {
+    const submitGeneration = vi.fn().mockResolvedValue({
+      status: 202,
+      generation: makeSunoGeneration(),
+    });
+    const form = new SunoGenerateForm();
+    const { client } = mount({
+      form,
+      submitGeneration,
+      openSnapshot: {
+        pair: { planVersionId: 'instrumental-controls', lyricsVersionId: null },
+        planVersionNumber: 12,
+        lyricsVersionNumber: null,
+        instrumental: true,
+        planOptions: {
+          model: null,
+          vocalGender: 'female',
+          controls: { weirdness: 0.2, styleInfluence: 0.3, variety: 4 },
+        },
+        artistVoiceId: 'voice-1',
+      },
+    });
+    await waitFor(() => expect(form.values.controls.variety).toBe(4));
+    expect(form.values.vocalGender).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: m.suno_generate_submit() }));
+    await waitFor(() => expect(submitGeneration).toHaveBeenCalledOnce());
+    expect(submitGeneration.mock.calls[0]?.[0].body.controls).toEqual({
+      weirdness: 0.2,
+      style_influence: 0.3,
+      variety: 4,
+    });
+    client.clear();
+  });
+
   it('submits the pair captured at sheet open and reuses the key and body after a retryable error', async () => {
     const submitGeneration = vi
       .fn()
@@ -132,7 +369,7 @@ describe('GenerateSunoTab', () => {
         artistVoiceId: undefined,
       },
     });
-    expect(screen.getByRole('status').textContent).toBe(m.suno_generate_artist_loading());
+    expect(screen.getByText(m.suno_generate_artist_loading())).toBeTruthy();
     expect(screen.getByRole('group', { name: m.suno_generate_voice_legend() })).toBeTruthy();
     expect(screen.queryByLabelText(m.suno_generate_artist_voice())).toBeNull();
     expect(screen.queryByRole('group', { name: m.suno_generate_singer_legend() })).toBeNull();

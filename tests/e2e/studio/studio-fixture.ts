@@ -55,7 +55,37 @@ export async function stubStudio(
     references: string[];
     global_style: { tags: string[]; avoid: string[] };
     sections: PlanSection[];
+    suno?: {
+      model?: string | null;
+      vocal_gender?: 'male' | 'female' | null;
+      controls?: {
+        weirdness?: number | null;
+        style_influence?: number | null;
+        variety?: number | null;
+      };
+    } | null;
   };
+  function fixturePlanOptions(input: unknown, currentPlan?: Plan): Plan['suno'] {
+    if (input === undefined) return currentPlan?.suno ?? null;
+    if (input === null) return null;
+    const value = input as NonNullable<Plan['suno']>;
+    const options: NonNullable<Plan['suno']> = {
+      model: value.model === '' ? null : (value.model ?? null),
+      vocal_gender: value.vocal_gender ?? null,
+      controls: {
+        weirdness: value.controls?.weirdness ?? null,
+        style_influence: value.controls?.style_influence ?? null,
+        variety: value.controls?.variety ?? null,
+      },
+    };
+    return options.model === null &&
+      options.vocal_gender === null &&
+      options.controls?.weirdness === null &&
+      options.controls?.style_influence === null &&
+      options.controls?.variety === null
+      ? null
+      : options;
+  }
   type Lyrics = {
     language: string;
     sections: Array<{ section_id: string; lines: Array<{ text: string; delivery: string[] }> }>;
@@ -157,7 +187,7 @@ export async function stubStudio(
         version_number: versionNumber,
         parent_version_id: track.current_plan_version_id,
         origin: 'user',
-        schema_version: 2,
+        schema_version: 3,
         content_hash: `plan-hash-${run.id}`,
         created_at: new Date().toISOString(),
         is_current: false,
@@ -507,6 +537,12 @@ export async function stubStudio(
         references: [],
         global_style: { tags, avoid },
         sections,
+        suno: fixturePlanOptions(
+          body.suno_options,
+          versions.find(
+            (version) => version.id === track.current_plan_version_id && version.kind === 'plan',
+          )?.content as Plan | undefined,
+        ),
       };
       const lyrics: Lyrics | null = lyricSections.length
         ? { language: String(body.language ?? 'en'), sections: lyricSections }
@@ -533,7 +569,7 @@ export async function stubStudio(
         version_number: importCount,
         parent_version_id: track.current_plan_version_id,
         origin: 'import',
-        schema_version: 2,
+        schema_version: 3,
         content_hash: `plan-hash-${importCount}`,
         created_at: now,
         is_current: true,
@@ -607,6 +643,22 @@ export async function stubStudio(
       const kind = body.kind as 'plan' | 'lyrics';
       const parentId = (body.parent_version_id as string | null | undefined) ?? null;
       const content = body.content as Plan | Lyrics;
+      if (
+        kind === 'plan' &&
+        (content as Plan).instrumental &&
+        (content as Plan).suno?.vocal_gender != null
+      )
+        return jsonRoute(
+          {
+            error: 'document_invalid',
+            message: 'An instrumental plan cannot set a singer.',
+            status_code: 422,
+            detail: {
+              issues: [{ path: 'suno.vocal_gender', code: 'vocals_on_instrumental' }],
+            },
+          },
+          422,
+        )(route);
       const basedOn = kind === 'lyrics' ? String(body.based_on_plan_version_id) : undefined;
       const parent = versions.find(
         (version) =>
@@ -656,7 +708,7 @@ export async function stubStudio(
         parent_version_id: parentId,
         ...(kind === 'lyrics' ? { based_on_plan_version_id: basedOn } : {}),
         origin: 'user',
-        schema_version: kind === 'plan' ? 2 : 1,
+        schema_version: kind === 'plan' ? 3 : 1,
         content_hash: `${kind}-hash-${track.id}-${versionNumber}`,
         created_at: new Date().toISOString(),
         is_current: body.make_current !== false,
@@ -847,6 +899,17 @@ export async function stubStudio(
           },
         },
         warnings: [],
+        options: plan.suno
+          ? {
+              model: plan.suno.model ?? null,
+              vocal_gender: plan.suno.vocal_gender ?? null,
+              controls: {
+                weirdness: plan.suno.controls?.weirdness ?? null,
+                style_influence: plan.suno.controls?.style_influence ?? null,
+                variety: plan.suno.controls?.variety ?? null,
+              },
+            }
+          : null,
       })(route);
     }
     if (/^\/v1\/studio\/tracks\/t\d+$/.test(path)) {
