@@ -130,6 +130,16 @@ export function issueMessage(issue: StudioValidationIssue & { max?: number }): s
       return m.studio_issue_reserved_delivery_tag();
     case 'instrumental_plan_has_lines':
       return m.studio_issue_instrumental_plan_has_lines();
+    case 'vocals_on_instrumental':
+      return m.suno_options_instrumental_note();
+    case 'invalid_suno_model':
+      return m.suno_options_invalid_model();
+    case 'suno_style_over_limit':
+      return m.studio_issue_suno_style_over_limit();
+    case 'suno_exclude_over_limit':
+      return m.studio_issue_suno_exclude_over_limit();
+    case 'suno_lyrics_over_limit':
+      return m.studio_issue_suno_lyrics_over_limit();
     case 'total_duration_exceeded':
       return m.studio_issue_total_duration_exceeded();
     case 'unknown_section':

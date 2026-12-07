@@ -48,6 +48,23 @@ describe('studio validation issues', () => {
     ['reserved_characters', 'Square brackets are not allowed.'],
     ['reserved_tempo_tag', 'Tempo tags are not allowed here.'],
     ['document_too_large', 'The document is too large.'],
+    ['vocals_on_instrumental', 'An instrumental plan cannot have a singer.'],
+    [
+      'suno_style_over_limit',
+      "The generated Style is over Suno's 1,000-character limit. Shorten the plan's style text and retry.",
+    ],
+    [
+      'suno_exclude_over_limit',
+      "The generated Exclude text is over Suno's 1,000-character limit. Shorten the plan's avoid text and retry.",
+    ],
+    [
+      'suno_lyrics_over_limit',
+      "The generated Lyrics are over Suno's 5,000-character limit. Shorten the lyrics and retry.",
+    ],
+    [
+      'invalid_suno_model',
+      'Use 1–32 lowercase letters, numbers, dots, or hyphens; start with a letter or number.',
+    ],
   ])('maps %s to a localized message', (code, expected) => {
     expect(issueMessage({ path: 'name', code })).toBe(expected);
   });
