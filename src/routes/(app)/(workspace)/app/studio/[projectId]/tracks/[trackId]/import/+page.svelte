@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
   import {
@@ -9,8 +9,14 @@
     useQueryClient,
   } from '@tanstack/svelte-query';
   import { ApiRequestError } from '$lib/api/errors';
+  import type { components } from '$lib/api/types';
+  import ConfirmDialog from '$lib/components/shared/ConfirmDialog.svelte';
   import TrackDocumentView from '$lib/components/studio/TrackDocumentView.svelte';
-  import { studioTrack } from '$lib/studio/paths';
+  import SunoConnectPrompt from '$lib/components/studio/suno/SunoConnectPrompt.svelte';
+  import SunoOptionsFields from '$lib/components/studio/suno/SunoOptionsFields.svelte';
+  import SunoOptionsSummary from '$lib/components/studio/suno/SunoOptionsSummary.svelte';
+  import SunoSongList from '$lib/components/studio/suno/SunoSongList.svelte';
+  import { studioTrack, studioTrackImport } from '$lib/studio/paths';
   import {
     importError,
     importWarningMessage,
@@ -21,14 +27,28 @@
   import { isLanguageTag } from '$lib/studio/language';
   import { codePointLength } from '$lib/studio/text';
   import {
+    EMPTY_SUNO_IMPORT_FORM,
     buildImportRequest,
+    fillFromSong,
+    fillWouldReplace,
     importIssueField,
     importOutcome,
     lineRange,
     sameImportRequest,
     type ImportOutcome,
+    type FillResult,
     type SunoImportForm,
   } from '$lib/studio/sunoImport';
+  import { optionsFromPlan, validModel } from '$lib/studio/sunoOptions';
+  import {
+    noteSunoConnectionError,
+    readSunoSong,
+    sunoConnectionQueryOptions,
+    sunoState,
+    type SunoSongDetail,
+  } from '$lib/queries/sunoLink';
+  import { sunoErrorMessage } from '$lib/integrations/sunoErrors';
+  import { takeSunoReopen } from '$lib/integrations/sunoReturn';
   import { componentSession } from '$lib/utils/sessionTracker';
   import { studioMutationKeys, trackQueryOptions } from '$lib/queries/studioTracks';
   import { projectQueryOptions } from '$lib/queries/studioProjects';
@@ -47,6 +67,7 @@
   const qc = useQueryClient();
   const track = createQuery(() => trackQueryOptions(trackId));
   const project = createQuery(() => projectQueryOptions(projectId));
+  const sunoConnection = createQuery(() => sunoConnectionQueryOptions());
   const writeCount = useIsMutating({
     get mutationKey() {
       return studioMutationKeys.trackDocuments(trackId);
@@ -59,12 +80,8 @@
   const importMutation = createMutation(() => sunoImportMutationOptions(qc, projectId, trackId));
   const session = componentSession();
   let form = $state<SunoImportForm>({
-    style: '',
-    exclude: '',
-    lyrics: '',
-    title: '',
-    instrumental: 'keep',
-    language: '',
+    ...EMPTY_SUNO_IMPORT_FORM,
+    options: { mode: 'keep' },
   });
   let previewSnapshot = $state<{ request: ImportRequest; result: PreviewResult } | null>(null);
   let previewError = $state<{ request: ImportRequest; error: unknown } | null>(null);
@@ -72,6 +89,22 @@
   let lyricsGutter = $state<HTMLElement>();
   let moreDetails = $state<HTMLDetailsElement>();
   let languageInput = $state<HTMLInputElement>();
+  let fillDisclosure = $state<HTMLDetailsElement>();
+  let fillOpen = $state(false);
+  let reading = $state<{ songId: string } | null>(null);
+  let lastPicked = $state<components['schemas']['SunoSongOut'] | null>(null);
+  let readError = $state<unknown>(null);
+  let fillStatus = $state('');
+  let fillNotes = $state<FillResult['notes']>([]);
+  let pendingFill = $state<{ result: FillResult; song: SunoSongDetail } | null>(null);
+  let readSeq = 0;
+  let sunoConnectionState = $derived(sunoState(sunoConnection));
+  let currentPlan = $derived(track.data?.current_plan?.content ?? null);
+  let currentPlanOptions = $derived(optionsFromPlan(currentPlan?.suno));
+  let effectiveInstrumental = $derived(
+    form.instrumental === 'on' ||
+      (form.instrumental === 'keep' && currentPlan?.instrumental === true),
+  );
   let request = $derived(buildImportRequest(form));
   let previewIsCurrent = $derived(
     !!previewSnapshot && sameImportRequest(request, previewSnapshot.request),
@@ -132,8 +165,16 @@
       !lyricsTooLong &&
       !titleTooLong &&
       languageValid &&
+      (form.options.mode !== 'set' || validModel(form.options.value.model ?? '')) &&
       !previewMutation.isPending,
   );
+  let optionIssues = $derived(
+    errorIssues.filter((issue) => importIssueField(issue.path) === 'options'),
+  );
+
+  onMount(() => {
+    if (takeSunoReopen(studioTrackImport(projectId, trackId)) === 'fill') fillOpen = true;
+  });
 
   function issuesForField(field: 'style' | 'exclude') {
     return fieldIssues.filter((issue) => importIssueField(issue.path) === field);
@@ -186,6 +227,62 @@
       }
       previewError = { request: snapshot, error };
       await revealLanguage();
+    }
+  }
+
+  function chooseOptionsMode(mode: 'keep' | 'set' | 'clear') {
+    if (mode === 'keep') form.options = { mode: 'keep' };
+    else if (mode === 'clear') form.options = { mode: 'clear' };
+    else if (form.options.mode !== 'set') {
+      form.options = {
+        mode: 'set',
+        value: optionsFromPlan(currentPlan?.suno),
+        maxMode: false,
+        songTitle: null,
+      };
+    }
+  }
+
+  async function applyFill(result: FillResult, song: SunoSongDetail) {
+    form = result.form;
+    fillNotes = result.notes;
+    fillStatus = m.suno_fill_done({ title: song.title });
+    readError = null;
+    pendingFill = null;
+    if (fillDisclosure) fillDisclosure.open = false;
+    if (
+      result.notes.includes('title_too_long') ||
+      result.notes.includes('no_lyrics_instrumental')
+    ) {
+      await tick();
+      if (moreDetails) moreDetails.open = true;
+    }
+    await tick();
+    const styleInput = document.getElementById('suno-style');
+    styleInput?.focus();
+    if (canPreview) await runPreview();
+  }
+
+  async function pickSong(song: components['schemas']['SunoSongOut']) {
+    const token = ++readSeq;
+    const captured = session.capture();
+    lastPicked = song;
+    readError = null;
+    reading = { songId: song.id };
+    try {
+      const detail = await readSunoSong(song.id);
+      if (token !== readSeq || !captured.active) return;
+      const result = fillFromSong(form, detail, {
+        currentPlanVocalGender: currentPlanOptions.vocalGender,
+      });
+      if (fillWouldReplace(form, result.form)) pendingFill = { result, song: detail };
+      else await applyFill(result, detail);
+    } catch (error) {
+      if (token !== readSeq || !captured.active) return;
+      readError = error;
+      noteSunoConnectionError(qc, error);
+    } finally {
+      if (token === readSeq && captured.active) reading = null;
     }
   }
 
@@ -265,6 +362,57 @@
         {m.studio_refresh_error()}
       </p>{/if}
 
+    {#if sunoConnectionState === 'error'}
+      <p class="mt-5 text-sm" role="alert">
+        {sunoErrorMessage(sunoConnection.error) || m.suno_songs_error()}
+        <button
+          type="button"
+          class="ml-2 text-accent underline"
+          onclick={() => void sunoConnection.refetch()}>{m.common_retry()}</button
+        >
+      </p>
+    {:else if sunoConnectionState === 'active' || sunoConnectionState === 'not_connected' || sunoConnectionState === 'reauth'}
+      <details
+        bind:this={fillDisclosure}
+        bind:open={fillOpen}
+        class="mt-5 rounded-xl border border-border p-4"
+      >
+        <summary class="cursor-pointer font-medium">{m.suno_fill_disclosure()}</summary>
+        <div class="mt-4 space-y-3">
+          {#if sunoConnectionState === 'active'}
+            <SunoSongList enabled onpick={pickSong} busyId={reading?.songId ?? null} />
+          {:else}
+            <SunoConnectPrompt
+              connectionState={sunoConnectionState}
+              returnTo={`${studioTrackImport(projectId, trackId)}?suno=fill`}
+              connectBlocked={() => fillWouldReplace(form, EMPTY_SUNO_IMPORT_FORM)}
+              connectWarning={() => m.suno_leave_unsaved()}
+            />
+          {/if}
+          {#if readError}
+            <div class="space-y-2">
+              <p role="alert" class="text-sm text-danger">
+                {sunoErrorMessage(readError) || m.suno_fill_read_error()}
+              </p>
+              {#if readError instanceof ApiRequestError && readError.error === 'suno_access_not_enabled'}<a
+                  href="https://suno.com/mcp"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="text-sm underline">{m.suno_access_not_enabled_link()}</a
+                >{/if}
+              {#if lastPicked}<button
+                  type="button"
+                  class="text-sm underline"
+                  disabled={reading !== null}
+                  onclick={() => void pickSong(lastPicked!)}>{m.common_retry()}</button
+                >{/if}
+            </div>
+          {/if}
+        </div>
+      </details>
+    {/if}
+    {#if fillStatus}<p class="mt-3 text-sm" role="status">{fillStatus}</p>{/if}
+
     <div class="mt-6 grid gap-5 md:grid-cols-2">
       <div>
         <label for="suno-style" class="mb-2 block font-medium">{m.studio_import_style()}</label>
@@ -330,6 +478,61 @@
           {lyricsLength} / {STUDIO_LIMITS.sunoLyrics}
         </p>
       </div>
+      <fieldset class="md:col-span-2 space-y-4 rounded-xl border border-border p-4">
+        <legend class="px-1 font-medium">{m.suno_options_heading()}</legend>
+        <div class="flex flex-wrap gap-x-5 gap-y-2">
+          <label class="inline-flex items-center gap-2">
+            <input
+              type="radio"
+              name="suno-options-choice"
+              checked={form.options.mode === 'keep'}
+              onchange={() => chooseOptionsMode('keep')}
+            />
+            {m.suno_options_keep()}
+          </label>
+          <label class="inline-flex items-center gap-2">
+            <input
+              type="radio"
+              name="suno-options-choice"
+              checked={form.options.mode === 'set'}
+              onchange={() => chooseOptionsMode('set')}
+            />
+            {m.suno_options_use()}
+          </label>
+          <label class="inline-flex items-center gap-2">
+            <input
+              type="radio"
+              name="suno-options-choice"
+              checked={form.options.mode === 'clear'}
+              onchange={() => chooseOptionsMode('clear')}
+            />
+            {m.suno_options_clear()}
+          </label>
+        </div>
+        {#if form.options.mode === 'keep'}
+          {#if currentPlan?.suno}
+            <SunoOptionsSummary options={currentPlanOptions} compact />
+          {:else}<p class="text-sm text-text-muted">{m.suno_options_plan_empty()}</p>{/if}
+        {:else if form.options.mode === 'set'}
+          <SunoOptionsFields
+            bind:value={form.options.value}
+            idPrefix="import-suno-options"
+            instrumental={effectiveInstrumental}
+            modelSuggestions={qc.getQueryData<components['schemas']['SunoAccountOut']>([
+              'suno',
+              'account',
+            ])?.allowed_models}
+          />
+          {#each optionIssues as issue, index (`${issue.path}-${issue.code}-${index}`)}
+            <p role="alert" class="text-sm text-danger">{issueMessage(issue)}</p>
+          {/each}
+        {:else}
+          <p class="text-sm text-text-muted">{m.suno_options_clear_hint()}</p>
+        {/if}
+        {#if fillNotes.includes('max_mode')}<p role="status" class="text-sm text-warning">
+            {m.suno_fill_max_mode()}
+          </p>{/if}
+      </fieldset>
       <details bind:this={moreDetails} class="md:col-span-2 rounded-xl border border-border p-4">
         <summary class="cursor-pointer font-medium">{m.studio_import_more()}</summary>
         <div class="mt-4 grid gap-4 md:grid-cols-2">
@@ -344,6 +547,12 @@
             <p class="mt-1 text-right text-xs {titleTooLong ? 'text-danger' : 'text-text-muted'}">
               {titleLength} / {STUDIO_LIMITS.trackTitle}
             </p>
+            {#if fillNotes.includes('title_too_long')}<p
+                role="status"
+                class="text-sm text-text-muted"
+              >
+                {m.suno_fill_title_too_long()}
+              </p>{/if}
           </div>
           <fieldset>
             <legend class="mb-2">{m.studio_import_instrumental()}</legend>
@@ -378,6 +587,12 @@
               >
             </div>
           </fieldset>
+          {#if fillNotes.includes('no_lyrics_instrumental')}<p
+              role="status"
+              class="text-sm text-text-muted md:col-span-2"
+            >
+              {m.suno_fill_no_lyrics()}
+            </p>{/if}
           <div>
             <label for="suno-language" class="mb-2 block">{m.studio_import_language()}</label>
             <input
@@ -589,6 +804,15 @@
     </button>
   </div>
 {/if}
+{#if pendingFill}<ConfirmDialog
+    title={m.suno_fill_replace_title()}
+    message={m.suno_fill_replace_message()}
+    confirmLabel={m.suno_fill_replace()}
+    oncancel={() => (pendingFill = null)}
+    onconfirm={() => {
+      if (pendingFill) void applyFill(pendingFill.result, pendingFill.song);
+    }}
+  />{/if}
 
 <style>
   .lyrics-editor {

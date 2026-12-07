@@ -11,6 +11,7 @@ import { reconcileTrackDocuments } from './studioDocumentReconcile';
 
 export type SunoConnection = components['schemas']['SunoConnectionOut'];
 export type SunoSongPage = components['schemas']['SunoSongPageOut'];
+export type SunoSongDetail = components['schemas']['SunoSongDetailOut'];
 // OpenAPI marks defaulted fields required; the API accepts them omitted.
 type WireImportBody = components['schemas']['SunoSongImportRequest'];
 export type SunoImportBody = Pick<WireImportBody, 'song_id' | 'documents'> &
@@ -78,6 +79,14 @@ export function sunoSongsInfiniteQueryOptions() {
     getNextPageParam: (page: SunoSongPage) => page.next_cursor ?? undefined,
     staleTime: 30_000,
   };
+}
+/** Read a single song without placing its user supplied text in the query cache. */
+export async function readSunoSong(songId: string): Promise<SunoSongDetail> {
+  const { data, error, response } = await apiClient.GET('/v1/integrations/suno/songs/{song_id}', {
+    params: { path: { song_id: songId } },
+  });
+  if (error) throwApiError(error, 'Could not read Suno song', response.status, response.headers);
+  return data;
 }
 export async function startSunoConnect(
   returnTo: string,

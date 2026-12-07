@@ -183,7 +183,7 @@
   }
   onMount(() => {
     const reopen = takeSunoReopen(studioTrack(projectId, trackId));
-    if (reopen) openAudio(reopen);
+    if (reopen === 'suno' || reopen === 'generate') openAudio(reopen);
   });
   onDestroy(() => {
     destroyed = true;
