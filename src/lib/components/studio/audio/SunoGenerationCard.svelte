@@ -14,6 +14,7 @@
   } from '$lib/queries/sunoGeneration';
   import type { SunoDownloadFlow } from '$lib/studio/sunoDownloadFlow.svelte';
   import { studioTrack } from '$lib/studio/paths';
+  import { controlsFromWire, sunoControlsLine } from '$lib/studio/sunoOptions';
   import { versionQueryOptions } from '$lib/queries/studioVersions';
   import type { TrackAudio } from '$lib/queries/studioTrackAudio';
   import {
@@ -108,6 +109,9 @@
   }
 
   const firstKeepable = $derived(generation.songs.find(canKeep) ?? null);
+  let controlsMeta = $derived(
+    generation.controls ? sunoControlsLine(controlsFromWire(generation.controls)) : '',
+  );
 
   async function tryKeepingFirstSong() {
     const song = firstKeepable;
@@ -229,6 +233,7 @@
       {#if generation.vocal_gender}
         · {generation.vocal_gender === 'male' ? m.suno_generate_male() : m.suno_generate_female()}
       {/if}
+      {#if controlsMeta} · {controlsMeta}{/if}
     </p>
   </header>
   {#if connectError}<p role="alert" class="text-sm text-danger">{connectError}</p>{/if}
