@@ -1620,6 +1620,8 @@
   "suno_options_clear": "Obriši opcije plana",
   "suno_options_clear_hint": "Uvezeni plan neće imati Suno opcije.",
   "suno_options_plan_empty": "Ovaj plan nema Suno opcije.",
+  "suno_export_options_heading": "Opcije za Suno",
+  "suno_export_options_hint": "Ručno ih podesite u naprednim Suno opcijama.",
   "suno_option_not_on_plan": "Nije dostupno u vašem Suno paketu",
   "suno_variety_0": "Isključeno",
   "suno_variety_1": "Uobičajeno",

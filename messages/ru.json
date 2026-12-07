@@ -1620,6 +1620,8 @@
   "suno_options_clear": "Удалить настройки плана",
   "suno_options_clear_hint": "У импортированного плана не будет настроек Suno.",
   "suno_options_plan_empty": "У этого плана нет настроек Suno.",
+  "suno_export_options_heading": "Настройки для Suno",
+  "suno_export_options_hint": "Задайте их вручную в расширенных настройках Suno.",
   "suno_option_not_on_plan": "Недоступно в вашем тарифе Suno",
   "suno_variety_0": "Выкл.",
   "suno_variety_1": "Обычное",

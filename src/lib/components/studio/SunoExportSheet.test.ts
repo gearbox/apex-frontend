@@ -60,9 +60,36 @@ it('renders all four Suno boxes and copies the exact selected field', async () =
   expect(document.querySelector('[data-export-field="lyrics"]')?.textContent?.trim()).toBe(
     'Lyrics exactly\nline two',
   );
+  expect(screen.queryByText('Options to set on Suno')).toBeNull();
   await fireEvent.click(screen.getByRole('button', { name: 'Copy Lyrics' }));
   await waitFor(() => expect(writeText).toHaveBeenCalledWith('Lyrics exactly\nline two'));
   expect(await screen.findByRole('status')).toBeTruthy();
+  client.clear();
+});
+
+it('shows the frozen Suno options after the four copyable text boxes', async () => {
+  server.use(
+    http.get(`${BASE}/v1/studio/tracks/t1/exports/suno`, () =>
+      HttpResponse.json(
+        makeSunoExport({
+          options: {
+            model: 'v6-wild',
+            vocal_gender: 'male',
+            controls: { weirdness: 0.63, style_influence: 0.86, variety: 1 },
+          },
+        }),
+      ),
+    ),
+  );
+  const { client } = mount();
+  await screen.findByDisplayValue('First track');
+  const section = screen.getByRole('region', { name: 'Options to set on Suno' });
+  expect(section.textContent).toContain("Set these by hand in Suno's advanced options.");
+  expect(section.textContent).toContain('v6-wild');
+  expect(section.textContent).toContain('63%');
+  expect(section.textContent).toContain('86%');
+  expect(section.textContent).toContain('Normal');
+  expect(screen.getAllByRole('button', { name: /^Copy / })).toHaveLength(4);
   client.clear();
 });
 

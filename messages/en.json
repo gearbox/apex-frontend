@@ -1620,6 +1620,8 @@
   "suno_options_clear": "Clear the plan's options",
   "suno_options_clear_hint": "The imported plan will have no Suno options.",
   "suno_options_plan_empty": "This plan has no Suno options.",
+  "suno_export_options_heading": "Options to set on Suno",
+  "suno_export_options_hint": "Set these by hand in Suno's advanced options.",
   "suno_option_not_on_plan": "Not on your Suno plan",
   "suno_variety_0": "Off",
   "suno_variety_1": "Normal",
