@@ -10,11 +10,13 @@ import { makeUserProfile } from '../../../../../../mocks/factories/user';
 import QueryHarness from '../../../../../../tests/QueryHarness.svelte';
 import type { Component } from 'svelte';
 import { studioKeys } from '$lib/queries/studio';
+import { HttpResponse as MSWResponse } from 'msw';
 
 const state = vi.hoisted(() => ({
   page: {
     params: { id: 'artist-one' },
     url: new URL('http://localhost/app/artists/artist-one'),
+    route: { id: '/app/artists/[id]' },
   },
 }));
 
@@ -60,6 +62,53 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   clearAuth();
+});
+
+describe('artist interview tab probe', () => {
+  it('hides the tab when the chat list returns a plain not_found', async () => {
+    server.use(
+      http.get(`${BASE}/v1/studio/artists/artist-one/chats`, () =>
+        HttpResponse.json(
+          { error: 'not_found', message: 'off', status_code: 404 },
+          { status: 404 },
+        ),
+      ),
+    );
+    renderLayout();
+    await screen.findByRole('heading', { name: 'Mira Vale' });
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Interview' })).toBeNull());
+  });
+
+  it.each([
+    ['artist_not_found', 404],
+    ['server_error', 500],
+  ])('keeps the tab after %s from the chat list', async (code, status) => {
+    server.use(
+      http.get(`${BASE}/v1/studio/artists/artist-one/chats`, () =>
+        HttpResponse.json({ error: code, message: 'failed', status_code: status }, { status }),
+      ),
+    );
+    renderLayout();
+    expect(await screen.findByRole('link', { name: 'Interview' }, { timeout: 5000 })).toBeTruthy();
+  });
+
+  it('does not show a tab before the chat probe settles', async () => {
+    let resolve!: (response: Response) => void;
+    let requested!: () => void;
+    const started = new Promise<void>((done) => (requested = done));
+    const response = new Promise<Response>((done) => (resolve = done));
+    server.use(
+      http.get(`${BASE}/v1/studio/artists/artist-one/chats`, () => {
+        requested();
+        return response;
+      }),
+    );
+    renderLayout();
+    await started;
+    expect(screen.queryByRole('link', { name: 'Interview' })).toBeNull();
+    resolve(MSWResponse.json({ items: [], limit: 30, has_more: false, next_cursor: null }));
+    expect(await screen.findByRole('link', { name: 'Interview' })).toBeTruthy();
+  });
 });
 
 describe('artist layout load errors', () => {

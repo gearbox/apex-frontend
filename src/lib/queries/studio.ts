@@ -2,6 +2,7 @@ import apiClient from '$lib/api/client';
 import { ApiRequestError, parseApiError } from '$lib/api/errors';
 import type { components } from '$lib/api/types';
 import type { QueryClient } from '@tanstack/svelte-query';
+import { dropChatStreamsForChat } from '$lib/studio/chat/chatStreams.svelte';
 
 type Artist = components['schemas']['ArtistOut'];
 type ArtistCreate = components['schemas']['ArtistCreate'];
@@ -33,6 +34,10 @@ export const studioKeys = {
     ] as const,
   artists: () => [...studioKeys.all, 'artists'] as const,
   artist: (id: string) => [...studioKeys.all, 'artist', id] as const,
+  chats: (artistId: string) => [...studioKeys.artist(artistId), 'chats'] as const,
+  chat: (chatId: string) => [...studioKeys.all, 'chat', chatId] as const,
+  chatMessages: (chatId: string) => [...studioKeys.chat(chatId), 'messages'] as const,
+  chatMessage: (messageId: string) => [...studioKeys.all, 'chat-message', messageId] as const,
   memories: (id: string, status: MemoryStatus) =>
     [...studioKeys.artist(id), 'memories', status] as const,
 };
@@ -41,6 +46,8 @@ export const studioScopes = {
   tracks: (projectId: string) => `studio.tracks.${projectId}`,
   track: (trackId: string) => `studio.track.${trackId}`,
   artist: (artistId: string) => `studio.artist.${artistId}`,
+  chat: (chatId: string) => `studio.chat.${chatId}`,
+  artistChats: (artistId: string) => `studio.artist-chats.${artistId}`,
 };
 export function artistsQueryOptions() {
   return {
@@ -110,8 +117,44 @@ export function deleteArtistMutationOptions(qc: QueryClient) {
       if (error) throw new ApiRequestError(parseApiError(error, response.status));
     },
     onSuccess: (_: void, id: string) => {
+      const chatIds = new Set<string>();
+      for (const query of qc.getQueryCache().findAll({ queryKey: studioKeys.all })) {
+        if (
+          query.queryKey[1] === 'chat' &&
+          query.queryKey.length === 3 &&
+          query.state.data !== undefined
+        ) {
+          const chat = query.state.data as { id?: unknown; artist_id?: unknown } | undefined;
+          if (chat?.artist_id === id && typeof chat.id === 'string') chatIds.add(chat.id);
+        }
+        if (
+          query.queryKey[1] === 'artist' &&
+          query.queryKey[2] === id &&
+          query.queryKey[3] === 'chats'
+        ) {
+          const page = query.state.data as
+            { pages?: Array<{ items?: Array<{ id?: unknown }> }> } | undefined;
+          for (const item of page?.pages?.flatMap((entry) => entry.items ?? []) ?? []) {
+            if (typeof item.id === 'string') chatIds.add(item.id);
+          }
+        }
+      }
       qc.removeQueries({ queryKey: studioKeys.artist(id) });
       qc.removeQueries({ queryKey: [...studioKeys.artist(id), 'memories'] });
+      qc.removeQueries({ queryKey: studioKeys.chats(id) });
+      for (const chatId of chatIds) {
+        qc.removeQueries({ queryKey: studioKeys.chat(chatId) });
+        qc.removeQueries({ queryKey: studioKeys.chatMessages(chatId) });
+      }
+      qc.removeQueries({
+        predicate: (query) => {
+          if (query.queryKey[0] !== studioKeys.all[0] || query.queryKey[1] !== 'chat-message')
+            return false;
+          const message = query.state.data as { chat_id?: unknown } | undefined;
+          return typeof message?.chat_id === 'string' && chatIds.has(message.chat_id);
+        },
+      });
+      for (const chatId of chatIds) dropChatStreamsForChat(chatId);
       void qc.invalidateQueries({ queryKey: studioKeys.artists() });
     },
   };
