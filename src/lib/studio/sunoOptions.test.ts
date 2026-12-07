@@ -6,6 +6,7 @@ import {
   percentOf,
   sameSunoOptions,
   toGenerationControls,
+  toGenerationSinger,
   toWirePlanOptions,
   type SunoOptions,
 } from './sunoOptions';
@@ -44,4 +45,16 @@ describe('Suno options wire mapping', () => {
       toGenerationControls({ weirdness: 0.63, styleInfluence: 0.86, variety: null }, false),
     ).toBeUndefined();
   });
+
+  it.each([
+    { gender: null, allowed: false, expected: undefined },
+    { gender: 'female' as const, allowed: false, expected: undefined },
+    { gender: 'male' as const, allowed: false, expected: undefined },
+    { gender: null, allowed: true, expected: undefined },
+    { gender: 'female' as const, allowed: true, expected: 'female' },
+    { gender: 'male' as const, allowed: true, expected: 'male' },
+  ])('filters the generation singer for $gender with advanced controls $allowed', (input) => {
+    expect(toGenerationSinger(input.gender, input.allowed)).toBe(input.expected);
+  });
+
 });

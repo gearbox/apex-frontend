@@ -136,7 +136,7 @@ describe('GenerateSunoTab', () => {
     first.client.clear();
   });
 
-  it('shows gated values and sends only variety when advanced controls are unavailable', async () => {
+  it('shows gated plan values, keeps the singer greyed, and omits gated fields', async () => {
     const submitGeneration = vi.fn().mockResolvedValue({
       status: 202,
       generation: makeSunoGeneration(),
@@ -152,7 +152,7 @@ describe('GenerateSunoTab', () => {
         instrumental: false,
         planOptions: {
           model: null,
-          vocalGender: null,
+          vocalGender: 'female',
           controls: { weirdness: 0.63, styleInfluence: 0.86, variety: 1 },
         },
         artistVoiceId: null,
@@ -172,9 +172,19 @@ describe('GenerateSunoTab', () => {
       true,
     );
     expect(screen.getByText(m.suno_option_not_on_plan())).toBeTruthy();
+    const singerGroup = screen.getByRole('group', { name: m.suno_generate_singer_legend() });
+    const female = screen.getByLabelText(m.suno_generate_female()) as HTMLInputElement;
+    await waitFor(() => expect(female.checked).toBe(true));
+    expect(female.disabled).toBe(true);
+    const describedBy = singerGroup.getAttribute('aria-describedby')?.split(' ') ?? [];
+    expect(describedBy).toContain('suno-generation-controls-not-on-plan');
+    expect(document.getElementById('suno-generation-controls-not-on-plan')?.textContent).toContain(
+      m.suno_option_not_on_plan(),
+    );
     await fireEvent.click(screen.getByRole('button', { name: m.suno_generate_submit() }));
     await waitFor(() => expect(submitGeneration).toHaveBeenCalledOnce());
     expect(submitGeneration.mock.calls[0]?.[0].body.controls).toEqual({ variety: 1 });
+    expect(submitGeneration.mock.calls[0]?.[0].body).not.toHaveProperty('vocal_gender');
     client.clear();
   });
 

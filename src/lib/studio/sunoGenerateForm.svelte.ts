@@ -1,5 +1,10 @@
 import type { components } from '$lib/api/types';
-import { toGenerationControls, type SunoControlValues, type SunoOptions } from './sunoOptions';
+import {
+  toGenerationControls,
+  toGenerationSinger,
+  type SunoControlValues,
+  type SunoOptions,
+} from './sunoOptions';
 
 export interface GenerateOpenSnapshot {
   pair: { planVersionId: string; lyricsVersionId: string | null } | null;
@@ -62,9 +67,8 @@ export function buildGenerationBody(snapshot: SunoGenerateSnapshot): SunoGenerat
     return body;
   }
   if (snapshot.artistVoiceId !== null) body.voice_id = null;
-  if (snapshot.values.vocalGender !== null) {
-    body.vocal_gender = snapshot.values.vocalGender;
-  }
+  const singer = toGenerationSinger(snapshot.values.vocalGender, snapshot.advancedControls);
+  if (singer !== undefined) body.vocal_gender = singer;
   return body;
 }
 

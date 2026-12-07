@@ -117,6 +117,13 @@ export function toGenerationControls(
   return Object.keys(wire).length ? wire : undefined;
 }
 
+export function toGenerationSinger(
+  gender: 'male' | 'female' | null,
+  advancedAllowed: boolean,
+): 'male' | 'female' | undefined {
+  return advancedAllowed && gender !== null ? gender : undefined;
+}
+
 export function percentOf(value: number): number {
   return Math.round(value * 100);
 }

@@ -73,7 +73,8 @@ describe('Suno generation form', () => {
               } else {
                 if (artistVoiceId !== null) expect(body.voice_id).toBeNull();
                 else expect(body).not.toHaveProperty('voice_id');
-                if (vocalGender === null) expect(body).not.toHaveProperty('vocal_gender');
+                if (vocalGender === null || !snapshot.advancedControls)
+                  expect(body).not.toHaveProperty('vocal_gender');
                 else expect(body.vocal_gender).toBe(vocalGender);
               }
               expect(body.voice_id != null && body.vocal_gender !== undefined).toBe(false);
@@ -83,6 +84,44 @@ describe('Suno generation form', () => {
       }
     }
   });
+
+  it.each(
+    [false, true].flatMap((advancedControls) =>
+      [false, true].flatMap((instrumental) =>
+        [
+          { name: 'none', voice: { kind: 'none' as const }, artistVoiceId: null },
+          { name: 'artist', voice: { kind: 'artist' as const }, artistVoiceId: 'artist-voice' },
+          {
+            name: 'picked',
+            voice: { kind: 'voice' as const, id: 'picked-voice', name: 'Picked voice' },
+            artistVoiceId: null,
+          },
+        ].map((choice) => ({ ...choice, advancedControls, instrumental })),
+      ),
+    ),
+  )(
+    'gates the prefilled singer for $name voice, advanced=$advancedControls, instrumental=$instrumental',
+    ({ voice, artistVoiceId, advancedControls, instrumental }) => {
+      const body = buildGenerationBody({
+        pair: { planVersionId: 'plan-id', lyricsVersionId: null },
+        values: {
+          model: null,
+          voice,
+          vocalGender: 'female',
+          controls: emptyOptions.controls,
+        },
+        instrumental,
+        artistVoiceId,
+        voicesAllowed: true,
+        advancedControls,
+      });
+      if (advancedControls && !instrumental && voice.kind === 'none') {
+        expect(body.vocal_gender).toBe('female');
+      } else {
+        expect(body).not.toHaveProperty('vocal_gender');
+      }
+    },
+  );
 
   it('normalizes the artist’s own picked voice to an omitted voice_id', () => {
     const body = buildGenerationBody({

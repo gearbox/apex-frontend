@@ -34,10 +34,14 @@ export async function createTrack(page: Page) {
   await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1$/);
 }
 
-export async function addPlan(page: Page) {
+export async function addPlan(page: Page, singer?: 'male' | 'female') {
   await page.getByRole('link', { name: 'Paste from Suno' }).first().click();
   await page.getByLabel('Style of Music').fill('dream pop');
   await page.getByLabel('Lyrics').fill('[Verse]\nA line of lyrics');
+  if (singer) {
+    await page.getByRole('radio', { name: 'Use these options' }).click();
+    await page.getByRole('radio', { name: singer === 'female' ? 'Female' : 'Male' }).click();
+  }
   await page.getByRole('button', { name: 'Preview' }).click();
   await page.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(page.getByText('New plan v1 and lyrics v1')).toBeVisible();
@@ -385,7 +389,10 @@ export async function configureSuno(
   });
 }
 
-export async function prepareTrack(page: Page, options: Parameters<typeof configureSuno>[1] = {}) {
+export async function prepareTrack(
+  page: Page,
+  options: Parameters<typeof configureSuno>[1] & { initialPlanSinger?: 'male' | 'female' } = {},
+) {
   await stubStudio(page, true, true);
   await page.route('**/v1/studio/projects/p1', (route) =>
     route.request().method() === 'GET'
@@ -418,9 +425,10 @@ export async function prepareTrack(page: Page, options: Parameters<typeof config
       updated_at: '2026-12-01T00:00:00Z',
     }),
   );
-  await configureSuno(page, options);
+  const { initialPlanSinger, ...sunoOptions } = options;
+  await configureSuno(page, sunoOptions);
   await createTrack(page);
-  await addPlan(page);
+  await addPlan(page, initialPlanSinger);
 }
 
 export async function prepareArtistProfile(

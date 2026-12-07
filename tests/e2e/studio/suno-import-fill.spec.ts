@@ -89,12 +89,14 @@ async function prepareSunoTrack(
   page: import('@playwright/test').Page,
   advancedControls = true,
   submit?: (body: Record<string, unknown>) => { data: unknown; status?: number },
+  initialPlanSinger?: 'male' | 'female',
 ) {
   await prepareTrack(page, {
     songs: () => listedSongs,
     songDetails,
     advancedControls,
     submit,
+    initialPlanSinger,
   });
 }
 
@@ -373,7 +375,7 @@ test('@cross-browser prefills Generate controls once, gates advanced values, and
       status: 202,
     };
   };
-  await prepareSunoTrack(page, false, submit);
+  await prepareSunoTrack(page, false, submit, 'female');
   const imports = await captureDocumentImports(page);
   await openImport(page);
   await openSongList(page);
@@ -395,9 +397,19 @@ test('@cross-browser prefills Generate controls once, gates advanced values, and
 
   sheet = await openGenerateTab(page);
   await expect(sheet.getByLabel('Variety')).toHaveValue('2');
+  const singerGroup = sheet.getByRole('group', { name: 'Singer' });
+  const femaleSinger = sheet.getByRole('radio', { name: 'Female' });
+  await expect(femaleSinger).toBeChecked();
+  await expect(femaleSinger).toBeDisabled();
+  await expect(singerGroup).toHaveAttribute(
+    'aria-describedby',
+    /suno-generation-controls-not-on-plan/,
+  );
+  await sheet.getByRole('radio', { name: 'No voice' }).check();
   await sheet.getByRole('button', { name: 'Generate 2 songs' }).click();
   await expect.poll(() => generationBodies).toHaveLength(1);
   expect(generationBodies[0]?.controls).toEqual({ variety: 2 });
+  expect(generationBodies[0]).not.toHaveProperty('vocal_gender');
   expect(generationBodies[0]).not.toHaveProperty('max_mode');
   void imports;
 });

@@ -107,6 +107,7 @@
   const instrumental = $derived(openSnapshot.instrumental);
   const artistVoiceId = $derived(openSnapshot.artistVoiceId);
   const voicesAllowed = $derived(account.data?.can.voices ?? false);
+  const advancedControls = $derived(account.data?.can.advanced_controls ?? false);
   const artistVoice = createQuery(() =>
     sunoVoiceQueryOptions(qc, artistVoiceId ?? null, voicesAllowed && !instrumental),
   );
@@ -144,7 +145,7 @@
       instrumental,
       artistVoiceId: artistVoiceId ?? null,
       voicesAllowed,
-      advancedControls: account.data?.can.advanced_controls ?? false,
+      advancedControls,
     });
     if (JSON.stringify(body) !== JSON.stringify(retry.body)) {
       retrySnapshot = null;
@@ -175,7 +176,7 @@
       instrumental,
       artistVoiceId: artistVoiceId ?? null,
       voicesAllowed,
-      advancedControls: account.data?.can.advanced_controls ?? false,
+      advancedControls,
     };
   }
 
@@ -485,11 +486,17 @@
         {/if}
       {/if}
 
-      {#if artistVoiceId !== undefined && account.data?.can.advanced_controls && !instrumental}
+      {#if artistVoiceId !== undefined && !instrumental && (advancedControls || form.values.vocalGender !== null)}
         <fieldset
-          class="space-y-2"
-          aria-describedby={voiceApplies ? 'suno-voice-note' : undefined}
-          aria-disabled={voiceApplies}
+          class="space-y-2 disabled:opacity-60"
+          disabled={!advancedControls || !hasPlan || form.pending}
+          aria-describedby={[
+            voiceApplies ? 'suno-voice-note' : '',
+            !advancedControls ? 'suno-generation-controls-not-on-plan' : '',
+          ]
+            .filter(Boolean)
+            .join(' ') || undefined}
+          aria-disabled={voiceApplies || !advancedControls || !hasPlan || form.pending}
         >
           <legend class="text-sm font-medium">{m.suno_generate_singer_legend()}</legend>
           <div class:opacity-50={voiceApplies} class="space-y-2">
@@ -498,6 +505,7 @@
                 type="radio"
                 name="suno-gender"
                 checked={form.values.vocalGender === null}
+                disabled={!advancedControls || !hasPlan || form.pending}
                 onchange={() => chooseGender(null)}
               />{m.suno_generate_any()}</label
             >
@@ -506,6 +514,7 @@
                 type="radio"
                 name="suno-gender"
                 checked={form.values.vocalGender === 'male'}
+                disabled={!advancedControls || !hasPlan || form.pending}
                 onchange={() => chooseGender('male')}
               />{m.suno_generate_male()}</label
             >
@@ -514,6 +523,7 @@
                 type="radio"
                 name="suno-gender"
                 checked={form.values.vocalGender === 'female'}
+                disabled={!advancedControls || !hasPlan || form.pending}
                 onchange={() => chooseGender('female')}
               />{m.suno_generate_female()}</label
             >

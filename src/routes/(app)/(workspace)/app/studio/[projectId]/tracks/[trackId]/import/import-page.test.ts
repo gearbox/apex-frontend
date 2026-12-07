@@ -16,6 +16,7 @@ import {
 } from '../../../../../../../../../mocks/factories/studio';
 import { clearToasts, toasts } from '$lib/stores/toasts';
 import { setCurrentMutationOptions } from '$lib/queries/studioVersions';
+import { captureSunoReturn, clearSunoReturn } from '$lib/integrations/sunoReturn';
 import {
   resetSunoMockStore,
   setSunoMockState,
@@ -39,6 +40,7 @@ import ImportPage from './+page.svelte';
 afterEach(() => {
   cleanup();
   clearToasts();
+  clearSunoReturn();
   resetSunoMockStore();
   vi.clearAllMocks();
 });
@@ -93,6 +95,52 @@ async function setup(
   await screen.findByText('Song');
   return { client, previewBodies, importBodies };
 }
+
+function watchSunoSongList() {
+  let calls = 0;
+  server.use(
+    http.get(`${BASE}/v1/integrations/suno/songs`, () => {
+      calls += 1;
+      return HttpResponse.json({ items: [], next_cursor: null });
+    }),
+  );
+  return () => calls;
+}
+
+it('does not load the Suno library until the fill disclosure opens', async () => {
+  setSunoMockState(makeSunoConnection({ connected: true, status: 'active' }));
+  const listCalls = watchSunoSongList();
+  const { client } = await setup();
+  const disclosure = (await screen.findByText('Fill from a Suno song')).closest(
+    'details',
+  ) as HTMLDetailsElement;
+  expect(disclosure.open).toBe(false);
+  expect(listCalls()).toBe(0);
+
+  await fireEvent.click(await screen.findByText('Fill from a Suno song'));
+  await waitFor(() => expect(listCalls()).toBe(1));
+  expect(disclosure.open).toBe(true);
+  client.clear();
+});
+
+it('loads the Suno library when ?suno=fill reopens the disclosure', async () => {
+  setSunoMockState(makeSunoConnection({ connected: true, status: 'active' }));
+  captureSunoReturn(
+    {
+      pathname: '/app/studio/p1/tracks/t1/import',
+      search: '?suno=fill',
+      hash: '#suno=connected',
+    } as Location,
+    { state: null, replaceState: vi.fn() } as unknown as History,
+  );
+  const listCalls = watchSunoSongList();
+  const { client } = await setup();
+  await waitFor(() => expect(listCalls()).toBe(1));
+  expect(
+    (screen.getByText('Fill from a Suno song').closest('details') as HTMLDetailsElement).open,
+  ).toBe(true);
+  client.clear();
+});
 
 it('disables Import before preview and after any request field changes', async () => {
   const { client } = await setup();

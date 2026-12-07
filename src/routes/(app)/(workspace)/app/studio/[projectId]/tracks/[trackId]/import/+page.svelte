@@ -380,7 +380,11 @@
         <summary class="cursor-pointer font-medium">{m.suno_fill_disclosure()}</summary>
         <div class="mt-4 space-y-3">
           {#if sunoConnectionState === 'active'}
-            <SunoSongList enabled onpick={pickSong} busyId={reading?.songId ?? null} />
+            {#if fillOpen}<SunoSongList
+                enabled
+                onpick={pickSong}
+                busyId={reading?.songId ?? null}
+              />{/if}
           {:else}
             <SunoConnectPrompt
               connectionState={sunoConnectionState}

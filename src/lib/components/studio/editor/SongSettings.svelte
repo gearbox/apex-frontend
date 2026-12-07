@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { useQueryClient } from '@tanstack/svelte-query';
   import type { components } from '$lib/api/types';
   import TagListInput from '$lib/components/shared/TagListInput.svelte';
@@ -30,6 +31,11 @@
   let ideaIssues = $derived(targetIssues(issues, 'idea'));
   let sunoIssues = $derived(targetIssues(issues, 'suno'));
   const qc = useQueryClient();
+  let sunoOpen = $state(untrack(() => !isEmptySunoOptions(draft.suno)));
+
+  $effect(() => {
+    if (sunoIssues.length > 0) sunoOpen = true;
+  });
 
   function issuesFor(path: string): StudioValidationIssue[] {
     return issues.flatMap((item) =>
@@ -113,7 +119,7 @@
       issues={globalAvoid}
     />
   </div>
-  <details class="group border-t border-border pt-4" open={!isEmptySunoOptions(draft.suno)}>
+  <details class="group border-t border-border pt-4" bind:open={sunoOpen}>
     <summary class="cursor-pointer font-medium">{m.suno_options_heading()}</summary>
     <div class="mt-4 space-y-3" id="song-suno-options">
       <SunoOptionsFields
