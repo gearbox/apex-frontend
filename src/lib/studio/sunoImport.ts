@@ -63,6 +63,10 @@ export interface SunoImportForm {
   options: ImportOptionsChoice;
 }
 
+type FillBaseline = Pick<SunoImportForm, 'title' | 'instrumental'> & {
+  optionsMode: ImportOptionsChoice['mode'];
+};
+
 export const EMPTY_SUNO_IMPORT_FORM: SunoImportForm = {
   style: '',
   exclude: '',
@@ -120,15 +124,23 @@ export interface FillResult {
   notes: Array<'title_too_long' | 'no_lyrics_instrumental' | 'max_mode'>;
 }
 
+export function fillBaseline(form: SunoImportForm): FillBaseline {
+  return {
+    title: form.title,
+    instrumental: form.instrumental,
+    optionsMode: form.options.mode,
+  };
+}
+
 export function pruneFillNotes(
   notes: FillResult['notes'],
   form: SunoImportForm,
-  filledForm: SunoImportForm,
+  baseline: FillBaseline,
 ): FillResult['notes'] {
   return notes.filter((note) => {
-    if (note === 'title_too_long') return form.title === filledForm.title;
-    if (note === 'no_lyrics_instrumental') return form.instrumental === filledForm.instrumental;
-    return form.options.mode === filledForm.options.mode;
+    if (note === 'title_too_long') return form.title === baseline.title;
+    if (note === 'no_lyrics_instrumental') return form.instrumental === baseline.instrumental;
+    return form.options.mode === baseline.optionsMode;
   });
 }
 

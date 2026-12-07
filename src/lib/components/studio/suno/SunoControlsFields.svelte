@@ -14,19 +14,16 @@
     idPrefix,
     advancedAllowed,
     disabled = false,
-    onvaluechange,
     onedit,
   }: {
     value: SunoControlValues;
     idPrefix: string;
     advancedAllowed: boolean;
     disabled?: boolean;
-    onvaluechange?: (value: SunoControlValues) => void;
     onedit?: () => void;
   } = $props();
   function update(next: SunoControlValues) {
-    if (onvaluechange) onvaluechange(next);
-    else Object.assign(value, next);
+    value = next;
     onedit?.();
   }
 

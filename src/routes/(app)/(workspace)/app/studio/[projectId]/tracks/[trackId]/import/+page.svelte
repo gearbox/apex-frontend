@@ -29,6 +29,7 @@
   import {
     EMPTY_SUNO_IMPORT_FORM,
     buildImportRequest,
+    fillBaseline,
     fillFromSong,
     fillWouldReplace,
     importIssueField,
@@ -98,10 +99,10 @@
   let readError = $state<unknown>(null);
   let fillStatus = $state('');
   let fillNotes = $state<FillResult['notes']>([]);
-  let filledForm = $state<SunoImportForm | null>(null);
+  let filledBaseline = $state<ReturnType<typeof fillBaseline> | null>(null);
   let pendingFill = $state<{ result: FillResult; song: SunoSongDetail } | null>(null);
   let visibleFillNotes = $derived(
-    filledForm === null ? fillNotes : pruneFillNotes(fillNotes, form, filledForm),
+    filledBaseline === null ? fillNotes : pruneFillNotes(fillNotes, form, filledBaseline),
   );
   let readSeq = 0;
   let sunoConnectionState = $derived(sunoState(sunoConnection));
@@ -252,19 +253,7 @@
   async function applyFill(result: FillResult, song: SunoSongDetail) {
     form = result.form;
     fillNotes = result.notes;
-    filledForm = {
-      ...result.form,
-      options:
-        result.form.options.mode === 'set'
-          ? {
-              ...result.form.options,
-              value: {
-                ...result.form.options.value,
-                controls: { ...result.form.options.value.controls },
-              },
-            }
-          : { ...result.form.options },
-    };
+    filledBaseline = fillBaseline(result.form);
     fillStatus = m.suno_fill_done({ title: song.title });
     readError = null;
     pendingFill = null;

@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import {
   EMPTY_SUNO_IMPORT_FORM,
   buildImportRequest,
+  fillBaseline,
   fillFromSong,
   fillWouldReplace,
   importIssueField,
@@ -253,16 +254,20 @@ it('prunes fill notes when the field they describe changes', () => {
     { currentPlanVocalGender: null },
   );
   expect(filled.notes).toEqual(['title_too_long', 'no_lyrics_instrumental', 'max_mode']);
-  expect(pruneFillNotes(filled.notes, filled.form, filled.form)).toEqual(filled.notes);
+  const baseline = fillBaseline(filled.form);
+  expect(baseline).toEqual({ title: '', instrumental: 'on', optionsMode: 'set' });
+  expect(pruneFillNotes(filled.notes, filled.form, baseline)).toEqual(filled.notes);
 
+  expect(pruneFillNotes(filled.notes, { ...filled.form, title: 'Typed title' }, baseline)).toEqual([
+    'no_lyrics_instrumental',
+    'max_mode',
+  ]);
+  expect(pruneFillNotes(filled.notes, { ...filled.form, instrumental: 'off' }, baseline)).toEqual([
+    'title_too_long',
+    'max_mode',
+  ]);
   expect(
-    pruneFillNotes(filled.notes, { ...filled.form, title: 'Typed title' }, filled.form),
-  ).toEqual(['no_lyrics_instrumental', 'max_mode']);
-  expect(
-    pruneFillNotes(filled.notes, { ...filled.form, instrumental: 'off' }, filled.form),
-  ).toEqual(['title_too_long', 'max_mode']);
-  expect(
-    pruneFillNotes(filled.notes, { ...filled.form, options: { mode: 'clear' } }, filled.form),
+    pruneFillNotes(filled.notes, { ...filled.form, options: { mode: 'clear' } }, baseline),
   ).toEqual(['title_too_long', 'no_lyrics_instrumental']);
 });
 

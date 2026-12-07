@@ -15,7 +15,11 @@ it('clearing Set makes a control null and reports slider values accessibly', asy
   await fireEvent.click(
     screen.getByRole('checkbox', { name: `${m.suno_options_set()} ${m.suno_options_weirdness()}` }),
   );
-  expect(value.weirdness).toBeNull();
+  expect(range.getAttribute('aria-valuetext')).toBe(m.suno_options_not_set());
+  const setCheckbox = screen.getByRole('checkbox', {
+    name: `${m.suno_options_set()} ${m.suno_options_weirdness()}`,
+  }) as HTMLInputElement;
+  expect(setCheckbox.checked).toBe(false);
 });
 
 it('keeps gated values, disables the sliders, and describes why', () => {
@@ -43,7 +47,9 @@ it('starts a newly enabled control at Suno’s 50 percent default', async () => 
   await fireEvent.click(
     screen.getByRole('checkbox', { name: `${m.suno_options_set()} ${m.suno_options_weirdness()}` }),
   );
-  expect(value.weirdness).toBe(0.5);
+  expect(
+    screen.getByRole('slider', { name: m.suno_options_weirdness() }).getAttribute('aria-valuetext'),
+  ).toBe('50%');
 });
 
 it('calls onedit for user changes but not when props are first read', async () => {
@@ -54,9 +60,10 @@ it('calls onedit for user changes but not when props are first read', async () =
   });
   expect(onedit).not.toHaveBeenCalled();
 
-  await fireEvent.input(screen.getByRole('slider', { name: m.suno_options_weirdness() }), {
+  const range = screen.getByRole('slider', { name: m.suno_options_weirdness() });
+  await fireEvent.input(range, {
     target: { value: '64' },
   });
-  expect(value.weirdness).toBe(0.64);
+  expect(range.getAttribute('aria-valuetext')).toBe('64%');
   expect(onedit).toHaveBeenCalledTimes(1);
 });
