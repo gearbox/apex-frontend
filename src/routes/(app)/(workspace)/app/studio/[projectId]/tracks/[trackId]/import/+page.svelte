@@ -34,6 +34,7 @@
     importIssueField,
     importOutcome,
     lineRange,
+    pruneFillNotes,
     sameImportRequest,
     type ImportOutcome,
     type FillResult,
@@ -43,6 +44,7 @@
   import {
     noteSunoConnectionError,
     readSunoSong,
+    sunoKeys,
     sunoConnectionQueryOptions,
     sunoState,
     type SunoSongDetail,
@@ -96,7 +98,11 @@
   let readError = $state<unknown>(null);
   let fillStatus = $state('');
   let fillNotes = $state<FillResult['notes']>([]);
+  let filledForm = $state<SunoImportForm | null>(null);
   let pendingFill = $state<{ result: FillResult; song: SunoSongDetail } | null>(null);
+  let visibleFillNotes = $derived(
+    filledForm === null ? fillNotes : pruneFillNotes(fillNotes, form, filledForm),
+  );
   let readSeq = 0;
   let sunoConnectionState = $derived(sunoState(sunoConnection));
   let currentPlan = $derived(track.data?.current_plan?.content ?? null);
@@ -246,6 +252,19 @@
   async function applyFill(result: FillResult, song: SunoSongDetail) {
     form = result.form;
     fillNotes = result.notes;
+    filledForm = {
+      ...result.form,
+      options:
+        result.form.options.mode === 'set'
+          ? {
+              ...result.form.options,
+              value: {
+                ...result.form.options.value,
+                controls: { ...result.form.options.value.controls },
+              },
+            }
+          : { ...result.form.options },
+    };
     fillStatus = m.suno_fill_done({ title: song.title });
     readError = null;
     pendingFill = null;
@@ -522,10 +541,9 @@
             bind:value={form.options.value}
             idPrefix="import-suno-options"
             instrumental={effectiveInstrumental}
-            modelSuggestions={qc.getQueryData<components['schemas']['SunoAccountOut']>([
-              'suno',
-              'account',
-            ])?.allowed_models}
+            modelSuggestions={qc.getQueryData<components['schemas']['SunoAccountOut']>(
+              sunoKeys.account(),
+            )?.allowed_models}
           />
           {#each optionIssues as issue, index (`${issue.path}-${issue.code}-${index}`)}
             <p role="alert" class="text-sm text-danger">{issueMessage(issue)}</p>
@@ -533,7 +551,7 @@
         {:else}
           <p class="text-sm text-text-muted">{m.suno_options_clear_hint()}</p>
         {/if}
-        {#if fillNotes.includes('max_mode')}<p role="status" class="text-sm text-warning">
+        {#if visibleFillNotes.includes('max_mode')}<p role="status" class="text-sm text-warning">
             {m.suno_fill_max_mode()}
           </p>{/if}
       </fieldset>
@@ -551,7 +569,7 @@
             <p class="mt-1 text-right text-xs {titleTooLong ? 'text-danger' : 'text-text-muted'}">
               {titleLength} / {STUDIO_LIMITS.trackTitle}
             </p>
-            {#if fillNotes.includes('title_too_long')}<p
+            {#if visibleFillNotes.includes('title_too_long')}<p
                 role="status"
                 class="text-sm text-text-muted"
               >
@@ -591,7 +609,7 @@
               >
             </div>
           </fieldset>
-          {#if fillNotes.includes('no_lyrics_instrumental')}<p
+          {#if visibleFillNotes.includes('no_lyrics_instrumental')}<p
               role="status"
               class="text-sm text-text-muted md:col-span-2"
             >

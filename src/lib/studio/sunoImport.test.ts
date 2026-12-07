@@ -7,6 +7,7 @@ import {
   importIssueField,
   importOutcome,
   lineRange,
+  pruneFillNotes,
   sameImportRequest,
   type SunoImportResult,
 } from './sunoImport';
@@ -238,6 +239,31 @@ it('asks before replacing any typed field, option choice or instrumental choice'
   expect(fillWouldReplace({ ...EMPTY_SUNO_IMPORT_FORM, options: { mode: 'clear' } }, filled)).toBe(
     true,
   );
+});
+
+it('prunes fill notes when the field they describe changes', () => {
+  const filled = fillFromSong(
+    EMPTY_SUNO_IMPORT_FORM,
+    songDetail({
+      title: 'x'.repeat(201),
+      has_lyrics: false,
+      lyrics: '',
+      max_mode: true,
+    }),
+    { currentPlanVocalGender: null },
+  );
+  expect(filled.notes).toEqual(['title_too_long', 'no_lyrics_instrumental', 'max_mode']);
+  expect(pruneFillNotes(filled.notes, filled.form, filled.form)).toEqual(filled.notes);
+
+  expect(
+    pruneFillNotes(filled.notes, { ...filled.form, title: 'Typed title' }, filled.form),
+  ).toEqual(['no_lyrics_instrumental', 'max_mode']);
+  expect(
+    pruneFillNotes(filled.notes, { ...filled.form, instrumental: 'off' }, filled.form),
+  ).toEqual(['title_too_long', 'max_mode']);
+  expect(
+    pruneFillNotes(filled.notes, { ...filled.form, options: { mode: 'clear' } }, filled.form),
+  ).toEqual(['title_too_long', 'no_lyrics_instrumental']);
 });
 
 it('keeps, clears and sets options as distinct request states without rounding values', () => {

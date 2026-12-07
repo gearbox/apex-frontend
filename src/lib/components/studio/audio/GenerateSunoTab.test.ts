@@ -12,6 +12,7 @@ import {
   makeTrackDetail,
 } from '../../../../mocks/factories/studio';
 import { SunoGenerateForm } from '$lib/studio/sunoGenerateForm.svelte';
+import * as sunoGenerateForm from '$lib/studio/sunoGenerateForm.svelte';
 import { EMPTY_SUNO_OPTIONS } from '$lib/studio/sunoOptions';
 import type { GenerateOpenSnapshot } from '$lib/studio/sunoGenerateForm.svelte';
 import { sunoKeys } from '$lib/queries/sunoLink';
@@ -185,6 +186,17 @@ describe('GenerateSunoTab', () => {
     await waitFor(() => expect(submitGeneration).toHaveBeenCalledOnce());
     expect(submitGeneration.mock.calls[0]?.[0].body.controls).toEqual({ variety: 1 });
     expect(submitGeneration.mock.calls[0]?.[0].body).not.toHaveProperty('vocal_gender');
+    client.clear();
+  });
+
+  it('does not rerun plan prefill when the user edits a slider', async () => {
+    const prefill = vi.spyOn(sunoGenerateForm, 'applyPlanPrefill');
+    const { client } = mount();
+    await waitFor(() => expect(prefill).toHaveBeenCalledOnce());
+    await fireEvent.input(screen.getByRole('slider', { name: m.suno_options_weirdness() }), {
+      target: { value: '40' },
+    });
+    expect(prefill).toHaveBeenCalledOnce();
     client.clear();
   });
 

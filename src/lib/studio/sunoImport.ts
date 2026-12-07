@@ -120,6 +120,18 @@ export interface FillResult {
   notes: Array<'title_too_long' | 'no_lyrics_instrumental' | 'max_mode'>;
 }
 
+export function pruneFillNotes(
+  notes: FillResult['notes'],
+  form: SunoImportForm,
+  filledForm: SunoImportForm,
+): FillResult['notes'] {
+  return notes.filter((note) => {
+    if (note === 'title_too_long') return form.title === filledForm.title;
+    if (note === 'no_lyrics_instrumental') return form.instrumental === filledForm.instrumental;
+    return form.options.mode === filledForm.options.mode;
+  });
+}
+
 /** Fill the text boxes and available options from a Suno song without changing the language. */
 export function fillFromSong(
   form: SunoImportForm,

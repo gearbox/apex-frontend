@@ -2,7 +2,7 @@
   import ConfirmDialog from '$lib/components/shared/ConfirmDialog.svelte';
   import SunoControlsFields from '$lib/components/studio/suno/SunoControlsFields.svelte';
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
-  import { tick, onMount } from 'svelte';
+  import { tick, onMount, untrack } from 'svelte';
   import type { components } from '$lib/api/types';
   import { startSunoConnect } from '$lib/queries/sunoLink';
   import { sunoVoiceQueryOptions, type SunoVoice } from '$lib/queries/sunoVoices';
@@ -28,7 +28,6 @@
   import { sunoGenerateErrorMessage } from '$lib/integrations/sunoGenerationErrors';
   import { studioTrack } from '$lib/studio/paths';
   import { appDisplayName } from '$lib/stores/product';
-  import type { SunoControlValues } from '$lib/studio/sunoOptions';
   import * as m from '$paraglide/messages';
   import SunoVoicePicker from './SunoVoicePicker.svelte';
 
@@ -98,11 +97,6 @@
   let noVoiceRadio: HTMLInputElement | undefined = $state();
   let pickedVoiceRadio: HTMLInputElement | undefined = $state();
   let retrySnapshot = $state<{ key: string; body: SunoGenerationCreate } | null>(null);
-  let generationControls = $state<SunoControlValues>({
-    weirdness: null,
-    styleInfluence: null,
-    variety: null,
-  });
   const hasPlan = $derived(openSnapshot.pair !== null);
   const instrumental = $derived(openSnapshot.instrumental);
   const artistVoiceId = $derived(openSnapshot.artistVoiceId);
@@ -120,17 +114,20 @@
   const voiceApplies = $derived(effective.kind !== 'none');
 
   function prefillPlanOptions(force = false) {
-    if (!account.data) return;
-    applyPlanPrefill(form, openSnapshot, {
-      allowedModels: account.data.allowed_models,
-      rememberedModel: readRememberedSunoModel(userId),
-      force,
-    });
-    generationControls = { ...form.values.controls };
+    const accountData = account.data;
+    if (!accountData) return;
+    untrack(() =>
+      applyPlanPrefill(form, openSnapshot, {
+        allowedModels: accountData.allowed_models,
+        rememberedModel: readRememberedSunoModel(userId),
+        force,
+      }),
+    );
   }
 
   $effect(() => {
-    if (!account.data) return;
+    const accountData = account.data;
+    if (!accountData) return;
     prefillPlanOptions();
   });
 
@@ -538,14 +535,12 @@
       {/if}
       {#if hasPlan}
         <SunoControlsFields
-          bind:value={generationControls}
+          value={form.values.controls}
           idPrefix="suno-generation-controls"
-          advancedAllowed={account.data?.can.advanced_controls ?? false}
+          advancedAllowed={advancedControls}
           disabled={!hasPlan || form.pending}
-          onedit={() => {
-            form.values.controls = { ...generationControls };
-            form.markEdited();
-          }}
+          onvaluechange={(value) => (form.values.controls = value)}
+          onedit={() => form.markEdited()}
         />
       {/if}
       {#if instrumental}<p role="status" class="text-sm text-text-muted">

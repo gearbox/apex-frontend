@@ -8,6 +8,7 @@ type ExportSunoOptions = components['schemas']['SunoPlanOptionsOut'];
 
 const SUNO_MODEL_PATTERN = /^[a-z0-9][a-z0-9.-]{0,31}$/;
 export const SUNO_VARIETY_MAX = 4;
+export const SUNO_CONTROL_DEFAULT_PERCENT = 50;
 
 export interface SunoControlValues {
   weirdness: number | null;

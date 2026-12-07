@@ -15,6 +15,7 @@ import {
   makeVersionSummary,
 } from '../../../../../../../../../mocks/factories/studio';
 import { clearToasts, toasts } from '$lib/stores/toasts';
+import * as m from '$paraglide/messages';
 import { setCurrentMutationOptions } from '$lib/queries/studioVersions';
 import { captureSunoReturn, clearSunoReturn } from '$lib/integrations/sunoReturn';
 import {
@@ -139,6 +140,63 @@ it('loads the Suno library when ?suno=fill reopens the disclosure', async () => 
   expect(
     (screen.getByText('Fill from a Suno song').closest('details') as HTMLDetailsElement).open,
   ).toBe(true);
+  client.clear();
+});
+
+it('clears each fill note when its field changes', async () => {
+  setSunoMockState(makeSunoConnection({ connected: true, status: 'active' }));
+  server.use(
+    http.get(`${BASE}/v1/integrations/suno/songs`, () =>
+      HttpResponse.json({
+        items: [
+          {
+            id: 'long-max-song',
+            title: 'Long source song',
+            duration_ms: 180000,
+            created_at: '2026-12-01T00:00:00Z',
+            has_lyrics: false,
+            image_url: null,
+          },
+        ],
+        next_cursor: null,
+      }),
+    ),
+    http.get(`${BASE}/v1/integrations/suno/songs/long-max-song`, () =>
+      HttpResponse.json({
+        id: 'long-max-song',
+        title: 'x'.repeat(230),
+        duration_ms: 180000,
+        created_at: '2026-12-01T00:00:00Z',
+        image_url: null,
+        has_lyrics: false,
+        style: 'ambient',
+        exclude: '',
+        lyrics: '',
+        options: { model: 'v6-wild', weirdness: null, style_influence: null, variety: null },
+        max_mode: true,
+      }),
+    ),
+  );
+  const { client } = await setup();
+  await fireEvent.click(await screen.findByText('Fill from a Suno song'));
+  await fireEvent.click(await screen.findByRole('button', { name: /Long source song/ }));
+  expect(await screen.findByText(m.suno_fill_title_too_long())).toBeTruthy();
+  expect(screen.getByText(m.suno_fill_no_lyrics())).toBeTruthy();
+  expect(screen.getByText(m.suno_fill_max_mode())).toBeTruthy();
+
+  await fireEvent.input(screen.getByLabelText(m.studio_import_title_optional()), {
+    target: { value: 'Typed title' },
+  });
+  expect(screen.queryByText(m.suno_fill_title_too_long())).toBeNull();
+
+  const instrumental = screen.getByRole('radiogroup', {
+    name: m.studio_import_instrumental(),
+  });
+  await fireEvent.click(instrumental.querySelector('input[value="off"]')!);
+  expect(screen.queryByText(m.suno_fill_no_lyrics())).toBeNull();
+
+  await fireEvent.click(screen.getByRole('radio', { name: m.suno_options_clear() }));
+  expect(screen.queryByText(m.suno_fill_max_mode())).toBeNull();
   client.clear();
 });
 

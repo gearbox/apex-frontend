@@ -2,6 +2,7 @@
   import {
     fromPercent,
     percentOf,
+    SUNO_CONTROL_DEFAULT_PERCENT,
     SUNO_VARIETY_MAX,
     sunoVarietyLabel,
     type SunoControlValues,
@@ -13,38 +14,53 @@
     idPrefix,
     advancedAllowed,
     disabled = false,
+    onvaluechange,
     onedit,
   }: {
     value: SunoControlValues;
     idPrefix: string;
     advancedAllowed: boolean;
     disabled?: boolean;
+    onvaluechange?: (value: SunoControlValues) => void;
     onedit?: () => void;
   } = $props();
-  function setWeirdness(enabled: boolean) {
-    value.weirdness = enabled ? 0 : null;
+  function update(next: SunoControlValues) {
+    if (onvaluechange) onvaluechange(next);
+    else Object.assign(value, next);
     onedit?.();
+  }
+
+  function setWeirdness(enabled: boolean) {
+    update({
+      ...value,
+      weirdness: enabled ? fromPercent(SUNO_CONTROL_DEFAULT_PERCENT) : null,
+    });
   }
 
   function changeWeirdness(event: Event) {
-    value.weirdness = fromPercent(Number((event.currentTarget as HTMLInputElement).value));
-    onedit?.();
+    update({
+      ...value,
+      weirdness: fromPercent(Number((event.currentTarget as HTMLInputElement).value)),
+    });
   }
 
   function setStyleInfluence(enabled: boolean) {
-    value.styleInfluence = enabled ? 0 : null;
-    onedit?.();
+    update({
+      ...value,
+      styleInfluence: enabled ? fromPercent(SUNO_CONTROL_DEFAULT_PERCENT) : null,
+    });
   }
 
   function changeStyleInfluence(event: Event) {
-    value.styleInfluence = fromPercent(Number((event.currentTarget as HTMLInputElement).value));
-    onedit?.();
+    update({
+      ...value,
+      styleInfluence: fromPercent(Number((event.currentTarget as HTMLInputElement).value)),
+    });
   }
 
   function changeVariety(event: Event) {
     const selected = (event.currentTarget as HTMLSelectElement).value;
-    value.variety = selected === '' ? null : Number(selected);
-    onedit?.();
+    update({ ...value, variety: selected === '' ? null : Number(selected) });
   }
 </script>
 
@@ -62,6 +78,7 @@
           <input
             type="checkbox"
             aria-label={`${m.suno_options_set()} ${isWeirdness ? m.suno_options_weirdness() : m.suno_options_style_influence()}`}
+            aria-describedby={!advancedAllowed ? `${idPrefix}-not-on-plan` : undefined}
             checked={setting !== null}
             disabled={disabled || !advancedAllowed}
             onchange={(event) =>
@@ -81,7 +98,7 @@
           step="1"
           value={setting === null ? 0 : percentOf(setting)}
           disabled={disabled || !advancedAllowed || setting === null}
-          aria-valuetext={`${percentOf(setting ?? 0)}%`}
+          aria-valuetext={setting === null ? m.suno_options_not_set() : `${percentOf(setting)}%`}
           aria-describedby={!advancedAllowed ? `${idPrefix}-not-on-plan` : undefined}
           class="min-w-0 flex-1 accent-accent disabled:opacity-60"
           oninput={(event) => (isWeirdness ? changeWeirdness(event) : changeStyleInfluence(event))}

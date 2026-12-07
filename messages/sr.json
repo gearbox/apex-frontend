@@ -1606,7 +1606,7 @@
   "suno_options_set": "Postavi",
   "suno_options_not_set": "Nije postavljeno",
   "suno_options_default_model_hint": "Prazno polje koristi podrazumevani Suno model.",
-  "suno_options_invalid_model": "Unesite 1–32 mala slova, broja, tačke ili crtice; počnite slovom ili brojem.",
+  "suno_options_invalid_model": "Unesite 1–32 malih slova, brojeva, tačaka ili crtica; počnite slovom ili brojem.",
   "suno_options_instrumental_note": "Instrumentalni plan ne može da ima pevača.",
   "suno_options_clear_singer": "Ukloni pevača",
   "suno_fill_reading": "Učitavanje…",

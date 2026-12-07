@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   EMPTY_SUNO_OPTIONS,
+  SUNO_CONTROL_DEFAULT_PERCENT,
   fromPercent,
   optionsFromPlan,
   percentOf,
@@ -57,4 +58,7 @@ describe('Suno options wire mapping', () => {
     expect(toGenerationSinger(input.gender, input.allowed)).toBe(input.expected);
   });
 
+  it('exports Suno’s default slider percent', () => {
+    expect(SUNO_CONTROL_DEFAULT_PERCENT).toBe(50);
+  });
 });
