@@ -127,6 +127,28 @@ it('shows global exclude tags under an Exclude label', () => {
   expect(exclude.textContent).toContain('heavy metal');
 });
 
+it('shows the plan Suno options under the global style', () => {
+  const plan: components['schemas']['PlanDocument'] = {
+    title: 'Song',
+    instrumental: false,
+    references: [],
+    global_style: { tags: ['dream pop'], avoid: [] },
+    sections: [],
+    suno: {
+      model: 'v6-wild',
+      vocal_gender: 'female',
+      controls: { weirdness: 0.63, style_influence: 0.86, variety: 1 },
+    },
+  };
+  render(TrackDocumentView, { props: { plan, lyrics: null } });
+
+  expect(screen.getByRole('heading', { name: 'Suno options' })).toBeTruthy();
+  expect(screen.getByText('v6-wild')).toBeTruthy();
+  expect(screen.getByText('63%')).toBeTruthy();
+  expect(screen.getByText('86%')).toBeTruthy();
+  expect(screen.getByText('Normal')).toBeTruthy();
+});
+
 it('generates unique heading ids for two instances', () => {
   const plan: components['schemas']['PlanDocument'] = {
     title: 'Song',
