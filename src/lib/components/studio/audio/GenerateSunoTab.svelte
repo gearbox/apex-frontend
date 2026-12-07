@@ -21,7 +21,6 @@
     type SunoGenerateForm,
     type SunoGenerateSnapshot,
   } from '$lib/studio/sunoGenerateForm.svelte';
-  import type { SunoControlValues } from '$lib/studio/sunoOptions';
   import { componentSession } from '$lib/utils/sessionTracker';
   import { addToast } from '$lib/stores/toasts';
   import { ApiRequestError } from '$lib/api/errors';
@@ -29,6 +28,7 @@
   import { sunoGenerateErrorMessage } from '$lib/integrations/sunoGenerationErrors';
   import { studioTrack } from '$lib/studio/paths';
   import { appDisplayName } from '$lib/stores/product';
+  import type { SunoControlValues } from '$lib/studio/sunoOptions';
   import * as m from '$paraglide/messages';
   import SunoVoicePicker from './SunoVoicePicker.svelte';
 
@@ -118,17 +118,19 @@
   );
   const voiceApplies = $derived(effective.kind !== 'none');
 
-  $effect(() => {
-    const available = account.data;
-    if (!available) return;
+  function prefillPlanOptions(force = false) {
+    if (!account.data) return;
     applyPlanPrefill(form, openSnapshot, {
-      allowedModels: available.allowed_models,
+      allowedModels: account.data.allowed_models,
       rememberedModel: readRememberedSunoModel(userId),
+      force,
     });
-  });
+    generationControls = { ...form.values.controls };
+  }
 
   $effect(() => {
-    generationControls = { ...form.values.controls };
+    if (!account.data) return;
+    prefillPlanOptions();
   });
 
   $effect(() => {
@@ -554,12 +556,7 @@
           class="font-semibold text-accent underline"
           disabled={form.pending}
           onclick={() => {
-            if (!account.data) return;
-            applyPlanPrefill(form, openSnapshot, {
-              allowedModels: account.data.allowed_models,
-              rememberedModel: readRememberedSunoModel(userId),
-              force: true,
-            });
+            prefillPlanOptions(true);
           }}>{m.suno_generate_prefill_use()}</button
         >
       </p>

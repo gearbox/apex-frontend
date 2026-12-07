@@ -233,7 +233,8 @@
       {#if generation.vocal_gender}
         · {generation.vocal_gender === 'male' ? m.suno_generate_male() : m.suno_generate_female()}
       {/if}
-      {#if controlsMeta} · {controlsMeta}{/if}
+      {#if controlsMeta}
+        · {controlsMeta}{/if}
     </p>
   </header>
   {#if connectError}<p role="alert" class="text-sm text-danger">{connectError}</p>{/if}

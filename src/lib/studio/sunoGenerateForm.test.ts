@@ -40,7 +40,12 @@ describe('Suno generation form', () => {
             for (const vocalGender of [null, 'male'] as const) {
               const snapshot: SunoGenerateSnapshot = {
                 pair: { planVersionId: 'plan-id', lyricsVersionId: 'lyrics-id' },
-                values: { model: 'V5', voice: choice, vocalGender, controls: emptyOptions.controls },
+                values: {
+                  model: 'V5',
+                  voice: choice,
+                  vocalGender,
+                  controls: emptyOptions.controls,
+                },
                 instrumental,
                 artistVoiceId,
                 voicesAllowed,
@@ -221,10 +226,14 @@ describe('Suno generation form', () => {
     expect(form.values.model).toBe('V5');
     expect(form.planModelUnavailable).toBe('v9-unknown');
     const defaultForm = new SunoGenerateForm();
-    applyPlanPrefill(defaultForm, { ...open, instrumental: true }, {
-      allowedModels: ['V5'],
-      rememberedModel: null,
-    });
+    applyPlanPrefill(
+      defaultForm,
+      { ...open, instrumental: true },
+      {
+        allowedModels: ['V5'],
+        rememberedModel: null,
+      },
+    );
     expect(defaultForm.values.model).toBeNull();
     expect(defaultForm.values.vocalGender).toBeNull();
     expect(defaultForm.values.controls).toEqual(emptyOptions.controls);

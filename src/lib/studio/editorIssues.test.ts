@@ -17,9 +17,11 @@ describe('mapServerIssues', () => {
       },
     });
 
-    expect(mapServerIssues(error, buildSong(newDraft('blank', 'Song', 'en', () => 's1'))).map(
-      ({ target, path }) => ({ target, path }),
-    )).toEqual([
+    expect(
+      mapServerIssues(error, buildSong(newDraft('blank', 'Song', 'en', () => 's1'))).map(
+        ({ target, path }) => ({ target, path }),
+      ),
+    ).toEqual([
       { target: { kind: 'song', field: 'suno' }, path: 'suno.vocal_gender' },
       { target: { kind: 'song', field: 'suno' }, path: 'suno.model' },
     ]);

@@ -75,10 +75,7 @@
           </div>
         </div>
       {/if}
-      <SunoOptionsSummary
-        options={optionsFromPlan(plan.suno)}
-        heading={m.suno_options_heading()}
-      />
+      <SunoOptionsSummary options={optionsFromPlan(plan.suno)} heading={m.suno_options_heading()} />
       {#if plan.idea}
         <div class="mt-4 rounded-lg bg-surface p-3 text-sm text-text-muted">
           <strong>{m.studio_not_sent_to_suno()} · {m.studio_idea()}</strong>

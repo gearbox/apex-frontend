@@ -179,11 +179,7 @@ export function applyPlanPrefill(
   const planModelAllowed = planModel !== null && ctx.allowedModels.includes(planModel);
   const rememberedAllowed =
     ctx.rememberedModel !== null && ctx.allowedModels.includes(ctx.rememberedModel);
-  form.values.model = planModelAllowed
-    ? planModel
-    : rememberedAllowed
-      ? ctx.rememberedModel
-      : null;
+  form.values.model = planModelAllowed ? planModel : rememberedAllowed ? ctx.rememberedModel : null;
   form.planModelUnavailable = planModel !== null && !planModelAllowed ? planModel : null;
   form.values.vocalGender = open.instrumental ? null : open.planOptions.vocalGender;
   form.values.controls = { ...open.planOptions.controls };

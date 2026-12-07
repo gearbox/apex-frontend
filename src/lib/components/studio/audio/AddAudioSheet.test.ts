@@ -16,6 +16,7 @@ import {
 import { AddAudioFlow } from '$lib/studio/addAudioFlow.svelte';
 import { SunoDownloadFlow, type SunoDownloadDeps } from '$lib/studio/sunoDownloadFlow.svelte';
 import { SunoGenerateForm } from '$lib/studio/sunoGenerateForm.svelte';
+import { EMPTY_SUNO_OPTIONS } from '$lib/studio/sunoOptions';
 import type { SunoImportResponse } from '$lib/queries/sunoLink';
 import { setSunoMockState } from '../../../../mocks/handlers/integrations';
 import { beginAuthTransition } from '$lib/stores/auth';
@@ -168,6 +169,7 @@ describe('AddAudioSheet', () => {
         planVersionNumber: 1,
         lyricsVersionNumber: null,
         instrumental: false,
+        planOptions: EMPTY_SUNO_OPTIONS,
         artistVoiceId: 'voice-1',
       },
       submitGeneration: vi.fn(),
@@ -198,6 +200,7 @@ describe('AddAudioSheet', () => {
         planVersionNumber: 1,
         lyricsVersionNumber: null,
         instrumental: false,
+        planOptions: EMPTY_SUNO_OPTIONS,
         artistVoiceId: 'voice-1',
       },
       submitGeneration: vi.fn(),
@@ -230,6 +233,7 @@ describe('AddAudioSheet', () => {
           planVersionNumber: 1,
           lyricsVersionNumber: null,
           instrumental: false,
+          planOptions: EMPTY_SUNO_OPTIONS,
           artistVoiceId: 'voice-1',
         },
         submitGeneration: vi.fn(),

@@ -120,9 +120,9 @@
         bind:value={draft.suno}
         idPrefix="song-suno"
         instrumental={draft.instrumental}
-        modelSuggestions={
-          qc.getQueryData<components['schemas']['SunoAccountOut']>(sunoKeys.account())?.allowed_models
-        }
+        modelSuggestions={qc.getQueryData<components['schemas']['SunoAccountOut']>(
+          sunoKeys.account(),
+        )?.allowed_models}
         issues={issuesFor('suno')}
       />
       <FieldIssues

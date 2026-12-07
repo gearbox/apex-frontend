@@ -178,6 +178,46 @@ describe('GenerateSunoTab', () => {
     client.clear();
   });
 
+  it('updates the variety selector when plan prefill arrives after the controls mount', async () => {
+    const { client, update } = mount({
+      account: {
+        data: null,
+        error: null,
+        isPending: true,
+        isRefetchError: false,
+        refetch: vi.fn(),
+      },
+    });
+    expect((screen.getByLabelText(m.suno_options_variety()) as HTMLSelectElement).value).toBe('');
+    await update({
+      account: {
+        data: makeSunoAccount({
+          can: { generate_custom: true, advanced_controls: true, voices: true, download: true },
+        }),
+        error: null,
+        isPending: false,
+        isRefetchError: false,
+        refetch: vi.fn(),
+      },
+      openSnapshot: {
+        pair: { planVersionId: 'late-variety-plan', lyricsVersionId: null },
+        planVersionNumber: 13,
+        lyricsVersionNumber: null,
+        instrumental: false,
+        planOptions: {
+          model: null,
+          vocalGender: null,
+          controls: { weirdness: null, styleInfluence: null, variety: 1 },
+        },
+        artistVoiceId: null,
+      },
+    });
+    expect(
+      (await screen.findByLabelText(m.suno_options_variety())) as HTMLSelectElement,
+    ).toHaveProperty('value', '1');
+    client.clear();
+  });
+
   it('keeps plan controls for instrumental generation and never prefills its singer', async () => {
     const submitGeneration = vi.fn().mockResolvedValue({
       status: 202,

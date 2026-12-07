@@ -81,15 +81,15 @@ describe('song draft store', () => {
 
   it('accepts legacy drafts without Suno options and rejects malformed option values', () => {
     const storage = new MemoryStorage();
-    const legacy = JSON.parse(
-      JSON.stringify(record('2026-01-01T00:00:00Z', 'legacy')),
-    ) as { draft: Record<string, unknown> };
+    const legacy = JSON.parse(JSON.stringify(record('2026-01-01T00:00:00Z', 'legacy'))) as {
+      draft: Record<string, unknown>;
+    };
     delete legacy.draft.suno;
     storage.setItem('apex:studio:song-draft:v1:u1:legacy', JSON.stringify(legacy));
 
-    const malformed = JSON.parse(
-      JSON.stringify(record('2026-01-02T00:00:00Z', 'malformed')),
-    ) as { draft: Record<string, unknown> };
+    const malformed = JSON.parse(JSON.stringify(record('2026-01-02T00:00:00Z', 'malformed'))) as {
+      draft: Record<string, unknown>;
+    };
     malformed.draft.suno = {
       model: 'v6',
       vocalGender: null,

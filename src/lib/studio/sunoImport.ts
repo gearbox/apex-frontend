@@ -111,7 +111,7 @@ function sameOptionalSunoOptions(
   return sameSunoOptions(optionsFromPlan(left), optionsFromPlan(right));
 }
 
-export interface FillContext {
+interface FillContext {
   currentPlanVocalGender: SunoOptions['vocalGender'];
 }
 

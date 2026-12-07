@@ -1,10 +1,12 @@
 <script lang="ts">
-  import { describedBy, issueId, issueMessage, type StudioValidationIssue } from '$lib/studio/formErrors';
-  import SunoControlsFields from './SunoControlsFields.svelte';
   import {
-    validModel,
-    type SunoOptions,
-  } from '$lib/studio/sunoOptions';
+    describedBy,
+    issueId,
+    issueMessage,
+    type StudioValidationIssue,
+  } from '$lib/studio/formErrors';
+  import SunoControlsFields from './SunoControlsFields.svelte';
+  import { validModel, type SunoOptions } from '$lib/studio/sunoOptions';
   import * as m from '$paraglide/messages';
 
   let {
@@ -25,7 +27,9 @@
 
   let modelInputId = $derived(`${idPrefix}-model`);
   let modelListId = $derived(`${idPrefix}-model-suggestions`);
-  let modelIssues = $derived(issues.filter((item) => item.path === 'suno.model' || item.path === 'model'));
+  let modelIssues = $derived(
+    issues.filter((item) => item.path === 'suno.model' || item.path === 'model'),
+  );
   let modelInvalid = $derived(!validModel(value.model ?? '') || modelIssues.length > 0);
 
   function chooseGender(gender: 'male' | 'female' | null) {
@@ -41,7 +45,7 @@
       type="text"
       value={value.model ?? ''}
       list={modelSuggestions ? modelListId : undefined}
-      disabled={disabled}
+      {disabled}
       aria-invalid={modelInvalid}
       aria-describedby={describedBy(modelInputId, modelIssues, [
         `${modelInputId}-hint`,
@@ -70,7 +74,10 @@
     {/each}
   </div>
 
-  <fieldset class="space-y-2" aria-describedby={instrumental ? `${idPrefix}-instrumental-note` : undefined}>
+  <fieldset
+    class="space-y-2"
+    aria-describedby={instrumental ? `${idPrefix}-instrumental-note` : undefined}
+  >
     <legend class="font-medium">{m.suno_generate_singer_legend()}</legend>
     <div class="flex flex-wrap gap-x-5 gap-y-2">
       <label class="flex items-center gap-2 text-sm">
@@ -112,7 +119,7 @@
         <button
           type="button"
           class="text-sm font-medium text-accent underline underline-offset-2 disabled:opacity-60"
-          disabled={disabled}
+          {disabled}
           onclick={() => chooseGender(null)}
         >
           {m.suno_options_clear_singer()}

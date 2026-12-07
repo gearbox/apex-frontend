@@ -38,16 +38,10 @@ describe('Suno options wire mapping', () => {
 
   it('filters advanced controls when the account does not allow them', () => {
     expect(
-      toGenerationControls(
-        { weirdness: 0.63, styleInfluence: 0.86, variety: 1 },
-        false,
-      ),
+      toGenerationControls({ weirdness: 0.63, styleInfluence: 0.86, variety: 1 }, false),
     ).toEqual({ variety: 1 });
     expect(
-      toGenerationControls(
-        { weirdness: 0.63, styleInfluence: 0.86, variety: null },
-        false,
-      ),
+      toGenerationControls({ weirdness: 0.63, styleInfluence: 0.86, variety: null }, false),
     ).toBeUndefined();
   });
 });

@@ -21,8 +21,8 @@ it('reports an invalid model', () => {
   const value: SunoOptions = { ...EMPTY_SUNO_OPTIONS, model: 'Bad Model' };
   render(SunoOptionsFields, { props: { value, idPrefix: 'test', instrumental: false } });
 
-  expect(screen.getByRole('textbox', { name: m.suno_options_model() }).getAttribute('aria-invalid')).toBe(
-    'true',
-  );
+  expect(
+    screen.getByRole('textbox', { name: m.suno_options_model() }).getAttribute('aria-invalid'),
+  ).toBe('true');
   expect(screen.getByText(m.suno_options_invalid_model())).toBeTruthy();
 });

@@ -21,7 +21,6 @@
     disabled?: boolean;
     onedit?: () => void;
   } = $props();
-
   function setWeirdness(enabled: boolean) {
     value.weirdness = enabled ? 0 : null;
     onedit?.();
@@ -85,8 +84,7 @@
           aria-valuetext={`${percentOf(setting ?? 0)}%`}
           aria-describedby={!advancedAllowed ? `${idPrefix}-not-on-plan` : undefined}
           class="min-w-0 flex-1 accent-accent disabled:opacity-60"
-          oninput={(event) =>
-            isWeirdness ? changeWeirdness(event) : changeStyleInfluence(event)}
+          oninput={(event) => (isWeirdness ? changeWeirdness(event) : changeStyleInfluence(event))}
         />
         <output for={id} class="w-12 text-right text-sm tabular-nums">
           {setting === null ? m.suno_options_not_set() : `${percentOf(setting)}%`}
@@ -100,13 +98,13 @@
     <select
       id={`${idPrefix}-variety`}
       value={value.variety === null ? '' : String(value.variety)}
-      disabled={disabled}
+      {disabled}
       class="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm disabled:opacity-60"
       onchange={changeVariety}
     >
       <option value="">{m.suno_options_not_set()}</option>
       {#each Array.from({ length: SUNO_VARIETY_MAX + 1 }, (_, index) => index) as variety (variety)}
-        <option value={variety}>{sunoVarietyLabel(variety)}</option>
+        <option value={String(variety)}>{sunoVarietyLabel(variety)}</option>
       {/each}
     </select>
   </div>

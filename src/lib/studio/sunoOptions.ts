@@ -2,11 +2,11 @@ import type { components } from '$lib/api/types';
 import * as m from '$paraglide/messages';
 
 export type PlanSuno = components['schemas']['SunoPlanOptions'];
-export type WirePlanOptions = components['schemas']['SunoPlanOptionsIn'];
-export type WireControls = components['schemas']['SunoControlsIn'];
-export type ExportSunoOptions = components['schemas']['SunoPlanOptionsOut'];
+type WirePlanOptions = components['schemas']['SunoPlanOptionsIn'];
+type WireControls = components['schemas']['SunoControlsIn'];
+type ExportSunoOptions = components['schemas']['SunoPlanOptionsOut'];
 
-export const SUNO_MODEL_PATTERN = /^[a-z0-9][a-z0-9.-]{0,31}$/;
+const SUNO_MODEL_PATTERN = /^[a-z0-9][a-z0-9.-]{0,31}$/;
 export const SUNO_VARIETY_MAX = 4;
 
 export interface SunoControlValues {
@@ -129,7 +129,7 @@ export function validModel(model: string): boolean {
   return model === '' || SUNO_MODEL_PATTERN.test(model);
 }
 
-export interface SunoOptionRow {
+interface SunoOptionRow {
   key: 'model' | 'singer' | 'weirdness' | 'style_influence' | 'variety';
   label: string;
   value: string;
@@ -161,8 +161,7 @@ export function sunoOptionRows(options: SunoOptions): SunoOptionRow[] {
     rows.push({
       key: 'singer',
       label: m.suno_options_vocal_gender(),
-      value:
-        options.vocalGender === 'male' ? m.suno_generate_male() : m.suno_generate_female(),
+      value: options.vocalGender === 'male' ? m.suno_generate_male() : m.suno_generate_female(),
     });
   }
   if (options.controls.weirdness !== null) {

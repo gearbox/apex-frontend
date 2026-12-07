@@ -5,14 +5,8 @@
   import type { components } from '$lib/api/types';
   import { ApiRequestError } from '$lib/api/errors';
   import ConfirmDialog from '$lib/components/shared/ConfirmDialog.svelte';
-  import {
-    sunoKeys,
-    type SunoState,
-  } from '$lib/queries/sunoLink';
-  import {
-    sunoImportErrorMessage,
-    sunoRetryable,
-  } from '$lib/integrations/sunoErrors';
+  import { sunoKeys, type SunoState } from '$lib/queries/sunoLink';
+  import { sunoImportErrorMessage, sunoRetryable } from '$lib/integrations/sunoErrors';
   import SunoConnectPrompt from '$lib/components/studio/suno/SunoConnectPrompt.svelte';
   import SunoSongList from '$lib/components/studio/suno/SunoSongList.svelte';
   import type { SunoDownloadFlow, SunoDownloadRequest } from '$lib/studio/sunoDownloadFlow.svelte';
