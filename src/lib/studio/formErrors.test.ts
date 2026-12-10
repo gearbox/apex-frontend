@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   describedBy,
   issueId,
@@ -28,6 +28,9 @@ import {
 } from './formErrors';
 import { ApiRequestError } from '$lib/api/errors';
 import { StudioProjectSetupError } from '$lib/queries/studioProjects';
+import { setLocale } from '$paraglide/runtime';
+
+afterEach(() => setLocale('en', { reload: false }));
 
 function apiError(error: string, status_code: number, detail?: unknown) {
   return new ApiRequestError({
@@ -193,7 +196,14 @@ describe('Suno import errors and warning messages', () => {
     ['no_section_headers', 'No section headers were found; the lyrics will become one verse.'],
     ['text_before_first_header', 'Text before the first header will become an implicit verse.'],
     ['dangling_delivery', 'A delivery tag without a lyric line will be dropped.'],
-    ['unknown_section_name', 'This section name is unknown and will be kept as an interlude.'],
+    [
+      'section_header_as_descriptors',
+      'No section name was found and this header is too long for one, so it was kept as an Interlude with the text as its descriptions. Start a header with a section name and a separator, like [Chorus: soft, airy] or [Chorus - soft, airy].',
+    ],
+    [
+      'unknown_section_name',
+      'Unknown section name: it will be kept as an Interlude with this name. For a known section, start with its name and a separator, like [Chorus: soft, airy] or [Chorus - soft, airy].',
+    ],
     ['duplicate_descriptor', 'Repeated descriptors will be collapsed.'],
     ['no_lyric_lines', 'No lyric lines were found.'],
     ['duplicate_style_item', 'Repeated Style or Exclude items will be dropped.'],
@@ -201,6 +211,17 @@ describe('Suno import errors and warning messages', () => {
   ])('maps import warning %s', (code, expected) => {
     expect(importWarningMessage(code)).toBe(expected);
   });
+  it.each(['en', 'ru', 'sr'] as const)(
+    'teaches the header format for both header warnings in %s',
+    (locale) => {
+      setLocale(locale, { reload: false });
+      for (const code of ['section_header_as_descriptors', 'unknown_section_name']) {
+        const message = importWarningMessage(code);
+        expect(message).toContain('[Chorus: soft, airy]');
+        expect(message).toContain('[Chorus - soft, airy]');
+      }
+    },
+  );
   it('includes unknown warning codes in the fallback', () => {
     expect(exportWarningMessage('future_export_code')).toContain('future_export_code');
     expect(importWarningMessage('future_import_warning')).toContain('future_import_warning');

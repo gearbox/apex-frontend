@@ -6,6 +6,7 @@ import {
   serializeSectionLyrics,
 } from './lyricsText';
 import type { ParsedSectionLyrics } from './lyricsText';
+import { SECTION_HEADER_VECTORS } from './sectionHeaderVectors';
 
 describe('section lyrics text format', () => {
   it('serializes and parses normalized lines with deliveries', () => {
@@ -44,13 +45,24 @@ describe('section lyrics text format', () => {
     expect(parseSectionLyrics(text).issues.map((item) => item.code)).toContain(code);
   });
 
-  it.each(['Verse 2', 'Chorus: whispered', 'PRE-CHORUS 12', 'Refrain', 'Fade Out', 'End'])(
-    'recognizes section header %s',
-    (text) => expect(looksLikeSectionHeader(text)).toBe(true),
+  it.each(SECTION_HEADER_VECTORS)(
+    'matches the S2d header vector: $content',
+    ({ content, isHeader }) => {
+      expect(looksLikeSectionHeader(content)).toBe(isHeader);
+    },
   );
 
-  it.each(['whispered', 'Verse 123', 'Versed'])('does not treat %s as a header', (text) => {
-    expect(looksLikeSectionHeader(text)).toBe(false);
+  it.each(['[break - soft]', '[Final chorus]'])('flags %s as a section header row', (row) => {
+    expect(parseSectionLyrics(`${row}\nline`).issues.map((issue) => issue.code)).toContain(
+      'looks_like_header',
+    );
+  });
+
+  it.each(['whisper - soft', 'sub-bass'])('accepts [%s] as a delivery tag', (delivery) => {
+    expect(parseSectionLyrics(`[${delivery}]\nline`)).toMatchObject({
+      lines: [{ text: 'line', delivery: [delivery] }],
+      issues: [],
+    });
   });
 
   it('header check is linear', () => {
@@ -60,17 +72,20 @@ describe('section lyrics text format', () => {
     expect(performance.now() - started).toBeLessThan(50);
   });
 
+  it('checks 20,000-character separator and modifier inputs in linear time', () => {
+    const dashHeavy = '- '.repeat(10_000);
+    const modifierHeavy = `${'final final '.repeat(1_500)}${'x'.repeat(2_000)}`.slice(0, 20_000);
+    const started = performance.now();
+    expect(looksLikeSectionHeader(dashHeavy)).toBe(false);
+    expect(looksLikeSectionHeader(modifierHeavy)).toBe(false);
+    expect(performance.now() - started).toBeLessThan(50);
+  });
+
   it('accepts a 200-character line delivery value and rejects 201 characters', () => {
     expect(parseSectionLyrics(`[${'a'.repeat(200)}]\nline`).issues).toEqual([]);
     expect(parseSectionLyrics(`[${'a'.repeat(201)}]\nline`).issues).toMatchObject([
       { code: 'delivery_too_long', max: 200 },
     ]);
-  });
-
-  it('Verse 123 and Verse2 are not headers; PRE-CHORUS 12 is', () => {
-    expect(looksLikeSectionHeader('Verse 123')).toBe(false);
-    expect(looksLikeSectionHeader('Verse2')).toBe(false);
-    expect(looksLikeSectionHeader('PRE-CHORUS 12')).toBe(true);
   });
 
   it('pins the complete backend alias set', () => {

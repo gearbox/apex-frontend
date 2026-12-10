@@ -51,6 +51,7 @@ export const SECTION_HEADER_ALIASES = [
 ] as const;
 
 const HEADER_ALIAS_SET = new Set<string>(SECTION_HEADER_ALIASES);
+const NAME_MODIFIERS = new Set(['final', 'last']);
 
 /** `name` without an optional trailing `<whitespace><1-2 digits>`. Reads from the end, so there is
  *  nothing to backtrack over: it runs on every keystroke, and a row can be very long. */
@@ -63,14 +64,33 @@ function baseName(name: string): string {
   return text;
 }
 
-/** Mirror section_names.py's _base_name, _key and is_header_text. */
+/** Index of the earliest name/descriptor separator, or -1. Mirrors section_names.split_header. */
+function headerSeparatorIndex(content: string): number {
+  for (let index = 0; index < content.length; index += 1) {
+    const character = content[index];
+    if (character === ':' || character === '|') return index;
+    if (
+      (character === '-' || character === '–' || character === '—') &&
+      index > 0 &&
+      index + 1 < content.length &&
+      /\s/u.test(content[index - 1] ?? '') &&
+      /\s/u.test(content[index + 1] ?? '')
+    ) {
+      return index;
+    }
+  }
+  return -1;
+}
+
+/** Mirror section_names.py's split_header + resolve_kind (S2d). */
 export function looksLikeSectionHeader(bracketContent: string): boolean {
-  const beforeColon = bracketContent.split(':', 1)[0] ?? '';
-  const key = casefold(baseName(beforeColon))
-    .replace(/-/gu, ' ')
-    .split(/\s+/u)
-    .filter(Boolean)
-    .join(' ');
+  const separatorIndex = headerSeparatorIndex(bracketContent);
+  let name = separatorIndex === -1 ? bracketContent : bracketContent.slice(0, separatorIndex);
+  const modifierEnd = name.search(/\s/u);
+  if (modifierEnd !== -1 && NAME_MODIFIERS.has(casefold(name.slice(0, modifierEnd)))) {
+    name = name.slice(modifierEnd).trimStart();
+  }
+  const key = casefold(baseName(name)).replace(/-/gu, ' ').split(/\s+/u).filter(Boolean).join(' ');
   return HEADER_ALIAS_SET.has(key);
 }
 
