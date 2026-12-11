@@ -395,6 +395,8 @@ export function importWarningMessage(code: string): string {
       return m.studio_import_warning_before_header();
     case 'dangling_delivery':
       return m.studio_import_warning_dangling_delivery();
+    case 'section_header_as_descriptors':
+      return m.studio_import_warning_header_as_descriptors();
     case 'unknown_section_name':
       return m.studio_import_warning_unknown_section();
     case 'duplicate_descriptor':

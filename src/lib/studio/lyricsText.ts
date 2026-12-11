@@ -1,4 +1,13 @@
-import { casefold, normalizeText } from './normalize';
+import {
+  casefold,
+  isPySpace,
+  normalizeText,
+  pyTrim,
+  pyTrimEnd,
+  pyTrimStart,
+  PY_WHITESPACE,
+  PY_WHITESPACE_RUN,
+} from './normalize';
 import { STUDIO_LIMITS } from './limits';
 import type { LyricLine } from './songDraft';
 export type LyricRowCode =
@@ -51,27 +60,58 @@ export const SECTION_HEADER_ALIASES = [
 ] as const;
 
 const HEADER_ALIAS_SET = new Set<string>(SECTION_HEADER_ALIASES);
+const NAME_MODIFIERS = new Set(['final', 'last']);
 
 /** `name` without an optional trailing `<whitespace><1-2 digits>`. Reads from the end, so there is
  *  nothing to backtrack over: it runs on every keystroke, and a row can be very long. */
 function baseName(name: string): string {
-  const text = name.trim();
+  const text = pyTrim(name);
   let start = text.length;
   while (start > 0 && text.length - start < 2 && /\p{Nd}/u.test(text[start - 1]!)) start -= 1;
-  if (start < text.length && start > 0 && /\s/u.test(text[start - 1]!))
-    return text.slice(0, start).trimEnd();
+  if (start < text.length && start > 0 && isPySpace(text[start - 1]!))
+    return pyTrimEnd(text.slice(0, start));
   return text;
 }
 
-/** Mirror section_names.py's _base_name, _key and is_header_text. */
+/** Index of the earliest name/descriptor separator, or -1. Mirrors section_names.split_header. */
+function headerSeparatorIndex(content: string): number {
+  for (let index = 0; index < content.length; index += 1) {
+    const character = content[index];
+    if (character === ':' || character === '|') return index;
+    if (
+      (character === '-' || character === '–' || character === '—') &&
+      index > 0 &&
+      index + 1 < content.length &&
+      isPySpace(content[index - 1] ?? '') &&
+      isPySpace(content[index + 1] ?? '')
+    ) {
+      return index;
+    }
+  }
+  return -1;
+}
+
+/** Mirror section_names.resolve_kind(split_header(content)) (S2d), including its strip(). */
 export function looksLikeSectionHeader(bracketContent: string): boolean {
-  const beforeColon = bracketContent.split(':', 1)[0] ?? '';
-  const key = casefold(baseName(beforeColon))
+  const separatorIndex = headerSeparatorIndex(bracketContent);
+  let name = pyTrim(
+    separatorIndex === -1 ? bracketContent : bracketContent.slice(0, separatorIndex),
+  );
+  const modifierEnd = name.search(PY_WHITESPACE);
+  if (modifierEnd !== -1 && NAME_MODIFIERS.has(casefold(name.slice(0, modifierEnd)))) {
+    name = pyTrimStart(name.slice(modifierEnd));
+  }
+  const key = casefold(baseName(name))
     .replace(/-/gu, ' ')
-    .split(/\s+/u)
+    .split(PY_WHITESPACE_RUN)
     .filter(Boolean)
     .join(' ');
   return HEADER_ALIAS_SET.has(key);
+}
+
+/** Mirror validation.py's reserved_delivery_tag check on the normalized, comma-joined delivery. */
+function deliveryReadsAsHeader(delivery: readonly string[]): boolean {
+  return looksLikeSectionHeader(delivery.join(', '));
 }
 
 export function parseSectionLyrics(text: string): ParsedSectionLyrics {
@@ -92,14 +132,14 @@ export function parseSectionLyrics(text: string): ParsedSectionLyrics {
     const deliveryMatch = /^\[(.*)\]$/u.exec(value);
     if (deliveryMatch) {
       const inside = deliveryMatch[1] ?? '';
-      if (looksLikeSectionHeader(inside)) {
+      const items = inside.split(',').map(normalizeText);
+      const delivery = items.filter(Boolean);
+      if (delivery.length > 0 && deliveryReadsAsHeader(delivery)) {
         addIssue(row, 'looks_like_header');
         return;
       }
       if (pendingDelivery !== null) addIssue(row, 'delivery_twice');
-      const items = inside.split(',').map(normalizeText);
       if (items.some((item) => !item)) addIssue(row, 'empty_delivery');
-      const delivery = items.filter(Boolean);
       if (delivery.length > STUDIO_LIMITS.lineDelivery.items) {
         addIssue(row, 'delivery_too_many', STUDIO_LIMITS.lineDelivery.items);
       }

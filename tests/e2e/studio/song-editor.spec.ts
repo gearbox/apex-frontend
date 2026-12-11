@@ -35,6 +35,25 @@ async function openEditor(page: Page, template: 'Blank' | 'Verse–Chorus' = 'Ve
 }
 
 test(
+  'flags a section header as soon as it is typed into song lyrics',
+  { tag: '@cross-browser' },
+  async ({ authenticatedPage: page }) => {
+    await stubStudio(page, true, true);
+    await createTrack(page);
+    await openEditor(page);
+
+    const firstSection = page.locator('article[id^="section-"]').first();
+    const lyrics = firstSection.getByLabel('Lyrics');
+    await lyrics.fill('[ Final Chorus]\nA line');
+
+    await expect(lyrics).toHaveAttribute('aria-invalid', 'true');
+    await expect(
+      firstSection.getByText('Section headers belong in Import. Remove this header row.'),
+    ).toBeVisible();
+  },
+);
+
+test(
   'creates and saves a Verse–Chorus song with line delivery, restores drafts, and keeps plan/export order aligned',
   { tag: '@cross-browser' },
   async ({ authenticatedPage: page }) => {

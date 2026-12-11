@@ -382,6 +382,22 @@ function mockImportDocuments(
   return { plan, lyrics };
 }
 
+function mockHeaderWarnings(lyrics: string | null | undefined) {
+  if (!lyrics) return [];
+  const rows = lyrics.replace(/\r\n?/g, '\n').split('\n');
+  const warningLine = rows.findIndex((row) => {
+    const content = /^\[([^\]]+)\]$/u.exec(row.trim())?.[1];
+    return (
+      content !== undefined &&
+      Array.from(content).length > 60 &&
+      !content.includes(':') &&
+      !content.includes('|') &&
+      !/\s[-–—]\s/u.test(content)
+    );
+  });
+  return warningLine < 0 ? [] : [{ code: 'section_header_as_descriptors', line: warningLine + 1 }];
+}
+
 function mockRenderedLyrics(
   plan: components['schemas']['PlanDocument'],
   lyrics: components['schemas']['LyricsDocument'] | null,
@@ -1247,6 +1263,7 @@ export const studioHandlers = [
       dry_run: body.dry_run ?? false,
       plan,
       lyrics,
+      warnings: mockHeaderWarnings(body.lyrics),
       plan_unchanged: planUnchanged,
       lyrics_unchanged: lyricsUnchanged,
       created: !planUnchanged || !lyricsUnchanged,

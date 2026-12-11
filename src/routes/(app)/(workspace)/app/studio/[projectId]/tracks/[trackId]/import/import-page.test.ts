@@ -354,6 +354,29 @@ it('shows that the current lyrics will be cleared for a preview without lyrics',
   client.clear();
 });
 
+it('shows the long-header warning with a link to its Lyrics line', async () => {
+  const { client } = await setup(
+    () => makeSunoImportResult({ dry_run: false }),
+    () =>
+      makeSunoImportResult({
+        warnings: [{ code: 'section_header_as_descriptors', line: 1 }],
+      }),
+  );
+  const lyrics = screen.getByLabelText('Lyrics') as HTMLTextAreaElement;
+  const header = `[${'x'.repeat(61)}]`;
+  await fireEvent.input(lyrics, { target: { value: `${header}\nA lyric line` } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+
+  expect(
+    await screen.findByText(
+      'No section name was found and this header is too long for one, so it was kept as an Interlude with the text as its descriptions. Start a header with a section name and a separator, like [Chorus: soft, airy] or [Chorus - soft, airy].',
+    ),
+  ).toBeTruthy();
+  await fireEvent.click(await screen.findByRole('button', { name: 'Line 1' }));
+  expect(lyrics.value.slice(lyrics.selectionStart, lyrics.selectionEnd)).toBe(header);
+  client.clear();
+});
+
 it('selects the requested line with CRLF and CR pasted line endings', async () => {
   const { client } = await setup(
     () => makeSunoImportResult({ dry_run: false }),
