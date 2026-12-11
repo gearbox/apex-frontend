@@ -43,6 +43,16 @@ describe('song draft document mapping', () => {
     ]);
   });
 
+  it('normalizes NEL whitespace in a typed delivery like the server', () => {
+    const draft = draftFromDocuments(plan, null, { language: 'en' });
+    draft.sections[0]!.lyrics = '[soft\u0085close]\nVerse line';
+
+    expect(draft.sections[0]!.lyrics).toBe('[soft\u0085close]\nVerse line');
+    expect(buildSong(draft).lyrics?.sections[0]?.lines).toEqual([
+      { text: 'Verse line', delivery: ['soft close'] },
+    ]);
+  });
+
   it('builds defaults and compares the built document with the base canonically', () => {
     const lyrics = {
       language: 'en',

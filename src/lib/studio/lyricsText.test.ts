@@ -7,6 +7,7 @@ import {
 } from './lyricsText';
 import type { ParsedSectionLyrics } from './lyricsText';
 import { SECTION_HEADER_VECTORS } from './sectionHeaderVectors';
+import { normalizeText } from './normalize';
 
 describe('section lyrics text format', () => {
   it('serializes and parses normalized lines with deliveries', () => {
@@ -48,9 +49,44 @@ describe('section lyrics text format', () => {
   it.each(SECTION_HEADER_VECTORS)(
     'matches the S2d header vector: $content',
     ({ content, isHeader }) => {
-      expect(looksLikeSectionHeader(content)).toBe(isHeader);
+      const delivery = content.split(',').map(normalizeText).filter(Boolean).join(', ');
+      expect(looksLikeSectionHeader(delivery)).toBe(isHeader);
     },
   );
+
+  it('checks a bracket row as the server checks its delivery', () => {
+    const probes = [
+      { row: '[ Final Chorus]', code: 'looks_like_header', delivery: [] },
+      { row: '[ Last Verse 2]', code: 'looks_like_header', delivery: [] },
+      { row: '[\tFinal Chorus]', code: 'looks_like_header', delivery: [] },
+      { row: '[Final\u0085Chorus]', code: 'looks_like_header', delivery: [] },
+      { row: '[Chorus\u001F-\u001Fsoft]', code: 'looks_like_header', delivery: [] },
+      { row: '[Chorus\u0085-\u0085soft]', code: 'looks_like_header', delivery: [] },
+      { row: '[Final Chorus ]', code: 'looks_like_header', delivery: [] },
+      { row: '[ break - soft]', code: 'looks_like_header', delivery: [] },
+      { row: '[Chorus\uFEFF-\uFEFFsoft]', code: null, delivery: ['Chorus\uFEFF-\uFEFFsoft'] },
+      { row: '[whisper - soft]', code: null, delivery: ['whisper - soft'] },
+      { row: '[ sub-bass ]', code: null, delivery: ['sub-bass'] },
+    ] as const;
+
+    for (const { row, code, delivery } of probes) {
+      const parsed = parseSectionLyrics(`${row}\nline`);
+      expect(parsed.issues.map(({ code: issueCode }) => issueCode)).toEqual(code ? [code] : []);
+      expect(parsed.lines[0]?.delivery).toEqual(delivery);
+    }
+  });
+
+  it('regression from review comment: [ Final Chorus] is rejected as a delivery row', () => {
+    const parsed = parseSectionLyrics('[ Final Chorus]\nline');
+    expect(parsed.issues.map(({ code }) => code)).toEqual(['looks_like_header']);
+    expect(parsed.lines[0]?.delivery).toEqual([]);
+  });
+
+  it('keeps all-empty bracket deliveries as empty_delivery', () => {
+    expect(parseSectionLyrics('[ , ]\nline').issues.map(({ code }) => code)).toEqual([
+      'empty_delivery',
+    ]);
+  });
 
   it.each(['[break - soft]', '[Final chorus]'])('flags %s as a section header row', (row) => {
     expect(parseSectionLyrics(`${row}\nline`).issues.map((issue) => issue.code)).toContain(

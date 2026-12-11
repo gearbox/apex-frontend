@@ -1,5 +1,7 @@
 /**
- * Contract §10 “Header examples” (S2d W4); update both repos together.
+ * Contract §10 “Header examples” (S2d W4); update both repos together. Each vector is tested as
+ * the normalized, comma-joined delivery string passed to looksLikeSectionHeader, matching the
+ * string checked by the server.
  * The ten song headers are from apex/tests/fixtures/suno/header_separators.lyrics.txt.
  */
 export const SECTION_HEADER_VECTORS: ReadonlyArray<{ content: string; isHeader: boolean }> = [
@@ -54,9 +56,20 @@ export const SECTION_HEADER_VECTORS: ReadonlyArray<{ content: string; isHeader: 
   { content: 'x'.repeat(61), isHeader: false },
   { content: 'break - soft', isHeader: true },
   { content: 'Final chorus', isHeader: true },
+  { content: ' Final Chorus', isHeader: true },
+  { content: ' Last Verse 2', isHeader: true },
+  { content: '\tFinal Chorus', isHeader: true },
+  { content: 'Final Chorus ', isHeader: true },
+  { content: '  Chorus  -  soft  ', isHeader: true },
+  { content: 'Final', isHeader: false },
+  { content: 'Final ', isHeader: false },
   { content: 'chorus | airy', isHeader: true },
   { content: 'Pre-Chorus 2 - lift', isHeader: true },
   { content: 'Chorus\u00A0-\u00A0soft', isHeader: true },
+  { content: 'Chorus\u0085-\u0085soft', isHeader: true },
+  { content: 'Chorus\u001F-\u001Fsoft', isHeader: true },
+  { content: 'Chorus\uFEFF-\uFEFFsoft', isHeader: false },
+  { content: 'Final\u0085Chorus', isHeader: true },
   { content: 'Verse 2', isHeader: true },
   { content: 'Chorus: whispered', isHeader: true },
   { content: 'PRE-CHORUS 12', isHeader: true },
