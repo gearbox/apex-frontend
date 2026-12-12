@@ -37,6 +37,7 @@ function run(overrides: Partial<Run> = {}): Run {
     result_plan_version_id: null,
     result_lyrics_version_id: null,
     result_storyboard_id: null,
+    result_text: null,
     warnings: [],
     memory_ids_used: [],
     cast_member_ids_used: [],

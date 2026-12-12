@@ -56,7 +56,6 @@ export type FixtureSong = {
   duration_ms: number | null;
   image_url: string | null;
   song_url: string | null;
-  stream_url: string | null;
   kept_audio_id: string | null;
 };
 export type FixtureGeneration = {
@@ -86,7 +85,6 @@ export function fixtureSong(
   id: string,
   title: string,
   status: FixtureSong['status'] = 'complete',
-  stream = false,
 ): FixtureSong {
   return {
     id,
@@ -97,7 +95,6 @@ export function fixtureSong(
     duration_ms: 30_000,
     image_url: null,
     song_url: `https://suno.com/song/${id}`,
-    stream_url: stream ? `/v1/content/suno-songs/${id}` : null,
     kept_audio_id: null,
   };
 }

@@ -2307,6 +2307,93 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/studio/takes/{take_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GetTake */
+        get: operations["V1StudioTakesTakeIdGetTake"];
+        put?: never;
+        post?: never;
+        /** DeleteTake */
+        delete: operations["V1StudioTakesTakeIdDeleteTake"];
+        options?: never;
+        head?: never;
+        /** PatchTake */
+        patch: operations["V1StudioTakesTakeIdPatchTake"];
+        trace?: never;
+    };
+    "/v1/studio/storyboards/{storyboard_id}/shots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** ListShots */
+        get: operations["V1StudioStoryboardsStoryboardIdShotsListShots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/studio/audio/{audio_id}/shots/{shot_id}/pick": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** PutPick */
+        put: operations["V1StudioAudioAudioIdShotsShotIdPickPutPick"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/studio/storyboards/{storyboard_id}/takes/quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** QuoteTakes */
+        get: operations["V1StudioStoryboardsStoryboardIdTakesQuoteQuoteTakes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/studio/storyboards/{storyboard_id}/takes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** RenderTakes */
+        post: operations["V1StudioStoryboardsStoryboardIdTakesRenderTakes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/studio/audio/{audio_id}/timelines": {
         parameters: {
             query?: never;
@@ -2787,23 +2874,6 @@ export interface paths {
         };
         /** ProxyOutput */
         get: operations["V1ContentOutputsOutputIdProxyOutput"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/content/suno-songs/{song_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** ProxySunoSong */
-        get: operations["V1ContentSunoSongsSongIdProxySunoSong"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4650,6 +4720,18 @@ export interface components {
             created_at: string;
             completed_at: string | null;
         };
+        /** PickOut */
+        PickOut: {
+            /** Format: uuid */
+            audio_version_id: string;
+            /** Format: uuid */
+            shot_id: string;
+            take_id: string | null;
+        };
+        /** PickPut */
+        PickPut: {
+            take_id: string | null;
+        };
         /** PlanDocument */
         PlanDocument: {
             title: string;
@@ -4902,6 +4984,7 @@ export interface components {
             result_plan_version_id: string | null;
             result_lyrics_version_id: string | null;
             result_storyboard_id: string | null;
+            result_text: string | null;
             cast_member_ids_used: string[];
             warnings: components["schemas"]["RunWarningOut"][];
             memory_ids_used: string[];
@@ -4998,6 +5081,38 @@ export interface components {
             /** Format: uuid */
             cast_member_id: string;
             look_id?: string | null;
+        };
+        /** ShotOut */
+        ShotOut: {
+            /** Format: uuid */
+            shot_id: string;
+            fingerprint: string;
+            duration_ms: number;
+            takes: components["schemas"]["TakeOut"][];
+            pick: components["schemas"]["ShotPickOut"] | null;
+        };
+        /** ShotPickOut */
+        ShotPickOut: {
+            /** Format: uuid */
+            take_id: string;
+            usable: boolean;
+        };
+        /** ShotPromptRunRequest */
+        ShotPromptRunRequest: {
+            /** Format: uuid */
+            storyboard_id: string;
+            /** Format: uuid */
+            shot_id: string;
+            instruction?: string | null;
+            current_prompt?: string | null;
+            /** @constant */
+            kind: "shot_prompt";
+        };
+        /** ShotsOut */
+        ShotsOut: {
+            /** Format: uuid */
+            storyboard_id: string;
+            shots: components["schemas"]["ShotOut"][];
         };
         /** SourceMediaModeConstraints */
         SourceMediaModeConstraints: {
@@ -5183,7 +5298,7 @@ export interface components {
          * @description What a Studio run produces.
          * @enum {string}
          */
-        StudioRunKind: "plan" | "lyrics" | "revise_lyrics" | "storyboard";
+        StudioRunKind: "plan" | "lyrics" | "revise_lyrics" | "storyboard" | "shot_prompt";
         /**
          * StudioRunStage
          * @description Where a ``running`` run is. Informational; ``status`` is authoritative.
@@ -5207,6 +5322,30 @@ export interface components {
          * @enum {string}
          */
         StudioStoryboardOrigin: "user" | "director";
+        /**
+         * StudioTakeErrorCode
+         * @description Why a take failed before a job existed (``studio_shot_takes.error_code``).
+         * @enum {string}
+         */
+        StudioTakeErrorCode: "insufficient_tokens" | "model_not_allowed" | "reference_missing" | "submit_timeout" | "invalid_request" | "internal_error";
+        /**
+         * StudioTakeMode
+         * @description How a take is rendered: from the shot cast's reference images, or from text alone.
+         * @enum {string}
+         */
+        StudioTakeMode: "r2v" | "t2v";
+        /**
+         * StudioTakePromptSource
+         * @description Who wrote the prompt a take sent: the server template, the user, or the "AI" rewrite.
+         * @enum {string}
+         */
+        StudioTakePromptSource: "template" | "edited" | "ai";
+        /**
+         * StudioTakeStatus
+         * @description What a take owns of its own state (S4b-6). Everything after ``submitted`` is the job's.
+         * @enum {string}
+         */
+        StudioTakeStatus: "queued" | "submitted" | "failed";
         /**
          * StudioTimedLyricsFormat
          * @description A lyric file a realized timeline can be exported as.
@@ -5516,7 +5655,6 @@ export interface components {
             duration_ms: number | null;
             image_url: string | null;
             song_url: string | null;
-            stream_url: string | null;
             kept_audio_id: string | null;
         };
         /** SunoTimelineImportOut */
@@ -5575,6 +5713,98 @@ export interface components {
             title: string;
             message: string;
             expires_at?: string | null;
+        };
+        /** TakeCreate */
+        TakeCreate: {
+            /** @enum {string} */
+            scope: "missing" | "shots";
+            /** @default [] */
+            shot_ids: (string | unknown)[];
+            resolution?: components["schemas"]["VideoResolution"];
+            prompts?: {
+                [key: string]: string;
+            } | null;
+            prompt_sources?: {
+                [key: string]: "edited" | "ai";
+            } | null;
+            expected_tokens: number;
+        };
+        /** TakeDetailOut */
+        TakeDetailOut: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            audio_version_id: string;
+            /** Format: uuid */
+            shot_id: string;
+            storyboard_id: string | null;
+            fingerprint: string;
+            status: components["schemas"]["StudioTakeStatus"];
+            job_status: string | null;
+            expired: boolean;
+            mode: components["schemas"]["StudioTakeMode"];
+            duration_s: number;
+            resolution: string;
+            aspect_ratio: string;
+            prompt: string;
+            prompt_source: components["schemas"]["StudioTakePromptSource"];
+            reference_count: number;
+            quoted_tokens: number;
+            in_library: boolean;
+            output: components["schemas"]["TakeOutputOut"] | null;
+            error_code: components["schemas"]["StudioTakeErrorCode"] | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** TakeOut */
+        TakeOut: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            shot_id: string;
+            status: components["schemas"]["StudioTakeStatus"];
+            job_status: string | null;
+            usable: boolean;
+            stale: boolean;
+            expired: boolean;
+            mode: components["schemas"]["StudioTakeMode"];
+            duration_s: number;
+            resolution: string;
+            prompt_source: components["schemas"]["StudioTakePromptSource"];
+            in_library: boolean;
+            output: components["schemas"]["TakeOutputOut"] | null;
+            error_code: components["schemas"]["StudioTakeErrorCode"] | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** TakeOutputOut */
+        TakeOutputOut: {
+            /** Format: uuid */
+            id: string;
+            content_url: string;
+        };
+        /** TakePatch */
+        TakePatch: {
+            in_library: boolean;
+        };
+        /** TakeQuoteItemOut */
+        TakeQuoteItemOut: {
+            /** Format: uuid */
+            shot_id: string;
+            mode: components["schemas"]["StudioTakeMode"];
+            reference_count: number;
+            duration_s: number;
+            tokens: number;
+        };
+        /** TakeQuoteOut */
+        TakeQuoteOut: {
+            resolution: components["schemas"]["VideoResolution"];
+            takes: components["schemas"]["TakeQuoteItemOut"][];
+            total_tokens: number;
+        };
+        /** TakesOut */
+        TakesOut: {
+            takes: components["schemas"]["TakeDetailOut"][];
         };
         /** TelegramLinkInviteResponse */
         TelegramLinkInviteResponse: {
@@ -13409,7 +13639,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PlanRunRequest"] | components["schemas"]["LyricsRunRequest"] | components["schemas"]["ReviseLyricsRunRequest"] | components["schemas"]["StoryboardRunRequest"];
+                "application/json": components["schemas"]["PlanRunRequest"] | components["schemas"]["LyricsRunRequest"] | components["schemas"]["ReviseLyricsRunRequest"] | components["schemas"]["StoryboardRunRequest"] | components["schemas"]["ShotPromptRunRequest"];
             };
         };
         responses: {
@@ -13810,6 +14040,504 @@ export interface operations {
             };
             /** @description suno_generation_limit (Retry-After). */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1StudioTakesTakeIdGetTake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                take_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TakeDetailOut"];
+                };
+            };
+            /** @description idempotency_key_required (missing or invalid) or invalid_character. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Insufficient token balance. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not found: storyboard_not_found, shot_not_found, take_not_found or audio_version_not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description quote_changed (detail.total_tokens), takes_queue_full, shot_take_limit, idempotency_conflict, take_not_ready, take_expired, take_is_picked, take_in_progress or asset_held. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description document_invalid (the body, or a shot naming cast that was deleted: cast_member_not_found / cast_look_not_found at the shot's path) or shot_prompt_too_long. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1StudioTakesTakeIdDeleteTake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                take_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request fulfilled, nothing follows */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description idempotency_key_required (missing or invalid) or invalid_character. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Insufficient token balance. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not found: storyboard_not_found, shot_not_found, take_not_found or audio_version_not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description quote_changed (detail.total_tokens), takes_queue_full, shot_take_limit, idempotency_conflict, take_not_ready, take_expired, take_is_picked, take_in_progress or asset_held. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description document_invalid (the body, or a shot naming cast that was deleted: cast_member_not_found / cast_look_not_found at the shot's path) or shot_prompt_too_long. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1StudioTakesTakeIdPatchTake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                take_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TakePatch"];
+            };
+        };
+        responses: {
+            /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TakeDetailOut"];
+                };
+            };
+            /** @description idempotency_key_required (missing or invalid) or invalid_character. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Insufficient token balance. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not found: storyboard_not_found, shot_not_found, take_not_found or audio_version_not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description quote_changed (detail.total_tokens), takes_queue_full, shot_take_limit, idempotency_conflict, take_not_ready, take_expired, take_is_picked, take_in_progress or asset_held. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description document_invalid (the body, or a shot naming cast that was deleted: cast_member_not_found / cast_look_not_found at the shot's path) or shot_prompt_too_long. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1StudioStoryboardsStoryboardIdShotsListShots: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                storyboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShotsOut"];
+                };
+            };
+            /** @description idempotency_key_required (missing or invalid) or invalid_character. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Insufficient token balance. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not found: storyboard_not_found, shot_not_found, take_not_found or audio_version_not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description quote_changed (detail.total_tokens), takes_queue_full, shot_take_limit, idempotency_conflict, take_not_ready, take_expired, take_is_picked, take_in_progress or asset_held. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description document_invalid (the body, or a shot naming cast that was deleted: cast_member_not_found / cast_look_not_found at the shot's path) or shot_prompt_too_long. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1StudioAudioAudioIdShotsShotIdPickPutPick: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                audio_id: string;
+                shot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PickPut"];
+            };
+        };
+        responses: {
+            /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PickOut"];
+                };
+            };
+            /** @description idempotency_key_required (missing or invalid) or invalid_character. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Insufficient token balance. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not found: storyboard_not_found, shot_not_found, take_not_found or audio_version_not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description quote_changed (detail.total_tokens), takes_queue_full, shot_take_limit, idempotency_conflict, take_not_ready, take_expired, take_is_picked, take_in_progress or asset_held. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description document_invalid (the body, or a shot naming cast that was deleted: cast_member_not_found / cast_look_not_found at the shot's path) or shot_prompt_too_long. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1StudioStoryboardsStoryboardIdTakesQuoteQuoteTakes: {
+        parameters: {
+            query?: {
+                scope?: "missing" | "shots";
+                /** @description Required for scope=shots: repeated or comma-separated ids. */
+                shot_ids?: string[] | null;
+                /** @description Supported video resolutions; each model narrows via ``VideoMeta.resolutions``. */
+                resolution?: components["schemas"]["VideoResolution"];
+            };
+            header?: never;
+            path: {
+                storyboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TakeQuoteOut"];
+                };
+            };
+            /** @description idempotency_key_required (missing or invalid) or invalid_character. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Insufficient token balance. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not found: storyboard_not_found, shot_not_found, take_not_found or audio_version_not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description quote_changed (detail.total_tokens), takes_queue_full, shot_take_limit, idempotency_conflict, take_not_ready, take_expired, take_is_picked, take_in_progress or asset_held. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description document_invalid (the body, or a shot naming cast that was deleted: cast_member_not_found / cast_look_not_found at the shot's path) or shot_prompt_too_long. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1StudioStoryboardsStoryboardIdTakesRenderTakes: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Required (1-128 characters). The same key with the same body returns the same takes (200); the same key with a different body is 409. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                storyboard_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TakeCreate"];
+            };
+        };
+        responses: {
+            /** @description The key replays an earlier request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TakesOut"];
+                };
+            };
+            /** @description Request accepted, processing continues off-line */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TakesOut"];
+                };
+            };
+            /** @description idempotency_key_required (missing or invalid) or invalid_character. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Insufficient token balance. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not found: storyboard_not_found, shot_not_found, take_not_found or audio_version_not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description quote_changed (detail.total_tokens), takes_queue_full, shot_take_limit, idempotency_conflict, take_not_ready, take_expired, take_is_picked, take_in_progress or asset_held. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description document_invalid (the body, or a shot naming cast that was deleted: cast_member_not_found / cast_look_not_found at the shot's path) or shot_prompt_too_long. */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16096,44 +16824,6 @@ export interface operations {
             };
         };
     };
-    V1ContentSunoSongsSongIdProxySunoSong: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                song_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Stream Response */
-            200: {
-                headers: {
-                    Vary?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Bad request syntax or unsupported method */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        status_code: number;
-                        detail: string;
-                        extra?: null | {
-                            [key: string]: unknown;
-                        } | unknown[];
-                    };
-                };
-            };
-        };
-    };
     V1ContentUploadsImageIdProxyUpload: {
         parameters: {
             query?: never;
@@ -16448,6 +17138,7 @@ type ReadonlyArray<T> = [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
 export const pathsV1LibraryAssetsAsset_refPeaksGetParametersQueryLevelValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/library/assets/{asset_ref}/peaks"]["get"]["parameters"]["query"]["level"]> = ["overview", "detail"];
+export const pathsV1StudioStoryboardsStoryboard_idTakesQuoteGetParametersQueryScopeValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/studio/storyboards/{storyboard_id}/takes/quote"]["get"]["parameters"]["query"]["scope"]> = ["missing", "shots"];
 export const pathsV1IntegrationsSunoVoicesGetParametersQueryCollectionValues: ReadonlyArray<FlattenedDeepRequired<paths>["/v1/integrations/suno/voices"]["get"]["parameters"]["query"]["collection"]> = ["own", "loved"];
 export const accountTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AccountType"]> = ["personal", "enterprise"];
 export const adminPermissionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["AdminPermission"]> = ["billing_adjust"];
@@ -16494,11 +17185,15 @@ export const studioMemoryDraftStatusValues: ReadonlyArray<FlattenedDeepRequired<
 export const studioMemoryOriginValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioMemoryOrigin"]> = ["user", "chat"];
 export const studioMemoryStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioMemoryStatus"]> = ["active", "archived"];
 export const studioReleaseKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioReleaseKind"]> = ["single", "ep", "album"];
-export const studioRunKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioRunKind"]> = ["plan", "lyrics", "revise_lyrics", "storyboard"];
+export const studioRunKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioRunKind"]> = ["plan", "lyrics", "revise_lyrics", "storyboard", "shot_prompt"];
 export const studioRunStageValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioRunStage"]> = ["context", "drafting", "validating", "revising", "saving"];
 export const studioRunStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioRunStatus"]> = ["queued", "running", "succeeded", "failed", "cancelled"];
 export const studioSectionKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioSectionKind"]> = ["intro", "verse", "pre_chorus", "chorus", "post_chorus", "hook", "bridge", "build", "drop", "breakdown", "instrumental", "interlude", "outro"];
 export const studioStoryboardOriginValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioStoryboardOrigin"]> = ["user", "director"];
+export const studioTakeErrorCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioTakeErrorCode"]> = ["insufficient_tokens", "model_not_allowed", "reference_missing", "submit_timeout", "invalid_request", "internal_error"];
+export const studioTakeModeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioTakeMode"]> = ["r2v", "t2v"];
+export const studioTakePromptSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioTakePromptSource"]> = ["template", "edited", "ai"];
+export const studioTakeStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioTakeStatus"]> = ["queued", "submitted", "failed"];
 export const studioTimedLyricsFormatValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioTimedLyricsFormat"]> = ["lrc", "srt"];
 export const studioTimelineOriginValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioTimelineOrigin"]> = ["user", "aligner"];
 export const studioTrackAudioOriginValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioTrackAudioOrigin"]> = ["upload", "suno"];
@@ -16510,6 +17205,8 @@ export const sunoSongImportRequestDocumentsValues: ReadonlyArray<FlattenedDeepRe
 export const sunoSongStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SunoSongStatus"]> = ["pending", "streaming", "complete", "error"];
 export const sunoVoiceSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SunoVoiceSource"]> = ["artist", "request", "none"];
 export const supportedLocaleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SupportedLocale"]> = ["en", "ru", "sr"];
+export const takeCreateScopeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["TakeCreate"]["scope"]> = ["missing", "shots"];
+export const takeCreatePrompt_sourcesOneOf0Values: ReadonlyArray<NonNullable<FlattenedDeepRequired<components>["schemas"]["TakeCreate"]["prompt_sources"]>[string]> = ["edited", "ai"];
 export const userRoleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["UserRole"]> = ["system", "superadmin", "admin", "user"];
 export const videoResolutionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["VideoResolution"]> = ["480p", "720p", "1080p"];
 export const workUnitValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["WorkUnit"]> = ["bytes", "files", "items"];

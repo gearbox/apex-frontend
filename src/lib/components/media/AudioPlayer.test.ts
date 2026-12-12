@@ -106,7 +106,7 @@ describe('AudioPlayer', () => {
       }),
     );
     const { container, getByRole } = renderStreamPlayer({
-      url: '/v1/content/suno-songs/song-stream',
+      url: '/v1/content/outputs/song-stream',
       durationMs: null,
     });
     const audioElement = container.querySelector('audio')!;

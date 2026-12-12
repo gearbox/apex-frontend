@@ -2,7 +2,7 @@
 
 ## Lifecycle
 
-The Generate with Suno tab snapshots the selected plan and lyrics when Add audio opens. The client submits that pair with a model and optional voice controls using an idempotency key. A successful submit is queued by the API; its background worker submits it to Suno and updates the generation and its two song versions as they stream and settle. Completed songs can be played through `/v1/content/suno-songs/{id}` and kept as track audio. Keeping reuses the same per-track download flow as importing a song from the Suno library.
+The Generate with Suno tab snapshots the selected plan and lyrics when Add audio opens. The client submits that pair with a model and optional voice controls using an idempotency key. A successful submit is queued by the API; its background worker submits it to Suno and updates the generation and its two song versions as they stream and settle. Songs are listened to on Suno through each version's `song_url`; keeping one downloads it into the track's audio, where it plays. Keeping reuses the same per-track download flow as importing a song from the Suno library.
 
 ## Suno options
 

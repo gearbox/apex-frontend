@@ -191,6 +191,7 @@ export function makeRun(
     result_plan_version_id: null,
     result_lyrics_version_id: null,
     result_storyboard_id: null,
+    result_text: null,
     warnings: [],
     memory_ids_used: [],
     cast_member_ids_used: [],
@@ -315,7 +316,6 @@ export function makeSunoSongVersion(
     duration_ms: 180_000,
     image_url: null,
     song_url: `https://suno.com/song/${songId}`,
-    stream_url: `/v1/content/suno-songs/${songId}`,
     kept_audio_id: null,
     ...overrides,
   };

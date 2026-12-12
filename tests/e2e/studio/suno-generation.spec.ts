@@ -178,9 +178,10 @@ test('@cross-browser Allow generating reopens the Generate tab after the OAuth r
   });
 });
 
-test('@cross-browser polls generation progress and keeps streaming playback seek disabled', async ({
+test('@cross-browser polls generation progress and offers Listen on Suno while finishing', async ({
   authenticatedPage: page,
 }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
   await page.clock.install();
   let listRead = 0;
   let created: FixtureGeneration | null = null;
@@ -191,12 +192,10 @@ test('@cross-browser polls generation progress and keeps streaming playback seek
   });
   const streaming = fixtureGeneration({
     status: 'submitted',
-    songs: [
-      { ...fixtureSong('stream-song', 'Streaming result', 'streaming', true), duration_ms: null },
-    ],
+    songs: [{ ...fixtureSong('stream-song', 'Streaming result', 'streaming'), duration_ms: null }],
   });
   const succeeded = fixtureGeneration({
-    songs: [fixtureSong('stream-song', 'Streaming result', 'complete', true)],
+    songs: [fixtureSong('stream-song', 'Streaming result', 'complete')],
   });
   await prepareTrack(page, {
     submit: () => {
@@ -222,8 +221,17 @@ test('@cross-browser polls generation progress and keeps streaming playback seek
   await page.clock.fastForward(15_000);
   const card = page.locator('#suno-generation-generation-1');
   await expect(card.getByText('Streaming result')).toBeVisible();
-  await expect(card.getByRole('button', { name: 'Play audio' })).toBeEnabled();
-  await expect(card.getByRole('slider')).toHaveAttribute('aria-disabled', 'true');
+  const listen = card.getByRole('link', {
+    name: 'Listen to Streaming result on Suno (opens in a new tab)',
+  });
+  await expect(listen).toHaveAttribute('href', 'https://suno.com/song/stream-song');
+  await expect(listen).toHaveAttribute('target', '_blank');
+  await expect(listen).toHaveClass(/focus-visible:outline-2/u);
+  await expect(card.getByRole('button', { name: 'Play audio' })).toHaveCount(0);
+  await expect(card.getByText('Finishing on Suno')).toBeVisible();
+  await expect
+    .poll(() => card.evaluate((element) => element.scrollWidth <= element.clientWidth))
+    .toBeTruthy();
 
   await page.clock.fastForward(15_000);
   await expect(card.getByText('Songs ready')).toBeVisible();

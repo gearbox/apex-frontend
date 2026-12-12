@@ -56,9 +56,11 @@ describe('Suno generation mock progression', () => {
     expect(submitted?.status).toBe('submitted');
     expect(submitted?.songs.every((song) => song.status === 'pending')).toBe(true);
     const streaming = advanceSunoGeneration(generated.data!.id, 'streaming');
-    expect(streaming?.songs.every((song) => song.status === 'streaming' && song.stream_url)).toBe(
-      true,
-    );
+    expect(
+      streaming?.songs.every(
+        (song) => song.status === 'streaming' && !('stream_url' in song) && song.song_url !== null,
+      ),
+    ).toBe(true);
     const complete = advanceSunoGeneration(generated.data!.id, 'complete');
     expect(complete?.status).toBe('succeeded');
     expect(complete?.songs.every((song) => song.status === 'complete')).toBe(true);

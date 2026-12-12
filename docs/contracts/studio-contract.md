@@ -1702,7 +1702,7 @@ Also possible on the import: `404 not_found` (not your track), `409 audio_versio
 
 ## 18. Suno generation
 
-A user who connected Suno **and allowed spending** generates songs **from a track's plan and lyrics**, on **their own Suno credits**. Every request makes **two songs**, which appear as **song versions** of the track — candidates, not audio versions. The user **listens** to them through Apex (nothing is downloaded or stored), then **keeps** the one they like: only then is it downloaded (a Suno **download credit**, after they confirm) and becomes an audio version linked to the exact plan and lyrics it was made from, with Suno's timing. Free in Apex.
+A user who also allows spending can **generate songs with Suno** from a track's plan and lyrics: one or two songs per request, listened to on Suno at each song's `song_url` (Suno does not let third-party apps stream its songs), and downloaded only when the user **keeps** one. A kept song plays in Synthara like any track audio. Their Suno credits pay; free in Apex.
 
 **What leaves Apex:** the rendered title, style (the plan's and the artist's tags, and the tempo), styles to avoid and lyrics (with section headers and delivery rows), plus `model`, `vocal_gender`, `voice_id` and explicitly selected `controls` — sent only on the user's request, only to their own Suno account.
 
@@ -1801,8 +1801,7 @@ interface SunoSongVersion {
   title: string | null;
   duration_ms: number | null;                  // once complete
   image_url: string | null;                    // loaded by the browser from Suno
-  song_url: string | null;                     // "Open in Suno"
-  stream_url: string | null;                   // "/v1/content/suno-songs/{id}" while streaming or complete
+  song_url: string | null;                     // where the song is listened to (suno.com)
   kept_audio_id: UUID | null;                  // this track's audio version kept from the song
 }
 ```
@@ -1846,10 +1845,6 @@ On the user's SSE channel after every committed change of a generation or its so
 
 Ids and statuses only. Apply a frame only when its `revision` is greater than the cached one, then refetch the generation for titles and links (delivery is lossy; polling `GET /v1/studio/suno-generations/{id}` is the fallback).
 
-### Listening
-
-`GET /v1/content/suno-songs/{id}` — the `stream_url`. A **same-origin content route**: the content cookie authenticates `<audio src="…">` (no header needed; a bearer token works too). It passes Suno's stream through with your `Range` (`200` or `206`), `Cache-Control: private, no-store`, inline with no file name. Nothing is stored. A song is playable while `streaming` — before Suno finishes it. Errors before the first byte use the normal envelope: `404 not_found` (not your song version), `404 suno_song_not_found` (Suno no longer has it), `409 suno_song_not_ready`, `409 suno_not_connected` / `suno_reauth_required`, `429 suno_rate_limited`, `503 suno_unavailable`. `song_url` opens the song's page on suno.com.
-
 ### Keeping a song
 
 `POST /v1/studio/suno-songs/{id}/keep` with `{timing?: boolean = true, confirm_download_credit?: boolean = false}`.
@@ -1887,7 +1882,7 @@ While a generation is active, only a `complete` song can be kept (`409 suno_song
 | `suno_lyrics_required` | 422 | not instrumental, and no lyric line | |
 | `suno_voice_and_vocal_gender` | 422 | a voice and a vocal gender | |
 | `suno_vocals_on_instrumental` | 422 | a voice or a vocal gender for an instrumental plan (`detail.field`: `voice_id` \| `vocal_gender`) | |
-| `suno_song_not_ready` | 409 | keep or listen: Suno has not finished (or failed) the song | |
+| `suno_song_not_ready` | 409 | keep a song Suno has not finished (or failed) | |
 | `suno_song_pending` | 409 | dismiss while the generation is active | |
 | `suno_generation_in_progress` | 409 | delete a track while one of its generations is active | |
 
@@ -1898,7 +1893,7 @@ Also from the pair: `404 not_found`, `409 plan_required`, `409 lyrics_incompatib
 - **Show the credits** (`GET …/account`): song credits before generating, download credits before keeping.
 - **Ask before spending a download credit** — never send `confirm_download_credit: true` on your own.
 - Say that **dismissed songs stay in the user's Suno library** (Apex only forgets them).
-- Generation takes about a minute: show the queued and submitted states, let the user leave the page, and play a song as soon as it is `streaming`.
+- Generation takes about a minute: show the queued and submitted states, let the user leave the page, and offer its Suno link as soon as `song_url` is available.
 - Offer `model` from `allowed_models`, and advanced controls only when `can.advanced_controls`; `variety` is available without that plan feature. Prefill from the plan's `options`, but send only values the user submits in this generation request. With a voice chosen (or an artist's default), disable the gender or send `voice_id: null`. For an instrumental plan, offer neither a voice nor a gender.
 - After `documents_missing: true`, say that the plan or lyrics the song was made from were deleted.
 - While a track has a queued or submitted generation, say that it cannot be deleted until the songs arrive; before deleting a track with finished ones, say that songs not kept disappear from Apex and stay in the Suno library.
