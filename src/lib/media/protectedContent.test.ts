@@ -9,8 +9,8 @@ import { clearAuth, setAuth, type UserProfile } from '$lib/stores/auth';
 import { BUILD_PRODUCT_ID } from '$lib/product/build';
 
 const ORIGIN = 'http://localhost:8000';
-const REMOVED_SUNO_CONTENT_PATH =
-  '/v1/content/suno' + '-songs/123e4567-e89b-12d3-a456-426614174000';
+// removed in F2k: Suno refuses third-party streaming; must be rejected
+const REMOVED_SUNO_CONTENT_PATH = '/v1/content/suno-songs/123e4567-e89b-12d3-a456-426614174000';
 
 describe('parseProtectedContentUrl', () => {
   it.each([
