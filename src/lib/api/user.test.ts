@@ -21,6 +21,7 @@ import { activityStore } from '$lib/activity/activityStore';
 import { getRunForms } from '$lib/studio/runForms.svelte';
 import { getInterviewComposer } from '$lib/studio/chat/interviewComposer.svelte';
 import { getChatStreams } from '$lib/studio/chat/chatStreams.svelte';
+import { findFlow, getMemoryDraftFlow } from '$lib/studio/chat/chatMemoryDraftFlows.svelte';
 import { STORAGE_KEYS } from '$lib/utils/constants';
 
 const BASE = 'http://localhost:8000';
@@ -351,6 +352,11 @@ describe('deleteAccount()', () => {
     forms.plan.brief = 'A private brief';
     const composer = getInterviewComposer(user.id, 'chat-1');
     composer.setText('A private interview draft');
+    getMemoryDraftFlow(user.id, {
+      messageId: 'delete-message',
+      chatId: 'chat-1',
+      artistId: 'artist-1',
+    });
     const streams = getChatStreams(user.id);
     streams.delta({ chat_id: 'chat-1', message_id: 'reply-1', seq: 1, text: 'partial' });
     server.use(
@@ -370,6 +376,7 @@ describe('deleteAccount()', () => {
     expect(getInterviewComposer(user.id, 'chat-1').text).toBe('');
     expect(getChatStreams(user.id)).not.toBe(streams);
     expect(getChatStreams(user.id).view('reply-1').text).toBe('');
+    expect(findFlow(user.id, 'delete-message')).toBeUndefined();
   });
 
   it('a failed account deletion keeps them', async () => {

@@ -10,6 +10,7 @@ import {
   isSunoGenerationUpdatedPayload,
   isStudioChatDeltaPayload,
   isStudioChatMessageUpdatedPayload,
+  isStudioMemoryDraftUpdatedPayload,
   SSE_EVENTS,
   KNOWN_TRANSACTION_TYPES,
 } from './events';
@@ -25,6 +26,27 @@ describe('SSE_EVENTS', () => {
     expect(SSE_EVENTS.GPU_SESSION_OPERATION_UPDATED).toBe('gpu_session.operation_updated');
     expect(SSE_EVENTS.STUDIO_CHAT_DELTA).toBe('studio.chat.delta');
     expect(SSE_EVENTS.STUDIO_CHAT_MESSAGE_UPDATED).toBe('studio.chat.message.updated');
+    expect(SSE_EVENTS.STUDIO_MEMORY_DRAFT_UPDATED).toBe('studio.memory_draft.updated');
+  });
+});
+
+describe('isStudioMemoryDraftUpdatedPayload', () => {
+  const valid = {
+    draft_id: 'draft-1',
+    chat_id: 'chat-1',
+    source_message_id: 'message-1',
+    status: 'pending',
+    revision: 1,
+  };
+
+  it('accepts a valid draft update and rejects malformed ids, status, and revision', () => {
+    expect(isStudioMemoryDraftUpdatedPayload(valid)).toBe(true);
+    expect(isStudioMemoryDraftUpdatedPayload({ ...valid, draft_id: '' })).toBe(false);
+    expect(isStudioMemoryDraftUpdatedPayload({ ...valid, chat_id: '' })).toBe(false);
+    expect(isStudioMemoryDraftUpdatedPayload({ ...valid, source_message_id: '' })).toBe(false);
+    expect(isStudioMemoryDraftUpdatedPayload({ ...valid, status: 'streaming' })).toBe(false);
+    expect(isStudioMemoryDraftUpdatedPayload({ ...valid, revision: 1.5 })).toBe(false);
+    expect(isStudioMemoryDraftUpdatedPayload({ ...valid, revision: 0 })).toBe(false);
   });
 });
 

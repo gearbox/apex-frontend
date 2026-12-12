@@ -4,16 +4,8 @@ import { throwApiError } from '$lib/api/errors';
 import type { Locale } from '$lib/stores/locale';
 import type { UserProfile } from '$lib/stores/auth';
 import { getCurrentUser } from '$lib/stores/auth';
-import { songDraftStore } from '$lib/studio/songDraftStore';
-import { activityStore } from '$lib/activity/activityStore';
-import { clearRunFormsForUser } from '$lib/studio/runForms.svelte';
-import { clearInterviewComposersForUser } from '$lib/studio/chat/interviewComposer.svelte';
-import { clearChatStreamsForUser } from '$lib/studio/chat/chatStreams.svelte';
-import { clearAddAudioFlowsForUser } from '$lib/studio/addAudioFlow.svelte';
 import { clearSunoReturn } from '$lib/integrations/sunoReturn';
-import { clearSunoDownloadFlowsForUser } from '$lib/studio/sunoDownloadFlow.svelte';
-import { clearSunoGenerateFormsForUser } from '$lib/studio/sunoGenerateForm.svelte';
-import { clearSunoGenerationRevisions } from '$lib/queries/sunoGeneration';
+import { clearStudioSessionStateForUser } from '$lib/studio/sessionState';
 
 export type UserStatsResponse = components['schemas']['UserStatsResponse'];
 export type DeleteAccountResponse = components['schemas']['DeleteAccountResponse'];
@@ -78,15 +70,7 @@ export async function deleteAccount(): Promise<DeleteAccountResponse> {
   if (error || !data) throwApiError(error, 'Failed to delete account');
   clearSunoReturn();
   if (userId) {
-    songDraftStore.clearUser(userId);
-    activityStore.clear(userId);
-    clearRunFormsForUser(userId);
-    clearInterviewComposersForUser(userId);
-    clearChatStreamsForUser(userId);
-    clearAddAudioFlowsForUser(userId);
-    clearSunoDownloadFlowsForUser(userId);
-    clearSunoGenerateFormsForUser(userId);
-    clearSunoGenerationRevisions();
+    clearStudioSessionStateForUser(userId);
   }
   return data;
 }

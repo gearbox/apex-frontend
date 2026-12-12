@@ -27,10 +27,21 @@ function entry(
 }
 
 describe('ActivityStore', () => {
-  it('keeps the v1 studio-run shape and validates Suno generation entries', () => {
+  it('keeps run and Suno shapes and restores memory draft entries with per-kind validation', () => {
     const storage = new FakeStorage();
     const stored = [
       entry(1),
+      {
+        id: 'memory_draft:draft-1',
+        kind: 'memory_draft',
+        at: new Date(Date.UTC(2026, 0, 4)).toISOString(),
+        read: false,
+        draftId: 'draft-1',
+        chatId: 'chat-1',
+        artistId: 'artist-1',
+        artistName: 'Artist',
+        status: 'succeeded',
+      },
       {
         id: 'suno_generation:gen-1',
         kind: 'suno_generation',
@@ -55,10 +66,20 @@ describe('ActivityStore', () => {
         projectId: 'project-1',
         trackTitle: 'Song',
       },
+      {
+        id: 'future:unknown',
+        kind: 'future_kind',
+        at: new Date(Date.UTC(2026, 0, 5)).toISOString(),
+        read: false,
+      },
     ];
     storage.setItem(`${ACTIVITY_STORAGE_PREFIX}user-a`, JSON.stringify(stored));
     const store = createLocalActivityStore(storage);
-    expect(store.list('user-a').map(({ id }) => id)).toEqual(['suno_generation:gen-1', 'run-1']);
+    expect(store.list('user-a').map(({ id }) => id)).toEqual([
+      'memory_draft:draft-1',
+      'suno_generation:gen-1',
+      'run-1',
+    ]);
   });
 
   it('add reports saved for a new entry and duplicate for the same id', () => {

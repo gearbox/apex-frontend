@@ -93,6 +93,7 @@
   let aiButton = $state<HTMLButtonElement>();
   let runSheetOpen = $state(false);
   let runKind = $state<RunKind>('plan');
+  let composeHandled = $state<string | null>(null);
   let retryNotice = $state('');
   let reviseSelectionNotice = $state('');
   let runContext = $state<RunBuildContext>({ planVersionId: null, lyricsVersionId: null });
@@ -157,6 +158,22 @@
     reviseSelection = null;
     reviseSnapshot = null;
     runSheetOpen = false;
+    composeHandled = null;
+  });
+  $effect(() => {
+    if ($page.url.searchParams.get('compose') !== 'plan' || composeHandled === id) return;
+    if (runsState === 'loading' || !track.data || !forms) return;
+    composeHandled = id;
+    if (runsState === 'ready' && !startBlocked) {
+      openRunSheet('plan');
+    } else if (runsState === 'ready') {
+      addToast({ type: 'info', message: m.studio_run_compose_blocked() });
+    } else {
+      addToast({ type: 'info', message: m.studio_run_compose_unavailable() });
+    }
+    const url = new URL($page.url);
+    url.searchParams.delete('compose');
+    replaceState(url, $page.state);
   });
   $effect(() => {
     const loaded = track.data;

@@ -26,6 +26,7 @@
     idPrefix?: string;
     pending?: boolean;
     autofocus?: boolean;
+    heading?: string;
     issues?: StudioValidationIssue[];
     error?: string;
     onsubmit: (payload: MemoryFormPayload) => void | Promise<void>;
@@ -37,6 +38,7 @@
     idPrefix = 'memory-form',
     pending = false,
     autofocus = false,
+    heading,
     issues = [],
     error = '',
     onsubmit,
@@ -111,7 +113,7 @@
 >
   <div class="flex flex-wrap items-center justify-between gap-2">
     <p class="text-sm font-semibold text-text">
-      {draft.mode === 'create' ? m.studio_quick_capture() : m.studio_edit_memory()}
+      {heading ?? (draft.mode === 'create' ? m.studio_quick_capture() : m.studio_edit_memory())}
     </p>
   </div>
 

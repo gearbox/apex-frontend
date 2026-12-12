@@ -4,6 +4,8 @@ import { ApiRequestError, isPlainNotFound, parseApiError } from '$lib/api/errors
 import type { components } from '$lib/api/types';
 import { dropChatStreamsForChat } from '$lib/studio/chat/chatStreams.svelte';
 import { CHAT_LIMITS } from '$lib/studio/chat/chatLimits';
+import { removeMemoryDraftsForChat } from './chatMemoryDrafts';
+import { dropMemoryDraftFlowsForChat } from '$lib/studio/chat/chatMemoryDraftFlows.svelte';
 import { studioKeys, studioScopes } from './studio';
 
 type Chat = components['schemas']['ChatOut'];
@@ -338,6 +340,8 @@ export function deleteChatMutationOptions(qc: QueryClient, chatId: string) {
       qc.removeQueries({ queryKey: studioKeys.chat(chatId) });
       qc.removeQueries({ queryKey: studioKeys.chatMessages(chatId) });
       for (const id of messageIds) qc.removeQueries({ queryKey: studioKeys.chatMessage(id) });
+      removeMemoryDraftsForChat(qc, chatId);
+      dropMemoryDraftFlowsForChat(chatId);
       dropChatStreamsForChat(chatId);
       if (knownChat) {
         qc.setQueriesData<ChatPages>({ queryKey: studioKeys.chats(knownChat.artist_id) }, (old) =>

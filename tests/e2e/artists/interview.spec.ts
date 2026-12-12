@@ -2,6 +2,11 @@ import { test, expect } from '../fixtures/auth.fixture';
 import type { Page, Route } from '@playwright/test';
 import { jsonRoute } from '../helpers/api';
 import { expectNoSeriousAxeViolations } from '../helpers/accessibility';
+import {
+  makeProjectProfile,
+  makeTrack,
+  makeTrackDetail,
+} from '../../../src/mocks/factories/studio';
 
 const product = {
   product: 'synthara',
@@ -48,6 +53,17 @@ type Message = {
   created_at: string;
   finished_at: string | null;
 };
+type MemoryDraft = {
+  id: string;
+  chat_id: string;
+  source_message_id: string;
+  status: 'pending' | 'complete' | 'failed';
+  draft: { title: string; body: string; themes: string[]; imagery: string[] } | null;
+  error_code: string | null;
+  revision: number;
+  created_at: string;
+  finished_at: string | null;
+};
 
 function makeChat(overrides: Partial<Chat> = {}): Chat {
   const now = new Date().toISOString();
@@ -82,10 +98,29 @@ function makeMessage(chatId: string, overrides: Partial<Message> = {}): Message 
 
 async function wireInterviewApi(
   page: Page,
-  opts: { chatListStatus?: number; failReply?: boolean; messagePages?: Message[][] } = {},
+  opts: {
+    chatListStatus?: number;
+    failReply?: boolean;
+    messagePages?: Message[][];
+    pendingMemoryDraft?: boolean;
+  } = {},
 ) {
   const chats = new Map<string, Chat>();
   const messages = new Map<string, Message[]>();
+  const memoryDrafts = new Map<string, MemoryDraft>();
+  const draftRequests: { messageId: string; key: string | null }[] = [];
+  const memoryCreates: Record<string, unknown>[] = [];
+  const ideaProject = makeProjectProfile({
+    library_project_id: 'idea-project',
+    name: 'Mira’s songs',
+    artist_id: artist.id,
+    track_count: 1,
+  });
+  const ideaTrack = makeTrack({
+    id: 'idea-track',
+    library_project_id: ideaProject.library_project_id,
+    title: 'Rain Song',
+  });
   let nextChat = 1;
   let deleteBusyOnce = false;
   let sendStatus: number | null = null;
@@ -98,6 +133,20 @@ async function wireInterviewApi(
       return jsonRoute({ items: [artist], limit: 50, has_more: false, next_cursor: null })(route);
     if (path === `/v1/studio/artists/${artist.id}` && method === 'GET')
       return jsonRoute(artist)(route);
+    if (path === '/v1/studio/projects' && method === 'GET')
+      return jsonRoute({ items: [ideaProject], limit: 30, has_more: false, next_cursor: null })(
+        route,
+      );
+    if (path === `/v1/studio/projects/${ideaProject.library_project_id}` && method === 'GET')
+      return jsonRoute(ideaProject)(route);
+    if (path === `/v1/studio/projects/${ideaProject.library_project_id}/tracks` && method === 'GET')
+      return jsonRoute([ideaTrack])(route);
+    if (path === `/v1/studio/tracks/${ideaTrack.id}` && method === 'GET')
+      return jsonRoute(makeTrackDetail(ideaTrack))(route);
+    if (path === `/v1/studio/tracks/${ideaTrack.id}/runs` && method === 'GET')
+      return jsonRoute({ items: [], limit: 10, has_more: false, next_cursor: null })(route);
+    if (path === `/v1/studio/artists/${artist.id}/memories` && method === 'GET')
+      return jsonRoute({ items: [], limit: 50, has_more: false, next_cursor: null })(route);
     if (path === `/v1/studio/artists/${artist.id}/chats` && method === 'GET') {
       if (opts.chatListStatus === 404)
         return jsonRoute({ error: 'not_found', message: 'off', status_code: 404 }, 404)(route);
@@ -186,6 +235,51 @@ async function wireInterviewApi(
         chats.set(chatId, { ...chat, message_count: 2, updated_at: new Date().toISOString() });
       return jsonRoute({ user_message: question, artist_message: reply }, 202)(route);
     }
+    const memoryDraftRequest = path.match(/^\/v1\/studio\/chat-messages\/([^/]+)\/memory-draft$/u);
+    if (memoryDraftRequest && method === 'POST') {
+      const messageId = memoryDraftRequest[1];
+      draftRequests.push({ messageId, key: request.headers()['idempotency-key'] ?? null });
+      const source = [...messages.values()].flat().find((item) => item.id === messageId);
+      if (!source || source.status !== 'complete')
+        return jsonRoute(
+          { error: 'message_not_complete', message: 'not complete', status_code: 422 },
+          422,
+        )(route);
+      const draft: MemoryDraft = {
+        id: `memory-draft-${memoryDrafts.size + 1}`,
+        chat_id: source.chat_id,
+        source_message_id: source.id,
+        status: opts.pendingMemoryDraft ? 'pending' : 'complete',
+        draft: opts.pendingMemoryDraft
+          ? null
+          : {
+              title: 'A room in the rain',
+              body: source.content,
+              themes: ['memory'],
+              imagery: ['rain'],
+            },
+        error_code: null,
+        revision: opts.pendingMemoryDraft ? 1 : 2,
+        created_at: new Date().toISOString(),
+        finished_at: opts.pendingMemoryDraft ? null : new Date().toISOString(),
+      };
+      memoryDrafts.set(draft.id, draft);
+      return jsonRoute(draft, 202)(route);
+    }
+    const memoryDraftPath = path.match(/^\/v1\/studio\/memory-drafts\/([^/]+)$/u);
+    if (memoryDraftPath && method === 'GET') {
+      const draft = memoryDrafts.get(memoryDraftPath[1]);
+      return draft
+        ? jsonRoute(draft)(route)
+        : jsonRoute(
+            { error: 'memory_draft_not_found', message: 'missing', status_code: 404 },
+            404,
+          )(route);
+    }
+    if (path === `/v1/studio/artists/${artist.id}/memories` && method === 'POST') {
+      memoryCreates.push(request.postDataJSON() as Record<string, unknown>);
+      return jsonRoute({ id: 'memory-saved', artist_id: artist.id, origin: 'user' }, 201)(route);
+    }
     const messageDetail = path.match(/^\/v1\/studio\/chat-messages\/([^/]+)$/u);
     if (messageDetail && method === 'GET') {
       const found = [...messages.values()].flat().find((item) => item.id === messageDetail[1]);
@@ -217,6 +311,28 @@ async function wireInterviewApi(
   return {
     chats,
     messages,
+    draftRequests,
+    memoryCreates,
+    completeDraft: (draftId: string) => {
+      const pending = memoryDrafts.get(draftId);
+      if (!pending) throw new Error(`Unknown draft ${draftId}`);
+      const complete: MemoryDraft = {
+        ...pending,
+        status: 'complete',
+        draft: {
+          title: 'A room in the rain',
+          body:
+            messages.get(pending.chat_id)?.find((item) => item.id === pending.source_message_id)
+              ?.content ?? '',
+          themes: ['memory'],
+          imagery: ['rain'],
+        },
+        revision: pending.revision + 1,
+        finished_at: new Date().toISOString(),
+      };
+      memoryDrafts.set(draftId, complete);
+      return complete;
+    },
     setDeleteBusyOnce: () => (deleteBusyOnce = true),
     setSendStatus: (status: number | null) => (sendStatus = status),
   };
@@ -376,6 +492,166 @@ test.describe('Artist interview', () => {
     await expect(page.getByText('Not enough tokens.')).toBeVisible();
     await expect(input).toHaveValue('Keep this question');
     await expect(page.getByRole('link', { name: 'Go to billing' })).toBeVisible();
+  });
+
+  test('@cross-browser saves an artist reply as a memory', async ({ authenticatedPage: page }) => {
+    const chat = makeChat({
+      id: 'chat-memory-bridge',
+      artist_id: artist.id,
+      title: 'The rainy room',
+      message_count: 2,
+    });
+    const state = await wireInterviewApi(page);
+    const reply = makeMessage(chat.id, {
+      id: 'reply-memory-bridge',
+      position: 2,
+      role: 'artist',
+      status: 'complete',
+      content: 'I remember the small room and the rain.',
+    });
+    state.chats.set(chat.id, chat);
+    state.messages.set(chat.id, [makeMessage(chat.id, { id: 'question-memory-bridge' }), reply]);
+    await page.goto(`/app/artists/${artist.id}/interview/${chat.id}`);
+    await page.getByRole('button', { name: 'Message actions' }).last().click();
+    const saveAction = page.getByRole('menuitem', { name: 'Save as memory' });
+    await expect(saveAction).toContainText(
+      'Drafted by AI. Uses your tokens; refunded if it fails.',
+    );
+    await saveAction.click();
+    await expect(page.getByRole('heading', { name: 'Save as memory' })).toBeVisible();
+    await expect(page.getByLabel('What happened?')).toHaveValue(reply.content);
+    await expectNoSeriousAxeViolations(page);
+    await page.getByText('More', { exact: true }).click();
+    await page.getByLabel('Title').fill('My edited memory');
+    await page.getByRole('button', { name: 'Save memory' }).click();
+    await expect.poll(() => state.memoryCreates.length).toBe(1);
+    expect(state.draftRequests).toHaveLength(1);
+    expect(state.memoryCreates[0]).toMatchObject({
+      title: 'My edited memory',
+      from_draft_id: 'memory-draft-1',
+    });
+    await expect(page.getByRole('link', { name: 'Open diary' })).toBeVisible();
+  });
+
+  test('writes a memory myself from my own message without a draft request', async ({
+    authenticatedPage: page,
+  }) => {
+    const chat = makeChat({
+      id: 'chat-manual-memory',
+      artist_id: artist.id,
+      title: 'My note',
+      message_count: 1,
+    });
+    const state = await wireInterviewApi(page);
+    const question = makeMessage(chat.id, {
+      id: 'question-manual-memory',
+      content: 'I wrote this down myself.',
+    });
+    state.chats.set(chat.id, chat);
+    state.messages.set(chat.id, [question]);
+    await page.goto(`/app/artists/${artist.id}/interview/${chat.id}`);
+    await page.getByRole('button', { name: 'Message actions' }).click();
+    await page.getByRole('menuitem', { name: 'Write it myself' }).click();
+    await expect(page.getByLabel('What happened?')).toHaveValue(question.content);
+    await page.getByRole('button', { name: 'Save memory' }).click();
+    await expect.poll(() => state.memoryCreates.length).toBe(1);
+    expect(state.draftRequests).toHaveLength(0);
+    expect(state.memoryCreates[0]).not.toHaveProperty('from_draft_id');
+  });
+
+  test('@cross-browser uses a reply as a track idea', async ({ authenticatedPage: page }) => {
+    const chat = makeChat({
+      id: 'chat-track-bridge',
+      artist_id: artist.id,
+      title: 'A track idea',
+      message_count: 2,
+    });
+    const state = await wireInterviewApi(page);
+    const excerpt = 'I remember the small room and the rain.';
+    state.chats.set(chat.id, chat);
+    state.messages.set(chat.id, [
+      makeMessage(chat.id, { id: 'question-track-bridge', content: 'What stayed with you?' }),
+      makeMessage(chat.id, {
+        id: 'reply-track-bridge',
+        position: 2,
+        role: 'artist',
+        status: 'complete',
+        content: excerpt,
+      }),
+    ]);
+    await page.goto(`/app/artists/${artist.id}/interview/${chat.id}`);
+    await page.getByRole('button', { name: 'Message actions' }).last().click();
+    await page.getByRole('menuitem', { name: 'Use as track idea' }).click();
+    await expect(page.getByRole('heading', { name: 'Use as track idea' })).toBeVisible();
+    await expectNoSeriousAxeViolations(page);
+    await page.getByRole('button', { name: /Mira’s songs/u }).click();
+    await page.getByRole('button', { name: 'Rain Song' }).click();
+    await expect(page).toHaveURL(/\/app\/studio\/idea-project\/tracks\/idea-track$/u);
+    await expect(page.locator('#run-plan-brief')).toHaveValue(excerpt);
+    await expect(page).not.toHaveURL(/compose=plan/u);
+  });
+
+  test('@cross-browser announces a draft that finishes after the sheet closes', async ({
+    authenticatedPage: page,
+  }) => {
+    const chat = makeChat({
+      id: 'chat-background-draft',
+      artist_id: artist.id,
+      title: 'A story to remember',
+      message_count: 1,
+    });
+    const state = await wireInterviewApi(page, { pendingMemoryDraft: true });
+    const source = makeMessage(chat.id, {
+      id: 'message-background-draft',
+      content: 'The room smelled like rain.',
+    });
+    state.chats.set(chat.id, chat);
+    state.messages.set(chat.id, [source]);
+
+    await page.unroute('**/v1/events/sse-ticket');
+    await page.route('**/v1/events/sse-ticket', (route) =>
+      jsonRoute({ ticket: 'memory-draft-ticket' })(route),
+    );
+    let releaseEvent!: () => void;
+    const eventGate = new Promise<void>((resolve) => (releaseEvent = resolve));
+    let signalStream!: () => void;
+    const streamStarted = new Promise<void>((resolve) => (signalStream = resolve));
+    await page.route('**/v1/events/stream**', async (route) => {
+      signalStream();
+      await eventGate;
+      const completed = state.completeDraft('memory-draft-1');
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/event-stream',
+        body: `event: studio.memory_draft.updated\ndata: ${JSON.stringify({
+          draft_id: completed.id,
+          chat_id: completed.chat_id,
+          source_message_id: completed.source_message_id,
+          status: completed.status,
+          revision: completed.revision,
+        })}\n\n`,
+      });
+    });
+
+    await page.goto(`/app/artists/${artist.id}/interview/${chat.id}`);
+    await streamStarted;
+    await page.getByRole('button', { name: 'Message actions' }).click();
+    await page.getByRole('menuitem', { name: 'Save as memory' }).click();
+    await expect(
+      page.getByText("You can close this. You'll be told when the draft is ready."),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Close' }).click();
+    releaseEvent();
+    await expect(page.getByText('Memory draft ready for Mira Vale')).toBeVisible();
+
+    await page.getByRole('button', { name: /Activity, 1 unread/u }).click();
+    const activity = page.getByRole('dialog', { name: 'Activity' });
+    const readyEntry = activity.getByRole('link', { name: /Memory draft ready for Mira Vale/u });
+    await expect(readyEntry).toBeVisible();
+    await readyEntry.click();
+    await expect(page).toHaveURL(new RegExp(`/interview/${chat.id}$`, 'u'));
+    await expect(page.getByRole('heading', { name: 'Save as memory' })).toBeVisible();
+    await expect(page.getByLabel('What happened?')).toHaveValue(source.content);
   });
 
   test('passes axe on the interview tab and conversation', async ({ authenticatedPage: page }) => {

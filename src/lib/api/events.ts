@@ -55,6 +55,7 @@ export const SSE_EVENTS = {
   STUDIO_SUNO_GENERATION_UPDATED: 'studio.suno_generation.updated',
   STUDIO_CHAT_DELTA: 'studio.chat.delta',
   STUDIO_CHAT_MESSAGE_UPDATED: 'studio.chat.message.updated',
+  STUDIO_MEMORY_DRAFT_UPDATED: 'studio.memory_draft.updated',
 } as const;
 
 /* ─── Payload Interfaces ─── */
@@ -159,6 +160,14 @@ export interface StudioChatDeltaPayload {
 export interface StudioChatMessageUpdatedPayload {
   chat_id: string;
   message_id: string;
+  status: 'pending' | 'complete' | 'failed';
+  revision: number;
+}
+
+export interface StudioMemoryDraftUpdatedPayload {
+  draft_id: string;
+  chat_id: string;
+  source_message_id: string;
   status: 'pending' | 'complete' | 'failed';
   revision: number;
 }
@@ -330,6 +339,24 @@ export function isStudioChatMessageUpdatedPayload(
     data.chat_id.length > 0 &&
     typeof data.message_id === 'string' &&
     data.message_id.length > 0 &&
+    (data.status === 'pending' || data.status === 'complete' || data.status === 'failed') &&
+    typeof data.revision === 'number' &&
+    Number.isInteger(data.revision) &&
+    data.revision >= 1
+  );
+}
+
+export function isStudioMemoryDraftUpdatedPayload(
+  data: unknown,
+): data is StudioMemoryDraftUpdatedPayload {
+  if (!isRecord(data)) return false;
+  return (
+    typeof data.draft_id === 'string' &&
+    data.draft_id.length > 0 &&
+    typeof data.chat_id === 'string' &&
+    data.chat_id.length > 0 &&
+    typeof data.source_message_id === 'string' &&
+    data.source_message_id.length > 0 &&
     (data.status === 'pending' || data.status === 'complete' || data.status === 'failed') &&
     typeof data.revision === 'number' &&
     Number.isInteger(data.revision) &&

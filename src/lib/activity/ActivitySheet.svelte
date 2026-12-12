@@ -2,6 +2,7 @@
   import { studioTrack } from '$lib/studio/paths';
   import { formatRelativeDate } from '$lib/utils/format';
   import { runKindLabel } from '$lib/studio/runs';
+  import { artistInterviewChat } from '$lib/studio/paths';
   import type { ActivityEntry } from './activityStore';
   import Sheet from '$lib/components/shared/Sheet.svelte';
   import * as m from '$paraglide/messages';
@@ -85,7 +86,7 @@
                   >{/if}
               </div>
             {/if}
-          {:else}
+          {:else if entry.kind === 'suno_generation'}
             {@const label =
               entry.status === 'succeeded'
                 ? m.activity_suno_ready({
@@ -106,6 +107,39 @@
             {:else}
               <div class="rounded-xl border border-border p-4">
                 <span class="font-medium">{label}</span>
+              </div>
+            {/if}
+          {:else if entry.kind === 'memory_draft'}
+            {@const label =
+              entry.status === 'succeeded'
+                ? m.activity_memory_draft_ready({
+                    artist: entry.artistName,
+                    time: formatRelativeDate(entry.at),
+                  })
+                : m.activity_memory_draft_failed({
+                    artist: entry.artistName,
+                    time: formatRelativeDate(entry.at),
+                  })}
+            {@const href = entry.artistId
+              ? `${artistInterviewChat(entry.artistId, entry.chatId)}?memory_draft=${encodeURIComponent(entry.draftId)}`
+              : ''}
+            {#if href}
+              <a
+                {href}
+                class="block rounded-xl border border-border p-4 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent"
+                onclick={onclose}
+              >
+                <span class="font-medium">{label}</span>
+                {#if entry.status === 'failed'}<span class="ml-2 text-xs text-text-muted"
+                    >{m.studio_chat_refunded()}</span
+                  >{/if}
+              </a>
+            {:else}
+              <div class="rounded-xl border border-border p-4">
+                <span class="font-medium">{label}</span>
+                {#if entry.status === 'failed'}<span class="ml-2 text-xs text-text-muted"
+                    >{m.studio_chat_refunded()}</span
+                  >{/if}
               </div>
             {/if}
           {/if}

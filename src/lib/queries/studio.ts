@@ -38,6 +38,7 @@ export const studioKeys = {
   chat: (chatId: string) => [...studioKeys.all, 'chat', chatId] as const,
   chatMessages: (chatId: string) => [...studioKeys.chat(chatId), 'messages'] as const,
   chatMessage: (messageId: string) => [...studioKeys.all, 'chat-message', messageId] as const,
+  memoryDraft: (id: string) => [...studioKeys.all, 'memory-draft', id] as const,
   memories: (id: string, status: MemoryStatus) =>
     [...studioKeys.artist(id), 'memories', status] as const,
 };
