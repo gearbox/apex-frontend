@@ -240,6 +240,91 @@ describe('SunoGenerationCard', () => {
     client.clear();
   });
 
+  it.each(['pending', 'streaming', 'complete', 'error'] as const)(
+    'renders no audio player for a song with status %s',
+    (status) => {
+      const song = makeSunoSongVersion({
+        id: `song-${status}`,
+        status,
+        duration_ms: status === 'pending' || status === 'streaming' ? null : 180_000,
+      });
+      const { client, container } = mount(makeGeneration({ songs: [song] }));
+
+      expect(container.querySelector('audio')).toBeNull();
+      expect(screen.queryByRole('button', { name: m.audio_play() })).toBeNull();
+      client.clear();
+    },
+  );
+
+  it('shows Listen on Suno as the first action for a song with a song_url', () => {
+    const song = makeSunoSongVersion({
+      id: 'song-listen',
+      title: 'A quiet morning',
+      song_url: 'https://suno.com/song/song-listen',
+    });
+    const { client, container } = mount(makeGeneration({ songs: [song] }));
+    const songRow = container.querySelector('[data-song-id="song-listen"]')!;
+    const links = songRow.querySelectorAll<HTMLAnchorElement>(
+      'a[href="https://suno.com/song/song-listen"]',
+    );
+    const listen = songRow.querySelector<HTMLAnchorElement>('[data-song-listen]')!;
+
+    expect(links).toHaveLength(1);
+    expect(listen.getAttribute('aria-label')).toBe(
+      m.suno_song_listen_label({ title: 'A quiet morning' }),
+    );
+    expect(listen.textContent).toContain(m.suno_song_listen());
+    expect(listen.target).toBe('_blank');
+    expect(listen.rel.split(/\s+/u)).toEqual(expect.arrayContaining(['noopener', 'noreferrer']));
+    expect(listen.parentElement?.firstElementChild).toBe(listen);
+    client.clear();
+  });
+
+  it.each([
+    ['pending', 'pending'],
+    ['failed', 'error'],
+  ] as const)('shows no Listen link for a %s song without a song_url', (_label, status) => {
+    const song = makeSunoSongVersion({
+      id: `song-${status}`,
+      status,
+      song_url: null,
+      duration_ms: null,
+    });
+    const { client, container } = mount(makeGeneration({ songs: [song] }));
+
+    expect(container.querySelector('[data-song-listen]')).toBeNull();
+    expect(screen.queryByRole('link', { name: /Listen to .* on Suno/u })).toBeNull();
+    expect(screen.getByRole('button', { name: m.suno_song_dismiss() })).toBeTruthy();
+    client.clear();
+  });
+
+  it('keeps the Keep and Dismiss actions available when song_url is absent', async () => {
+    const song = makeSunoSongVersion({ id: 'song-no-url', song_url: null });
+    const onselectkeep = vi.fn();
+    const { client } = mount(makeGeneration({ songs: [song] }), onselectkeep);
+
+    await fireEvent.click(screen.getByRole('button', { name: m.suno_song_keep() }));
+    expect(onselectkeep).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'generation-a' }),
+      song,
+    );
+    await fireEvent.click(screen.getByRole('button', { name: m.suno_song_dismiss() }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    client.clear();
+  });
+
+  it('labels a streaming song as finishing on Suno', () => {
+    const song = makeSunoSongVersion({
+      id: 'song-finishing',
+      status: 'streaming',
+      duration_ms: null,
+    });
+    const { client } = mount(makeGeneration({ songs: [song] }));
+
+    expect(screen.getByText(m.suno_song_finishing())).toBeTruthy();
+    client.clear();
+  });
+
   it('shows a cached voice name and makes no voices request from the card', () => {
     let requests = 0;
     server.use(

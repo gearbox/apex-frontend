@@ -2,7 +2,6 @@
   import { ExternalLink } from '@lucide/svelte';
   import { tick } from 'svelte';
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
-  import AudioPlayer from '$lib/components/media/AudioPlayer.svelte';
   import ConfirmDialog from '$lib/components/shared/ConfirmDialog.svelte';
   import { startSunoConnect, sunoKeys } from '$lib/queries/sunoLink';
   import { isAppDirty } from '$lib/services/appDirty';
@@ -266,23 +265,22 @@
             <p class="text-xs text-text-muted">
               {#if song.duration_ms !== null}{formatCountdown(
                   song.duration_ms,
-                )}{:else if song.status === 'pending'}{m.suno_song_starting()}{:else if song.status === 'streaming'}{m.suno_song_streaming()}{:else}{m.suno_song_failed()}{/if}
+                )}{:else if song.status === 'pending'}{m.suno_song_starting()}{:else if song.status === 'streaming'}{m.suno_song_finishing()}{:else}{m.suno_song_failed()}{/if}
             </p>
           </div>
-          {#if song.song_url}<a
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          {#if song.song_url}
+            <a
               href={song.song_url}
               target="_blank"
               rel="noopener noreferrer"
-              class="inline-flex items-center gap-1 text-xs text-accent"
-              >{m.suno_song_open()} <ExternalLink size={13} aria-hidden="true" /></a
-            >{/if}
-        </div>
-        {#if song.stream_url}<AudioPlayer
-            variant="compact"
-            stream={{ url: song.stream_url, durationMs: song.duration_ms }}
-            label={songTitle(song)}
-          />{/if}
-        <div class="flex flex-wrap items-center gap-2">
+              data-song-listen
+              aria-label={m.suno_song_listen_label({ title: songTitle(song) })}
+              class="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-sm font-semibold text-bg hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >{m.suno_song_listen()} <ExternalLink size={14} aria-hidden="true" /></a
+            >
+          {/if}
           {#if song.kept_audio_id}
             <button
               type="button"

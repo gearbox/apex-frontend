@@ -123,7 +123,6 @@ export function advanceSunoGeneration(
           position: 0,
           status: 'pending',
           duration_ms: null,
-          stream_url: null,
         }),
         makeSunoSongVersion({
           id: `suno_song_mock_${nextSunoSongId++}`,
@@ -131,7 +130,6 @@ export function advanceSunoGeneration(
           position: 1,
           status: 'pending',
           duration_ms: null,
-          stream_url: null,
         }),
       ],
     };
@@ -142,7 +140,6 @@ export function advanceSunoGeneration(
       songs: generation.songs.map((song) => ({
         ...song,
         status: 'streaming',
-        stream_url: `/v1/content/suno-songs/${song.id}`,
       })),
     };
   } else if (target === 'failed') {
@@ -164,7 +161,6 @@ export function advanceSunoGeneration(
         ...song,
         status: 'complete',
         duration_ms: 180_000,
-        stream_url: `/v1/content/suno-songs/${song.id}`,
       })),
     };
   }

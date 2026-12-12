@@ -3,8 +3,8 @@ import { issueMessage } from '$lib/studio/formErrors';
 import { STUDIO_LIMITS } from '$lib/studio/limits';
 import * as m from '$paraglide/messages';
 
-// Storyboard runs are supplied by the API but are not created by this editor yet.
-export type RunKind = Exclude<components['schemas']['StudioRunKind'], 'storyboard'>;
+// Storyboard and shot-prompt runs are supplied by the API but not created by this editor yet.
+export type RunKind = Exclude<components['schemas']['StudioRunKind'], 'storyboard' | 'shot_prompt'>;
 type RunStatus = components['schemas']['StudioRunStatus'];
 type RunStage = components['schemas']['StudioRunStage'];
 export type StudioRun = components['schemas']['RunOut'];
@@ -68,6 +68,8 @@ export function runKindLabel(kind: components['schemas']['StudioRunKind']): stri
     case 'revise_lyrics':
       return m.studio_run_kind_revise();
     case 'storyboard':
+      return m.studio_runs_title();
+    case 'shot_prompt':
       return m.studio_runs_title();
   }
 }

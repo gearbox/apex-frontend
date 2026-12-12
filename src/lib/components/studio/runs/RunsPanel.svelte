@@ -70,7 +70,7 @@
   }
 
   function retry(run: StudioRun): void {
-    if (run.kind !== 'storyboard') onretry(run.kind, run);
+    if (run.kind !== 'storyboard' && run.kind !== 'shot_prompt') onretry(run.kind, run);
   }
 </script>
 

@@ -9,6 +9,8 @@ import { clearAuth, setAuth, type UserProfile } from '$lib/stores/auth';
 import { BUILD_PRODUCT_ID } from '$lib/product/build';
 
 const ORIGIN = 'http://localhost:8000';
+// removed in F2k: Suno refuses third-party streaming; must be rejected
+const REMOVED_SUNO_CONTENT_PATH = '/v1/content/suno-songs/123e4567-e89b-12d3-a456-426614174000';
 
 describe('parseProtectedContentUrl', () => {
   it.each([
@@ -16,7 +18,6 @@ describe('parseProtectedContentUrl', () => {
     ['/v1/content/uploads/upload_mock_001', 'upload'],
     ['/v1/content/outputs/vid_mock_001_poster_md', 'output'],
     ['/v1/content/outputs/abc.v2', 'output'],
-    ['/v1/content/suno-songs/123e4567-e89b-12d3-a456-426614174000', 'suno-song'],
   ] as const)('resolves root-relative %s to the API origin', (path, source) => {
     expect(parseProtectedContentUrl(path)).toEqual({ url: `${ORIGIN}${path}`, source });
   });
@@ -26,12 +27,10 @@ describe('parseProtectedContentUrl', () => {
     expect(parseProtectedContentUrl(url)).toEqual({ url, source: 'output' });
   });
 
-  it('accepts the canonical absolute Suno song stream URL', () => {
-    const url = `${ORIGIN}/v1/content/suno-songs/123e4567-e89b-12d3-a456-426614174000`;
-    expect(parseProtectedContentUrl(url)).toEqual({ url, source: 'suno-song' });
-  });
-
   it.each([
+    // The removed Suno stream collection is not protected content.
+    REMOVED_SUNO_CONTENT_PATH,
+    `${ORIGIN}${REMOVED_SUNO_CONTENT_PATH}`,
     // Foreign origins, including look-alikes.
     'https://cdn.example.com/image.jpg',
     'https://attacker.example.test/v1/content/outputs/out-1',
@@ -59,11 +58,11 @@ describe('parseProtectedContentUrl', () => {
     '/v1/content/outputs',
     '/v1/content/jobs/out-1',
     '/v1/content/suno/123e4567-e89b-12d3-a456-426614174000',
-    '/v1/content/suno-songs/123e4567-e89b-12d3-a456-426614174000?x',
-    '/v1/content/suno-songs/123e4567-e89b-12d3-a456-426614174000#x',
-    '/v1/content/suno-songs/../song',
-    '/v1/content/suno-songs/a%2Fb',
-    'https://foreign.test/v1/content/suno-songs/123e4567-e89b-12d3-a456-426614174000',
+    '/v1/content/uploads/upload-1?x',
+    '/v1/content/uploads/upload-1#x',
+    '/v1/content/uploads/../song',
+    '/v1/content/uploads/a%2Fb',
+    'https://foreign.test/v1/content/uploads/upload-1',
     '/v1/content/outputs/out-1/extra',
     '/v1/content/outputs/../uploads/out-1',
     '/v1/content/../users/me',
