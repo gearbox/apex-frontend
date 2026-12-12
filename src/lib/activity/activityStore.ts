@@ -21,8 +21,6 @@ export interface ActivitySunoGenerationEntry {
   at: string;
   read: boolean;
   generationId: string;
-  /** Keeps the legacy run activity shape safely readable by older consumers. */
-  runId?: undefined;
   status: 'succeeded' | 'failed';
   readySongs: number;
   trackId: string;
@@ -35,8 +33,6 @@ export interface ActivityMemoryDraftEntry {
   kind: 'memory_draft';
   at: string;
   read: boolean;
-  /** Lets legacy activity consumers safely read this discriminant as undefined. */
-  runId?: undefined;
   draftId: string;
   chatId: string;
   /** Empty when the chat could not be resolved; such notices render without a link. */

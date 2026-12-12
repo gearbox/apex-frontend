@@ -2,7 +2,6 @@ import type { components } from '$lib/api/types';
 import { issueMessage } from '$lib/studio/formErrors';
 import { STUDIO_LIMITS } from '$lib/studio/limits';
 import * as m from '$paraglide/messages';
-import { RUN_BRIEF_MAX } from '$lib/studio/chat/trackIdea';
 
 // Storyboard and shot-prompt runs are supplied by the API but not created by this editor yet.
 export type RunKind = Exclude<components['schemas']['StudioRunKind'], 'storyboard' | 'shot_prompt'>;
@@ -260,7 +259,7 @@ export function buildRunRequest(
   const common = { memory_ids: [...form.memoryIds], auto_fill: form.autoFill };
   if (kind === 'plan') {
     const planForm = form as PlanRunForm;
-    if (!planForm.brief.trim() || Array.from(planForm.brief).length > RUN_BRIEF_MAX)
+    if (!planForm.brief.trim() || Array.from(planForm.brief).length > STUDIO_LIMITS.runBrief)
       throw new RunFormValidationError('brief');
     return {
       kind,
@@ -272,7 +271,7 @@ export function buildRunRequest(
   if (kind === 'lyrics') {
     const lyricsForm = form as LyricsRunForm;
     if (!context.planVersionId) throw new RunFormValidationError('plan_version_id');
-    if (Array.from(lyricsForm.brief).length > RUN_BRIEF_MAX)
+    if (Array.from(lyricsForm.brief).length > STUDIO_LIMITS.runBrief)
       throw new RunFormValidationError('brief');
     const lineSyllables = syllableRange(lyricsForm.minSyllables, lyricsForm.maxSyllables);
     return {

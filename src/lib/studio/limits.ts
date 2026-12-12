@@ -13,6 +13,7 @@ export const STUDIO_LIMITS = {
   voiceNotes: 2000,
   memoryTitle: 120,
   memoryBody: 2000,
+  runBrief: 4000,
   styleTags: { items: 40, length: 1000 },
   globalAvoid: { items: 40, length: 1000 },
   sectionDelivery: { items: 12, length: 200 },

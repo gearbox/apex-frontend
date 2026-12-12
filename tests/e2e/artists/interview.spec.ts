@@ -103,6 +103,7 @@ async function wireInterviewApi(
     failReply?: boolean;
     messagePages?: Message[][];
     pendingMemoryDraft?: boolean;
+    memoryCreateDelayMs?: number;
   } = {},
 ) {
   const chats = new Map<string, Chat>();
@@ -278,6 +279,8 @@ async function wireInterviewApi(
     }
     if (path === `/v1/studio/artists/${artist.id}/memories` && method === 'POST') {
       memoryCreates.push(request.postDataJSON() as Record<string, unknown>);
+      if (opts.memoryCreateDelayMs)
+        await new Promise((resolve) => setTimeout(resolve, opts.memoryCreateDelayMs));
       return jsonRoute({ id: 'memory-saved', artist_id: artist.id, origin: 'user' }, 201)(route);
     }
     const messageDetail = path.match(/^\/v1\/studio\/chat-messages\/([^/]+)$/u);
@@ -521,6 +524,16 @@ test.describe('Artist interview', () => {
     await expect(page.getByRole('heading', { name: 'Save as memory' })).toBeVisible();
     await expect(page.getByLabel('What happened?')).toHaveValue(reply.content);
     await expectNoSeriousAxeViolations(page);
+    await page.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('button', { name: 'Message actions' }).last().click();
+    await page.getByRole('menuitem', { name: 'Write it myself' }).click();
+    await expect(
+      page.getByRole('dialog', { name: 'Save as memory' }).getByText('Write it myself'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('button', { name: 'Message actions' }).last().click();
+    await page.getByRole('menuitem', { name: 'Save as memory' }).click();
+    await expect(page.getByLabel('What happened?')).toHaveValue(reply.content);
     await page.getByText('More', { exact: true }).click();
     await page.getByLabel('Title').fill('My edited memory');
     await page.getByRole('button', { name: 'Save memory' }).click();
@@ -531,6 +544,43 @@ test.describe('Artist interview', () => {
       from_draft_id: 'memory-draft-1',
     });
     await expect(page.getByRole('link', { name: 'Open diary' })).toBeVisible();
+  });
+
+  test('@cross-browser closes the sheet during a save and reopens to the saved state', async ({
+    authenticatedPage: page,
+  }) => {
+    const chat = makeChat({
+      id: 'chat-late-memory-save',
+      artist_id: artist.id,
+      title: 'A memory that takes a moment',
+      message_count: 2,
+    });
+    const state = await wireInterviewApi(page, { memoryCreateDelayMs: 2_000 });
+    const reply = makeMessage(chat.id, {
+      id: 'reply-late-memory-save',
+      position: 2,
+      role: 'artist',
+      status: 'complete',
+      content: 'The light stayed on after the rain.',
+    });
+    state.chats.set(chat.id, chat);
+    state.messages.set(chat.id, [makeMessage(chat.id, { id: 'question-late-memory-save' }), reply]);
+    await page.goto(`/app/artists/${artist.id}/interview/${chat.id}`);
+    await page.getByRole('button', { name: 'Message actions' }).last().click();
+    await page.getByRole('menuitem', { name: 'Save as memory' }).click();
+    await expect(page.getByLabel('What happened?')).toHaveValue(reply.content);
+    await page.getByText('More', { exact: true }).click();
+    await page.getByLabel('Title').fill('A saved late memory');
+    await page.getByRole('button', { name: 'Save memory' }).click();
+    await expect.poll(() => state.memoryCreates.length).toBe(1);
+    await page.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('button', { name: 'Message actions' }).last().click();
+    await page.getByRole('menuitem', { name: 'Save as memory' }).click();
+    await expect(page.getByLabel('What happened?')).toHaveValue(reply.content);
+    await expect(
+      page.getByRole('dialog', { name: 'Save as memory' }).getByText('Memory saved'),
+    ).toBeVisible();
+    expect(state.memoryCreates).toHaveLength(1);
   });
 
   test('writes a memory myself from my own message without a draft request', async ({

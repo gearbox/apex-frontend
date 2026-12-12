@@ -1617,7 +1617,11 @@ describe('EventStreamService — finished studio runs', () => {
     });
   }
 
-  const recorded = () => activityStore.list('user-a').map((entry) => entry.runId);
+  const recorded = () =>
+    activityStore
+      .list('user-a')
+      .filter((entry) => entry.kind === 'studio_run')
+      .map((entry) => entry.runId);
   const flush = () => new Promise((resolve) => setTimeout(resolve, 20));
 
   it('the disconnected watcher refetches active Suno generations without a mounted panel', async () => {

@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  exceedsBrief,
-  RUN_BRIEF_MAX,
-  selectedTextWithin,
-  trackIdeaExcerpt,
-  trackIdeaTitle,
-} from './trackIdea';
+import { selectedTextWithin, trackIdeaExcerpt } from './trackIdea';
+import { STUDIO_LIMITS } from '$lib/studio/limits';
+import { exceedsBrief, trackIdeaTitle } from '$lib/studio/trackIdea';
 
 describe('track idea helpers', () => {
   it('uses a selection only when both ends are inside the message text', () => {
@@ -35,7 +31,7 @@ describe('track idea helpers', () => {
   });
 
   it('counts the brief limit in Unicode code points', () => {
-    expect(exceedsBrief('🙂'.repeat(RUN_BRIEF_MAX))).toBe(false);
-    expect(exceedsBrief('🙂'.repeat(RUN_BRIEF_MAX + 1))).toBe(true);
+    expect(exceedsBrief('🙂'.repeat(STUDIO_LIMITS.runBrief))).toBe(false);
+    expect(exceedsBrief('🙂'.repeat(STUDIO_LIMITS.runBrief + 1))).toBe(true);
   });
 });

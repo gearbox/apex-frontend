@@ -104,8 +104,7 @@
           chatId: draft.chat_id,
           artistId,
         });
-        flow.draftId = draft.id;
-        flow.phase = draft.status === 'failed' ? 'failed' : 'drafting';
+        flow.adoptDraft(draft);
         draftFlow = flow;
         draftSheetOpen = true;
         opened = true;

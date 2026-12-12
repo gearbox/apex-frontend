@@ -1,6 +1,12 @@
 import { expect, it } from 'vitest';
 import { ROUTES } from '$lib/utils/routes';
-import { studioProject, studioTrack, studioTrackEdit, workspaceBack } from './paths';
+import {
+  artistInterviewMemoryDraft,
+  studioProject,
+  studioTrack,
+  studioTrackEdit,
+  workspaceBack,
+} from './paths';
 
 it.each([
   ['/(app)/(workspace)/app/studio/[projectId]', ROUTES.studio],
@@ -20,4 +26,10 @@ it.each([
 
 it('builds the song editor route', () => {
   expect(studioTrackEdit('p1', 't1')).toBe(`${studioTrack('p1', 't1')}/edit`);
+});
+
+it('builds an encoded memory draft deep link', () => {
+  expect(artistInterviewMemoryDraft('artist 1', 'chat/1', 'draft?1')).toBe(
+    `${ROUTES.artists}/artist%201/interview/chat%2F1?memory_draft=draft%3F1`,
+  );
 });

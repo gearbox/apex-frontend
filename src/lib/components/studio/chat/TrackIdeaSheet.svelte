@@ -14,9 +14,10 @@
   import { addToast } from '$lib/stores/toasts';
   import { currentUser } from '$lib/stores/auth';
   import { getRunForms } from '$lib/studio/runForms.svelte';
+  import { STUDIO_LIMITS } from '$lib/studio/limits';
   import { studioTrack, studioNewProject } from '$lib/studio/paths';
   import { trackCreateError } from '$lib/studio/formErrors';
-  import { trackIdeaTitle, exceedsBrief } from '$lib/studio/chat/trackIdea';
+  import { trackIdeaTitle, exceedsBrief } from '$lib/studio/trackIdea';
   import Sheet from '$lib/components/shared/Sheet.svelte';
   import ConfirmDialog from '$lib/components/shared/ConfirmDialog.svelte';
   import Spinner from '$lib/components/ui/Spinner.svelte';
@@ -149,7 +150,7 @@
         {m.studio_chat_track_idea_selection()}
       </p>{/if}
     {#if exceedsBrief(excerpt.text)}<p class="text-sm text-warning" role="status">
-        {m.studio_chat_track_idea_too_long({ max: String(4000) })}
+        {m.studio_chat_track_idea_too_long({ max: String(STUDIO_LIMITS.runBrief) })}
       </p>{/if}
     <p class="text-xs text-text-muted">{m.studio_chat_track_idea_note()}</p>
   </div>

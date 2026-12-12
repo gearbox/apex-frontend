@@ -12,7 +12,7 @@ import {
 import { addToast } from '$lib/stores/toasts';
 import { visibleMemoryDraft } from '$lib/stores/visibleMemoryDraft';
 import { getCurrentUser } from '$lib/stores/auth';
-import { artistInterviewChat } from '$lib/studio/paths';
+import { artistInterviewMemoryDraft } from '$lib/studio/paths';
 import * as m from '$paraglide/messages';
 
 export async function announceTerminalMemoryDraft(
@@ -54,7 +54,7 @@ export async function announceTerminalMemoryDraft(
   if (result === 'duplicate' || isVisible) return;
 
   const href = resolved
-    ? `${artistInterviewChat(resolved.artistId, draft.chat_id)}?memory_draft=${encodeURIComponent(draft.id)}`
+    ? artistInterviewMemoryDraft(resolved.artistId, draft.chat_id, draft.id)
     : undefined;
   deps.toast({
     type: status === 'succeeded' ? 'success' : 'error',

@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { studioTrack } from '$lib/studio/paths';
+  import { artistInterviewMemoryDraft, studioTrack } from '$lib/studio/paths';
   import { formatRelativeDate } from '$lib/utils/format';
   import { runKindLabel } from '$lib/studio/runs';
-  import { artistInterviewChat } from '$lib/studio/paths';
   import type { ActivityEntry } from './activityStore';
   import Sheet from '$lib/components/shared/Sheet.svelte';
   import * as m from '$paraglide/messages';
@@ -121,7 +120,7 @@
                     time: formatRelativeDate(entry.at),
                   })}
             {@const href = entry.artistId
-              ? `${artistInterviewChat(entry.artistId, entry.chatId)}?memory_draft=${encodeURIComponent(entry.draftId)}`
+              ? artistInterviewMemoryDraft(entry.artistId, entry.chatId, entry.draftId)
               : ''}
             {#if href}
               <a
