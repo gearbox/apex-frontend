@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { createInfiniteQuery, createQuery } from '@tanstack/svelte-query';
+  import { createInfiniteQuery, createQuery, useQueryClient } from '@tanstack/svelte-query';
+  import { onDestroy } from 'svelte';
+  import { page } from '$app/stores';
+  import { replaceState } from '$app/navigation';
   import type { components } from '$lib/api/types';
   import { goto } from '$app/navigation';
   import { currentUser } from '$lib/stores/auth';
@@ -11,8 +14,13 @@
     chatLimitReached,
     isChatFeatureOff,
   } from '$lib/queries/studioChat';
+  import { memoryDraftQueryOptions } from '$lib/queries/chatMemoryDrafts';
   import { ApiRequestError } from '$lib/api/errors';
   import { getInterviewComposer } from '$lib/studio/chat/interviewComposer.svelte';
+  import { getMemoryDraftFlow } from '$lib/studio/chat/chatMemoryDraftFlows.svelte';
+  import { clearVisibleMemoryDraft, setVisibleMemoryDraft } from '$lib/stores/visibleMemoryDraft';
+  import { componentSession } from '$lib/utils/sessionTracker';
+  import { isMemoryDraftUnavailable } from '$lib/studio/chat/chatErrors';
   import { artistInterview, artistInterviewNew } from '$lib/studio/paths';
   import { ROUTES } from '$lib/utils/routes';
   import WorkspaceTopBar from '$lib/components/layout/WorkspaceTopBar.svelte';
@@ -22,6 +30,8 @@
   import ChatActions from './ChatActions.svelte';
   import ChatThread from './ChatThread.svelte';
   import ChatComposerBox from './ChatComposerBox.svelte';
+  import ChatMemoryDraftSheet from './ChatMemoryDraftSheet.svelte';
+  import { addToast } from '$lib/stores/toasts';
   import * as m from '$paraglide/messages';
 
   let { artistId, chatId }: { artistId: string; chatId: string | null } = $props();
@@ -35,10 +45,16 @@
     enabled: Boolean(artistId),
   }));
   const userId = $derived($currentUser?.id ?? '');
+  const queryClient = useQueryClient();
+  const pageSession = componentSession();
   const composer = $derived(getInterviewComposer(userId, chatId ?? `new:${artistId}`));
   let chatData = $derived(chatId ? chat.data : undefined);
   let workspaceTitle = $derived(chatData?.title ?? m.studio_chat_new_title());
   let threadMessages = $state<components['schemas']['MessageOut'][]>([]);
+  let draftSheetOpen = $state(false);
+  let draftFlow = $state<ReturnType<typeof getMemoryDraftFlow> | null>(null);
+  let requestedVisibleDraftId = '';
+  let handledMemoryDraftParam = '';
   let chatNotFound = $derived(
     chat.error instanceof ApiRequestError &&
       chat.error.status_code === 404 &&
@@ -49,6 +65,68 @@
       (chats.isError && isChatFeatureOff(chats.error)),
   );
   let reachedLimit = $derived(chatLimitReached(chats.data?.pages, chats.hasNextPage));
+
+  $effect(() => {
+    const requestedDraftId = $page.url.searchParams.get('memory_draft');
+    if (!requestedDraftId) {
+      handledMemoryDraftParam = '';
+      return;
+    }
+    if (handledMemoryDraftParam === requestedDraftId) return;
+    handledMemoryDraftParam = requestedDraftId;
+    requestedVisibleDraftId = requestedDraftId;
+    setVisibleMemoryDraft(requestedDraftId);
+    const url = new URL($page.url);
+    url.searchParams.delete('memory_draft');
+    replaceState(url, $page.state);
+    if (!chatId || !userId) {
+      clearVisibleMemoryDraft(requestedDraftId);
+      return;
+    }
+    const session = pageSession.capture();
+    let opened = false;
+    void (async () => {
+      try {
+        const draft = await queryClient.fetchQuery({
+          ...memoryDraftQueryOptions(requestedDraftId),
+          staleTime: 0,
+        });
+        const ownerChat = await queryClient.fetchQuery(chatQueryOptions(draft.chat_id));
+        if (
+          !session.active ||
+          $page.params.id !== artistId ||
+          $page.params.chatId !== chatId ||
+          draft.chat_id !== chatId ||
+          ownerChat.artist_id !== artistId
+        )
+          return;
+        const flow = getMemoryDraftFlow(userId, {
+          messageId: draft.source_message_id,
+          chatId: draft.chat_id,
+          artistId,
+        });
+        flow.adoptDraft(draft);
+        draftFlow = flow;
+        draftSheetOpen = true;
+        opened = true;
+      } catch (error) {
+        if (session.active) {
+          addToast({
+            type: 'error',
+            message: isMemoryDraftUnavailable(error)
+              ? m.studio_chat_draft_unavailable()
+              : m.studio_chat_draft_load_error(),
+          });
+        }
+      } finally {
+        if (!opened) clearVisibleMemoryDraft(requestedDraftId);
+      }
+    })();
+  });
+
+  onDestroy(() => {
+    if (requestedVisibleDraftId) clearVisibleMemoryDraft(requestedVisibleDraftId);
+  });
 
   function deleted(): void {
     void goto(artistInterview(artistId));
@@ -143,7 +221,13 @@
     </aside>
     <section class="flex min-h-0 min-w-0 flex-1 flex-col">
       {#if chatData}
-        <ChatThread chatId={chatData.id} {artistId} {composer} bind:messages={threadMessages} />
+        <ChatThread
+          chatId={chatData.id}
+          {artistId}
+          artistName={artist.data?.name ?? m.activity_memory_draft_unknown_artist()}
+          {composer}
+          bind:messages={threadMessages}
+        />
       {:else}
         <div class="flex min-h-0 flex-1 items-center justify-center p-6 text-center">
           <p class="max-w-md text-sm text-text-muted">{m.studio_chat_empty()}</p>
@@ -152,4 +236,12 @@
       <ChatComposerBox {artistId} {chatId} chat={chatData} messages={threadMessages} />
     </section>
   </div>
+  {#if draftSheetOpen && draftFlow}
+    <ChatMemoryDraftSheet
+      flow={draftFlow}
+      {artistId}
+      mode="draft"
+      onclose={() => (draftSheetOpen = false)}
+    />
+  {/if}
 {/if}

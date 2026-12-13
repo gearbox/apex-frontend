@@ -302,6 +302,43 @@ describe('EventStreamService — chat event sink', () => {
   });
 });
 
+describe('EventStreamService — memory draft event sink', () => {
+  it('reconciles pending drafts on open, visibility and poll', async () => {
+    const memoryDraftSink = {
+      updated: vi.fn(),
+      reconcile: vi.fn().mockResolvedValue(undefined),
+      start: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const chatSink = {
+      delta: vi.fn(),
+      messageUpdated: vi.fn(),
+      reconcile: vi.fn().mockResolvedValue(undefined),
+      start: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const svc = new EventStreamService({
+      queryClient: new QueryClient(),
+      chatSink,
+      memoryDraftSink,
+    });
+    await svc.connect();
+    await vi.waitFor(() => expect(memoryDraftSink.reconcile).toHaveBeenCalledTimes(1));
+
+    const visibility = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(memoryDraftSink.reconcile).toHaveBeenCalledTimes(2);
+
+    (svc as unknown as { pollActiveRuns: () => void }).pollActiveRuns();
+    expect(memoryDraftSink.reconcile).toHaveBeenCalledTimes(3);
+
+    svc.dispose();
+    expect(memoryDraftSink.dispose).toHaveBeenCalledOnce();
+    if (visibility) Object.defineProperty(document, 'visibilityState', visibility);
+  });
+});
+
 describe('EventStreamService — auth/session isolation', () => {
   it('does not open EventSource when disconnect wins a deferred ticket request', async () => {
     authenticate('user-a');
@@ -1580,7 +1617,11 @@ describe('EventStreamService — finished studio runs', () => {
     });
   }
 
-  const recorded = () => activityStore.list('user-a').map((entry) => entry.runId);
+  const recorded = () =>
+    activityStore
+      .list('user-a')
+      .filter((entry) => entry.kind === 'studio_run')
+      .map((entry) => entry.runId);
   const flush = () => new Promise((resolve) => setTimeout(resolve, 20));
 
   it('the disconnected watcher refetches active Suno generations without a mounted panel', async () => {

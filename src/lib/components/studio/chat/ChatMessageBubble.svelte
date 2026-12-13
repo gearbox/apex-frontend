@@ -77,12 +77,13 @@
 </script>
 
 <article
+  id={'chat-message-' + message.id}
   class="max-w-[min(46rem,92%)] rounded-2xl px-4 py-3 {message.role === 'user'
     ? 'ml-auto bg-accent text-bg'
     : 'mr-auto border border-border bg-surface text-text'}"
 >
   {#if message.role === 'user'}
-    <p class="whitespace-pre-wrap break-words">{message.content}</p>
+    <p data-message-text class="whitespace-pre-wrap break-words">{message.content}</p>
   {:else if message.status === 'pending'}
     {#if streamView.text && !streamView.broken}
       <p class="whitespace-pre-wrap break-words">
@@ -105,7 +106,7 @@
       </span>
     {/if}
   {:else if message.status === 'complete'}
-    <p class="whitespace-pre-wrap break-words">{message.content}</p>
+    <p data-message-text class="whitespace-pre-wrap break-words">{message.content}</p>
     {#if message.truncated}<p class="mt-2 text-xs text-text-muted">
         {m.studio_chat_cut_short()}
       </p>{/if}
@@ -158,7 +159,6 @@
         {/if}
       </div>
     {/if}
-    {#if actions}<div class="mt-3 empty:hidden">{@render actions()}</div>{/if}
   {:else}
     <p class="whitespace-pre-wrap break-words">{replyFailureMessage(message.error_code)}</p>
     <p class="mt-2 text-xs font-semibold text-success">{m.studio_chat_refunded()}</p>
@@ -171,6 +171,11 @@
         {m.studio_chat_ask_again()}
       </button>
     {/if}
+  {/if}
+  {#if message.status === 'complete' && actions}
+    <div class="mt-3 flex {message.role === 'user' ? 'justify-end' : 'justify-start'}">
+      {@render actions()}
+    </div>
   {/if}
 </article>
 

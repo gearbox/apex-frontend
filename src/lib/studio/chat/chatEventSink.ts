@@ -28,6 +28,14 @@ export interface ChatEventSink {
   dispose(): void;
 }
 
+export const NOOP_CHAT_SINK: ChatEventSink = {
+  delta: () => undefined,
+  messageUpdated: () => undefined,
+  reconcile: () => Promise.resolve(),
+  start: () => undefined,
+  dispose: () => undefined,
+};
+
 interface PendingRead {
   firstSeenAt: number;
   attempts: number;

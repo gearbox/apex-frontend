@@ -21,8 +21,6 @@ export interface ActivitySunoGenerationEntry {
   at: string;
   read: boolean;
   generationId: string;
-  /** Keeps the legacy run activity shape safely readable by older consumers. */
-  runId?: undefined;
   status: 'succeeded' | 'failed';
   readySongs: number;
   trackId: string;
@@ -30,7 +28,21 @@ export interface ActivitySunoGenerationEntry {
   trackTitle: string;
 }
 
-export type ActivityEntry = ActivityRunEntry | ActivitySunoGenerationEntry;
+export interface ActivityMemoryDraftEntry {
+  id: string;
+  kind: 'memory_draft';
+  at: string;
+  read: boolean;
+  draftId: string;
+  chatId: string;
+  /** Empty when the chat could not be resolved; such notices render without a link. */
+  artistId: string;
+  artistName: string;
+  status: 'succeeded' | 'failed';
+}
+
+export type ActivityEntry =
+  ActivityRunEntry | ActivitySunoGenerationEntry | ActivityMemoryDraftEntry;
 
 export type ActivityAddResult = 'saved' | 'session_only' | 'duplicate';
 
@@ -79,28 +91,39 @@ function isActivityEntry(value: unknown): value is ActivityEntry {
     typeof entry.id === 'string' &&
     typeof entry.at === 'string' &&
     !Number.isNaN(Date.parse(entry.at)) &&
-    typeof entry.read === 'boolean' &&
-    typeof entry.trackId === 'string' &&
-    typeof entry.projectId === 'string' &&
-    typeof entry.trackTitle === 'string';
+    typeof entry.read === 'boolean';
   if (!common) return false;
-  if (entry.kind === 'studio_run') {
-    return (
-      typeof entry.runId === 'string' &&
-      (entry.runKind === 'plan' ||
-        entry.runKind === 'lyrics' ||
-        entry.runKind === 'revise_lyrics') &&
-      (entry.status === 'succeeded' || entry.status === 'failed' || entry.status === 'cancelled')
-    );
-  }
-  return (
-    entry.kind === 'suno_generation' &&
-    typeof entry.generationId === 'string' &&
-    (entry.status === 'succeeded' || entry.status === 'failed') &&
-    typeof entry.readySongs === 'number' &&
-    Number.isInteger(entry.readySongs) &&
-    entry.readySongs >= 0
-  );
+  const validators: Record<ActivityEntry['kind'], (item: Record<string, unknown>) => boolean> = {
+    studio_run: (item) =>
+      typeof item.runId === 'string' &&
+      (item.runKind === 'plan' || item.runKind === 'lyrics' || item.runKind === 'revise_lyrics') &&
+      (item.status === 'succeeded' || item.status === 'failed' || item.status === 'cancelled') &&
+      typeof item.trackId === 'string' &&
+      typeof item.projectId === 'string' &&
+      typeof item.trackTitle === 'string',
+    suno_generation: (item) =>
+      typeof item.generationId === 'string' &&
+      (item.status === 'succeeded' || item.status === 'failed') &&
+      typeof item.readySongs === 'number' &&
+      Number.isInteger(item.readySongs) &&
+      item.readySongs >= 0 &&
+      typeof item.trackId === 'string' &&
+      typeof item.projectId === 'string' &&
+      typeof item.trackTitle === 'string',
+    memory_draft: (item) =>
+      typeof item.draftId === 'string' &&
+      typeof item.chatId === 'string' &&
+      typeof item.artistId === 'string' &&
+      typeof item.artistName === 'string' &&
+      (item.status === 'succeeded' || item.status === 'failed'),
+  };
+  if (
+    entry.kind !== 'studio_run' &&
+    entry.kind !== 'suno_generation' &&
+    entry.kind !== 'memory_draft'
+  )
+    return false;
+  return validators[entry.kind](entry);
 }
 
 function parseEntries(raw: string | null): ActivityEntry[] {

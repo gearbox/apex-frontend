@@ -26,16 +26,8 @@ import {
   type AuthOperation,
 } from '$lib/stores/authLifecycle';
 import { parseApiError, AuthError } from '$lib/api/errors';
-import { songDraftStore } from '$lib/studio/songDraftStore';
-import { activityStore } from '$lib/activity/activityStore';
-import { clearRunFormsForUser } from '$lib/studio/runForms.svelte';
-import { clearInterviewComposersForUser } from '$lib/studio/chat/interviewComposer.svelte';
-import { clearChatStreamsForUser } from '$lib/studio/chat/chatStreams.svelte';
-import { clearAddAudioFlowsForUser } from '$lib/studio/addAudioFlow.svelte';
 import { clearSunoReturn } from '$lib/integrations/sunoReturn';
-import { clearSunoDownloadFlowsForUser } from '$lib/studio/sunoDownloadFlow.svelte';
-import { clearSunoGenerateFormsForUser } from '$lib/studio/sunoGenerateForm.svelte';
-import { clearSunoGenerationRevisions } from '$lib/queries/sunoGeneration';
+import { clearStudioSessionStateForUser } from '$lib/studio/sessionState';
 import { parseRateLimitHeaders, endpointKey } from '$lib/api/rateLimit';
 import { updateRateLimit } from '$lib/stores/rateLimit';
 import type { AcceptedDocument } from '$lib/api/legal';
@@ -399,15 +391,7 @@ export async function logout(): Promise<void> {
   clearSunoReturn();
   const userId = getCurrentUser()?.id;
   if (userId) {
-    songDraftStore.clearUser(userId);
-    activityStore.clear(userId);
-    clearRunFormsForUser(userId);
-    clearInterviewComposersForUser(userId);
-    clearChatStreamsForUser(userId);
-    clearAddAudioFlowsForUser(userId);
-    clearSunoDownloadFlowsForUser(userId);
-    clearSunoGenerateFormsForUser(userId);
-    clearSunoGenerationRevisions();
+    clearStudioSessionStateForUser(userId);
   }
   // Local async work dies before the slower push/logout best-effort operations begin.
   beginAuthTransition();
@@ -436,15 +420,7 @@ export async function logout(): Promise<void> {
   // An open editor can write its draft again while sign-out is in flight, e.g. when the app is
   // hidden. A user who has signed back in meanwhile keeps theirs.
   if (userId && getCurrentUser()?.id !== userId) {
-    songDraftStore.clearUser(userId);
-    activityStore.clear(userId);
-    clearRunFormsForUser(userId);
-    clearInterviewComposersForUser(userId);
-    clearChatStreamsForUser(userId);
-    clearAddAudioFlowsForUser(userId);
-    clearSunoDownloadFlowsForUser(userId);
-    clearSunoGenerateFormsForUser(userId);
-    clearSunoGenerationRevisions();
+    clearStudioSessionStateForUser(userId);
   }
 }
 

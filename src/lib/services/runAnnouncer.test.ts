@@ -60,7 +60,7 @@ describe('run terminal announcements', () => {
     await announceTerminalRun({ ...run, finished_at: '2026-11-20T10:00:00Z' }, deps);
     await announceTerminalRun({ ...run, id: 'run-2', finished_at: null }, deps);
 
-    const entries = deps.activity.list('user-1');
+    const entries = deps.activity.list('user-1').filter((entry) => entry.kind === 'studio_run');
     expect(entries.find((entry) => entry.runId === 'run-1')?.at).toBe('2026-11-20T10:00:00Z');
     expect(
       Date.now() - Date.parse(entries.find((entry) => entry.runId === 'run-2')!.at),

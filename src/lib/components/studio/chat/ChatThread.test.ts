@@ -19,6 +19,7 @@ import {
 } from '$lib/studio/chat/interviewComposer.svelte';
 import ChatThread from './ChatThread.svelte';
 import ChatThreadRecoveryHarness from './ChatThreadRecoveryHarness.svelte';
+import * as m from '$paraglide/messages';
 
 async function mountPendingThread(chatId: string, userId: string) {
   const user = makeUserProfile({ id: userId });
@@ -108,6 +109,58 @@ afterEach(() => {
 });
 
 describe('ChatThread', () => {
+  it('offers one message actions button on complete messages only', async () => {
+    const user = makeUserProfile({ id: 'chat-actions-user' });
+    setAuth(
+      { accessToken: 'a', refreshToken: 'r', expiresAt: 'later', contentCookieExpiresAt: 'later' },
+      user,
+    );
+    const items = [
+      makeChatMessage({ id: 'action-user', chat_id: 'chat-actions', position: 1, role: 'user' }),
+      makeChatMessage({
+        id: 'action-artist',
+        chat_id: 'chat-actions',
+        position: 2,
+        role: 'artist',
+      }),
+      makeChatMessage({
+        id: 'action-pending',
+        chat_id: 'chat-actions',
+        position: 3,
+        role: 'artist',
+        status: 'pending',
+        content: '',
+        finished_at: null,
+      }),
+      makeChatMessage({
+        id: 'action-failed',
+        chat_id: 'chat-actions',
+        position: 4,
+        role: 'artist',
+        status: 'failed',
+        content: '',
+      }),
+    ];
+    server.use(
+      http.get(`${BASE}/v1/studio/chats/chat-actions/messages`, () =>
+        HttpResponse.json({ items, limit: 30, has_more: false, next_cursor: null }),
+      ),
+    );
+    render(QueryHarness, {
+      props: {
+        component: ChatThread as Component<object>,
+        componentProps: {
+          chatId: 'chat-actions',
+          artistId: 'artist-1',
+          composer: getInterviewComposer(user.id, 'chat-actions'),
+        },
+        client: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+      },
+    });
+    const actions = await screen.findAllByRole('button', { name: m.studio_chat_message_actions() });
+    expect(actions).toHaveLength(2);
+  });
+
   it('renders early stream frames after the pending message arrives in the cache', async () => {
     const user = makeUserProfile({ id: 'chat-thread-user' });
     setAuth(

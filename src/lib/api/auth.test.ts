@@ -45,6 +45,7 @@ import { activityStore } from '$lib/activity/activityStore';
 import { getRunForms } from '$lib/studio/runForms.svelte';
 import { getInterviewComposer } from '$lib/studio/chat/interviewComposer.svelte';
 import { getChatStreams } from '$lib/studio/chat/chatStreams.svelte';
+import { findFlow, getMemoryDraftFlow } from '$lib/studio/chat/chatMemoryDraftFlows.svelte';
 import { getSunoDownloadFlow } from '$lib/studio/sunoDownloadFlow.svelte';
 import { getSunoGenerateForm } from '$lib/studio/sunoGenerateForm.svelte';
 import { upsertGenerationFromEvent } from '$lib/queries/sunoGeneration';
@@ -795,6 +796,11 @@ describe('logout()', () => {
       },
       profile,
     );
+    getMemoryDraftFlow(profile.id, {
+      messageId: 'logout-message',
+      chatId: 'logout-chat',
+      artistId: 'logout-artist',
+    });
     const saveDraft = (trackId: string) =>
       songDraftStore.save(profile.id, trackId, {
         savedAt: new Date().toISOString(),
@@ -813,6 +819,7 @@ describe('logout()', () => {
     await logout();
 
     expect(songDraftStore.list(profile.id)).toEqual([]);
+    expect(findFlow(profile.id, 'logout-message')).toBeUndefined();
   });
 
   it('logout clears activity and run forms', async () => {

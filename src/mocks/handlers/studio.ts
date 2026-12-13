@@ -26,6 +26,7 @@ import { makeAudioMediaObject } from '../factories/media';
 import { MOCK_BASE_URL as BASE } from '../config';
 import { sectionDisplayName } from '$lib/studio/sections';
 import { optionsFromPlan, toWirePlanOptions } from '$lib/studio/sunoOptions';
+import { getMockChat, getMockMemoryDraft } from './chat';
 
 type ArtistCreate = components['schemas']['ArtistCreate'];
 type ArtistPatch = components['schemas']['ArtistPatch'];
@@ -1458,6 +1459,24 @@ export const studioHandlers = [
       return apiError(409, 'memory_limit_reached', 'The active memory limit has been reached.');
     }
     const body = (await request.json()) as MemoryCreate;
+    if (body.from_draft_id) {
+      const draft = getMockMemoryDraft(body.from_draft_id);
+      let issueCode = '';
+      if (!draft) issueCode = 'draft_not_found';
+      else if (draft.status !== 'complete') issueCode = 'draft_not_complete';
+      else if (getMockChat(draft.chat_id)?.artist_id !== artistId) issueCode = 'draft_other_artist';
+      if (issueCode) {
+        return HttpResponse.json(
+          {
+            error: 'document_invalid',
+            message: 'The memory draft cannot be linked.',
+            status_code: 422,
+            detail: { issues: [{ path: 'from_draft_id', code: issueCode }] },
+          },
+          { status: 422 },
+        );
+      }
+    }
     const now = new Date().toISOString();
     const memory = makeMemory({
       ...body,
@@ -1468,7 +1487,7 @@ export const studioHandlers = [
       imagery: body.imagery ?? [],
       salience: body.salience ?? 3,
       status: 'active',
-      origin: 'user',
+      origin: body.from_draft_id ? 'chat' : 'user',
       created_at: now,
       updated_at: now,
     });

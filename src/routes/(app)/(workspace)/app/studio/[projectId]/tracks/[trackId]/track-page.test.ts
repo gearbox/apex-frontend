@@ -48,19 +48,20 @@ import { goto } from '$app/navigation';
 import TrackPage from './+page.svelte';
 import TrackPageLayoutHarness from './TrackPageLayoutHarness.svelte';
 import { makeProjectProfile } from '../../../../../../../../mocks/factories/studio';
-function pageValue(trackId: string) {
+function pageValue(trackId: string, composePlan = false) {
+  const url = new URL(`http://localhost/app/studio/p/tracks/${trackId}`);
+  if (composePlan) url.searchParams.set('compose', 'plan');
   return {
     params: { projectId: 'p', trackId },
-    url: new URL(`http://localhost/app/studio/p/tracks/${trackId}`),
+    url,
     route: { id: '/(app)/(workspace)/app/studio/[projectId]/tracks/[trackId]' },
   };
 }
-function show() {
-  server.use(
-    http.get(`${BASE}/v1/studio/tracks/:trackId/runs`, () =>
-      HttpResponse.json({ items: [], limit: 10, has_more: false, next_cursor: null }),
-    ),
-  );
+function show(
+  runsResponse: () => Response = () =>
+    HttpResponse.json({ items: [], limit: 10, has_more: false, next_cursor: null }),
+) {
+  server.use(http.get(`${BASE}/v1/studio/tracks/:trackId/runs`, runsResponse));
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, retryDelay: 0 }, mutations: { retry: false } },
   });
@@ -1403,6 +1404,75 @@ describe('planner runs on the track page', () => {
       client.clear();
       restoreMediaStubs();
     }
+  });
+
+  it('?compose=plan opens the plan sheet', async () => {
+    state.setPage?.(pageValue('t', true));
+    const client = show();
+
+    expect(await screen.findByRole('heading', { name: 'Plan with AI' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Plan' }).getAttribute('aria-pressed')).toBe('true');
+    client.clear();
+  });
+
+  it('?compose=plan toasts while a run is active', async () => {
+    state.setPage?.(pageValue('t', true));
+    server.use(
+      http.get(`${BASE}/v1/studio/runs/active-compose-run`, () =>
+        HttpResponse.json(makeRun({ id: 'active-compose-run', track_id: 't', status: 'running' })),
+      ),
+    );
+    const client = show(() =>
+      runsPage([makeRun({ id: 'active-compose-run', track_id: 't', status: 'running' })]),
+    );
+
+    await waitFor(() => expect(get(toasts)).toHaveLength(1));
+    expect(get(toasts)[0]).toMatchObject({
+      type: 'info',
+      message: 'A run is in progress. Your brief is waiting under AI.',
+    });
+    expect(screen.queryByRole('heading', { name: 'Plan with AI' })).toBeNull();
+    client.clear();
+  });
+
+  it('?compose=plan toasts when runs are off', async () => {
+    state.setPage?.(pageValue('t', true));
+    const client = show(() =>
+      HttpResponse.json(
+        { error: 'not_found', message: 'Unavailable', status_code: 404 },
+        { status: 404 },
+      ),
+    );
+
+    await waitFor(() => expect(get(toasts)).toHaveLength(1));
+    expect(get(toasts)[0]).toMatchObject({
+      type: 'info',
+      message: "AI runs aren't available right now. Your brief is kept for this session.",
+    });
+    expect(screen.queryByRole('heading', { name: 'Plan with AI' })).toBeNull();
+    client.clear();
+  });
+
+  it('compose state does not carry to another track', async () => {
+    const trackB = makeTrackDetail({
+      id: 'track-b-compose',
+      library_project_id: 'p',
+      title: 'Second song',
+    });
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/${trackB.id}`, () => HttpResponse.json(trackB)),
+      http.get(`${BASE}/v1/studio/tracks/${trackB.id}/runs`, () => runsPage([])),
+    );
+    const client = show();
+    await screen.findByRole('heading', { name: 'Song' });
+    await screen.findByRole('button', { name: 'AI' });
+    state.setPage?.(pageValue('t', true));
+    expect(await screen.findByRole('heading', { name: 'Plan with AI' })).toBeTruthy();
+
+    state.setPage?.(pageValue(trackB.id));
+    expect(await screen.findByRole('heading', { name: 'Second song' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Plan with AI' })).toBeNull();
+    client.clear();
   });
 });
 

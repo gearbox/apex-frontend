@@ -259,7 +259,7 @@ export function buildRunRequest(
   const common = { memory_ids: [...form.memoryIds], auto_fill: form.autoFill };
   if (kind === 'plan') {
     const planForm = form as PlanRunForm;
-    if (!planForm.brief.trim() || Array.from(planForm.brief).length > 4000)
+    if (!planForm.brief.trim() || Array.from(planForm.brief).length > STUDIO_LIMITS.runBrief)
       throw new RunFormValidationError('brief');
     return {
       kind,
@@ -271,7 +271,8 @@ export function buildRunRequest(
   if (kind === 'lyrics') {
     const lyricsForm = form as LyricsRunForm;
     if (!context.planVersionId) throw new RunFormValidationError('plan_version_id');
-    if (Array.from(lyricsForm.brief).length > 4000) throw new RunFormValidationError('brief');
+    if (Array.from(lyricsForm.brief).length > STUDIO_LIMITS.runBrief)
+      throw new RunFormValidationError('brief');
     const lineSyllables = syllableRange(lyricsForm.minSyllables, lyricsForm.maxSyllables);
     return {
       kind,

@@ -36,6 +36,7 @@ import {
   isSunoGenerationUpdatedPayload,
   isStudioChatDeltaPayload,
   isStudioChatMessageUpdatedPayload,
+  isStudioMemoryDraftUpdatedPayload,
   type JobStatusPayload,
   type JobProgressPayload,
   type BalanceUpdatedPayload,
@@ -64,8 +65,19 @@ import {
 } from '$lib/queries/sunoGeneration';
 import { announceSunoGenerationForApp } from '$lib/services/sunoGenerationAnnouncer';
 import { onSunoGenerationFinished } from '$lib/studio/sunoGenerationTransitions';
-import { createChatEventSink, type ChatEventSink } from '$lib/studio/chat/chatEventSink';
+import {
+  createChatEventSink,
+  NOOP_CHAT_SINK,
+  type ChatEventSink,
+} from '$lib/studio/chat/chatEventSink';
 import { getChatStreams } from '$lib/studio/chat/chatStreams.svelte';
+import {
+  createMemoryDraftEventSink,
+  NOOP_MEMORY_DRAFT_SINK,
+  type MemoryDraftEventSink,
+} from '$lib/studio/chat/memoryDraftEventSink';
+import { onMemoryDraftFinished } from '$lib/studio/chat/memoryDraftTransitions';
+import { announceMemoryDraftForApp } from '$lib/services/memoryDraftAnnouncer';
 import { get } from 'svelte/store';
 import { getCurrentUser } from '$lib/stores/auth';
 import { getAuthEpoch, isAuthEpochCurrent } from '$lib/stores/authLifecycle';
@@ -75,6 +87,7 @@ interface EventStreamServiceOptions {
   /** Required by the app layout. Optional only for existing isolated service tests. */
   userId?: string;
   chatSink?: ChatEventSink;
+  memoryDraftSink?: MemoryDraftEventSink;
 }
 
 interface ConnectionIdentity {
@@ -112,15 +125,18 @@ export class EventStreamService {
   private activeRunPoll: ReturnType<typeof setInterval> | null = null;
   private readonly stopAnnouncingRuns: () => void;
   private readonly stopAnnouncingSunoGenerations: () => void;
+  private readonly stopAnnouncingMemoryDrafts: () => void;
   private readonly stopWatchingStatus: () => void;
   private readonly userId: string | null;
   private readonly chatSink: ChatEventSink;
+  private readonly memoryDraftSink: MemoryDraftEventSink;
   private readonly onVisibilityChange = (): void => {
     if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
       if (this.userId !== null && getCurrentUser()?.id !== this.userId) return;
       void refetchActiveRuns(this.queryClient);
       void refetchActiveSunoGenerations(this.queryClient);
       void this.chatSink.reconcile('visible');
+      void this.memoryDraftSink.reconcile();
     }
   };
 
@@ -134,14 +150,14 @@ export class EventStreamService {
             queryClient: this.queryClient,
             streams: getChatStreams(this.userId),
           })
-        : {
-            delta: () => undefined,
-            messageUpdated: () => undefined,
-            reconcile: async () => undefined,
-            start: () => undefined,
-            dispose: () => undefined,
-          });
+        : NOOP_CHAT_SINK);
     this.chatSink.start();
+    this.memoryDraftSink =
+      options.memoryDraftSink ??
+      (this.userId
+        ? createMemoryDraftEventSink({ queryClient: this.queryClient, userId: this.userId })
+        : NOOP_MEMORY_DRAFT_SINK);
+    this.memoryDraftSink.start();
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', this.onVisibilityChange);
     }
@@ -154,6 +170,9 @@ export class EventStreamService {
       void announceSunoGenerationForApp(generation, this.queryClient, this.userId).catch(
         () => undefined,
       );
+    });
+    this.stopAnnouncingMemoryDrafts = onMemoryDraftFinished((draft) => {
+      void announceMemoryDraftForApp(draft, this.queryClient, this.userId).catch(() => undefined);
     });
     this.stopWatchingStatus = eventStreamStatus.subscribe((status) => {
       if (status === 'connected') this.stopActiveRunPoll();
@@ -195,9 +214,11 @@ export class EventStreamService {
     this.disposed = true;
     this.stopAnnouncingRuns();
     this.stopAnnouncingSunoGenerations();
+    this.stopAnnouncingMemoryDrafts();
     this.stopWatchingStatus();
     this.stopActiveRunPoll();
     this.chatSink.dispose();
+    this.memoryDraftSink.dispose();
     this.disconnect();
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.onVisibilityChange);
@@ -225,6 +246,7 @@ export class EventStreamService {
     if (this.userId !== null && getCurrentUser()?.id !== this.userId) return;
     void refetchActiveRuns(this.queryClient);
     void refetchActiveSunoGenerations(this.queryClient);
+    void this.memoryDraftSink.reconcile();
   }
 
   private beginConnection(): ConnectionIdentity {
@@ -292,6 +314,7 @@ export class EventStreamService {
       void refetchActiveRuns(this.queryClient);
       void refetchActiveSunoGenerations(this.queryClient);
       void this.chatSink.reconcile('connected');
+      void this.memoryDraftSink.reconcile();
     };
 
     es.onerror = () => {
@@ -351,6 +374,10 @@ export class EventStreamService {
 
     es.addEventListener(SSE_EVENTS.STUDIO_CHAT_MESSAGE_UPDATED, (e: MessageEvent) => {
       if (this.isCurrent(connection)) this.handleStudioChatMessageUpdated(e, connection);
+    });
+
+    es.addEventListener(SSE_EVENTS.STUDIO_MEMORY_DRAFT_UPDATED, (e: MessageEvent) => {
+      if (this.isCurrent(connection)) this.handleMemoryDraftUpdated(e, connection);
     });
 
     this.eventSource = es;
@@ -684,6 +711,17 @@ export class EventStreamService {
       }
     } catch {
       // Malformed event — ignore.
+    }
+  }
+
+  private handleMemoryDraftUpdated(e: MessageEvent, connection: ConnectionIdentity): void {
+    try {
+      const data: unknown = JSON.parse(e.data);
+      if (isStudioMemoryDraftUpdatedPayload(data) && this.isCurrent(connection)) {
+        this.memoryDraftSink.updated(data);
+      }
+    } catch {
+      // Malformed event — pending drafts are recovered by the next reconciliation.
     }
   }
 

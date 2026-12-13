@@ -18,6 +18,8 @@ export const artistInterview = (id: string) =>
 export const artistInterviewNew = (id: string) => `${artistInterview(id)}/new`;
 export const artistInterviewChat = (id: string, chatId: string) =>
   `${artistInterview(id)}/${encodeURIComponent(chatId)}`;
+export const artistInterviewMemoryDraft = (artistId: string, chatId: string, draftId: string) =>
+  `${artistInterviewChat(artistId, chatId)}?memory_draft=${encodeURIComponent(draftId)}`;
 
 export function workspaceBack(
   routeId: string | null | undefined,

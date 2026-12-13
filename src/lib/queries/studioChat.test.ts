@@ -4,10 +4,20 @@ import { http, HttpResponse } from 'msw';
 import type { components } from '$lib/api/types';
 import { ApiRequestError } from '$lib/api/errors';
 import { clearAllChatStreamsForTesting, getChatStreams } from '$lib/studio/chat/chatStreams.svelte';
-import { makeChat, makeChatMessage, makeSendOut } from '../../mocks/factories/chat';
+import {
+  makeChat,
+  makeChatMemoryDraft,
+  makeChatMessage,
+  makeSendOut,
+} from '../../mocks/factories/chat';
 import { server } from '../../mocks/server';
 import { MOCK_BASE_URL as BASE } from '../../mocks/config';
 import { studioKeys, studioScopes } from './studio';
+import {
+  clearAllMemoryDraftFlowsForTesting,
+  findFlow,
+  getMemoryDraftFlow,
+} from '$lib/studio/chat/chatMemoryDraftFlows.svelte';
 import {
   applyMessage,
   chatLimitReached,
@@ -85,6 +95,7 @@ function emptyMessagePage(): TestMessagePage {
 afterEach(() => {
   vi.restoreAllMocks();
   clearAllChatStreamsForTesting();
+  clearAllMemoryDraftFlowsForTesting();
 });
 
 describe('studio chat queries and cache', () => {
@@ -455,6 +466,13 @@ describe('studio chat queries and cache', () => {
     });
     qc.setQueryData(studioKeys.chatMessages(chat.id), messagePages([[userMessage, artistMessage]]));
     qc.setQueryData(studioKeys.chatMessage(artistMessage.id), artistMessage);
+    const chatDraft = makeChatMemoryDraft({ id: 'draft-delete', chat_id: chat.id });
+    qc.setQueryData(studioKeys.memoryDraft(chatDraft.id), chatDraft);
+    getMemoryDraftFlow('u', {
+      messageId: userMessage.id,
+      chatId: chat.id,
+      artistId: chat.artist_id,
+    });
     getChatStreams('u').delta({
       chat_id: chat.id,
       message_id: artistMessage.id,
@@ -472,6 +490,8 @@ describe('studio chat queries and cache', () => {
     expect(qc.getQueryData(studioKeys.chat(chat.id))).toBeUndefined();
     expect(qc.getQueryData(studioKeys.chatMessages(chat.id))).toBeUndefined();
     expect(qc.getQueryData(studioKeys.chatMessage(artistMessage.id))).toBeUndefined();
+    expect(qc.getQueryData(studioKeys.memoryDraft(chatDraft.id))).toBeUndefined();
+    expect(findFlow('u', userMessage.id)).toBeUndefined();
     expect(
       qc.getQueryData<{ pages: Array<{ items: unknown[] }> }>(studioKeys.chats(chat.artist_id))
         ?.pages[0]?.items,

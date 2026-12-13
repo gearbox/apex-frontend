@@ -8,6 +8,7 @@
   import { replyFailureMessage } from '$lib/studio/chat/chatErrors';
   import type { InterviewComposer } from '$lib/studio/chat/interviewComposer.svelte';
   import ChatMessageBubble from './ChatMessageBubble.svelte';
+  import ChatMessageActions from './ChatMessageActions.svelte';
   import Spinner from '$lib/components/ui/Spinner.svelte';
   import * as m from '$paraglide/messages';
 
@@ -15,11 +16,13 @@
   let {
     chatId,
     artistId,
+    artistName = '',
     composer,
     messages = $bindable<Message[]>([]),
   }: {
     chatId: string;
     artistId: string;
+    artistName?: string;
     composer: InterviewComposer;
     messages?: Message[];
   } = $props();
@@ -158,6 +161,14 @@
       <div role="log" aria-live="off" class="mx-auto flex max-w-3xl flex-col gap-3">
         {#if streams}
           {#each messages as message, index (message.id)}
+            {#snippet messageActions()}
+              <ChatMessageActions
+                {message}
+                {artistId}
+                artistName={artistName || m.activity_memory_draft_unknown_artist()}
+                textRootId={'chat-message-' + message.id}
+              />
+            {/snippet}
             <ChatMessageBubble
               {message}
               {artistId}
@@ -168,6 +179,7 @@
                 : ''}
               {composer}
               {streams}
+              actions={message.status === 'complete' ? messageActions : undefined}
             />
           {/each}
         {/if}

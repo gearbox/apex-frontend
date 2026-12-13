@@ -176,7 +176,12 @@ describe('a finished result', () => {
       // The same listener does record a run that finishes now, so the empty list means something.
       notifyRunFinished({ id: 'run-live', track_id: 't', kind: 'plan', status: 'succeeded' });
       await waitFor(() =>
-        expect(activityStore.list('user-1').map((entry) => entry.runId)).toEqual(['run-live']),
+        expect(
+          activityStore
+            .list('user-1')
+            .filter((entry) => entry.kind === 'studio_run')
+            .map((entry) => entry.runId),
+        ).toEqual(['run-live']),
       );
     } finally {
       service.dispose();

@@ -10,6 +10,19 @@ export function isNotEnoughTokens(error: unknown): boolean {
   return apiError(error)?.status_code === 402;
 }
 
+export function isDraftInProgress(error: unknown): boolean {
+  const api = apiError(error);
+  return api?.status_code === 409 && api.error === 'memory_draft_in_progress';
+}
+
+export function isMemoryDraftUnavailable(error: unknown): boolean {
+  const api = apiError(error);
+  return (
+    api?.status_code === 404 &&
+    (api.error === 'memory_draft_not_found' || api.error === 'chat_not_found')
+  );
+}
+
 function issueCode(error: ApiRequestError, path: string): string | undefined {
   const detail = error.detail;
   if (!detail || typeof detail !== 'object' || !('issues' in detail)) return undefined;
@@ -59,6 +72,53 @@ export function chatDeleteError(error: unknown): string {
   const api = apiError(error);
   if (api?.status_code === 409 && api.error === 'chat_busy') return m.studio_chat_busy();
   return m.studio_chat_delete_error();
+}
+
+export const DRAFT_LINK_ISSUES = [
+  'draft_not_found',
+  'draft_not_complete',
+  'draft_other_artist',
+] as const;
+
+export function memoryDraftRequestError(error: unknown): string {
+  if (error == null || isHandledGlobally(error)) return '';
+  const api = apiError(error);
+  if (!api) return m.studio_chat_draft_error();
+  if (api.status_code === 402) return m.studio_chat_not_enough_tokens();
+  if (api.status_code === 429 && api.error === 'chat_rate_limited')
+    return m.studio_chat_rate_limited();
+  if (api.status_code === 409 && api.error === 'memory_draft_in_progress')
+    return m.studio_chat_draft_in_progress();
+  if (api.status_code === 422 && api.error === 'message_not_complete')
+    return m.studio_chat_message_not_complete();
+  if (
+    api.status_code === 404 &&
+    (api.error === 'message_not_found' || api.error === 'chat_not_found')
+  )
+    return m.studio_chat_deleted();
+  return m.studio_chat_draft_error();
+}
+
+export function memoryDraftFailureMessage(code: string | null): string {
+  return code === 'memory_draft_invalid'
+    ? m.studio_chat_draft_failed_invalid()
+    : replyFailureMessage(code);
+}
+
+export function isDraftLinkError(error: unknown): boolean {
+  const api = apiError(error);
+  if (api?.status_code !== 422 || api.error !== 'document_invalid') return false;
+  const detail = api.detail;
+  if (!detail || typeof detail !== 'object' || !('issues' in detail)) return false;
+  const issues = (detail as { issues?: unknown }).issues;
+  if (!Array.isArray(issues)) return false;
+  return issues.some(
+    (issue) =>
+      issue &&
+      typeof issue === 'object' &&
+      (issue as { path?: unknown }).path === 'from_draft_id' &&
+      (DRAFT_LINK_ISSUES as readonly unknown[]).includes((issue as { code?: unknown }).code),
+  );
 }
 
 export function chatRenameError(error: unknown): string {
