@@ -143,8 +143,11 @@ export class ChatMemoryDraftFlow {
     this.phase = 'requesting';
   }
 
+  /** Remembers a frame for this message only between our POST being sent and its response. */
   noteAnnouncedDraft(draftId: string): void {
-    if (this.phase === 'requesting' && this.draftId === null) this.announcedDraftId = draftId;
+    if (this.requestPromise !== null && this.phase === 'requesting' && this.draftId === null) {
+      this.announcedDraftId = draftId;
+    }
   }
 
   dropLink(): void {

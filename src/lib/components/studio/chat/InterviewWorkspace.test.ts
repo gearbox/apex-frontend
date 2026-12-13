@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { QueryClient } from '@tanstack/svelte-query';
 import { http, HttpResponse } from 'msw';
 import type { Component } from 'svelte';
@@ -69,6 +69,7 @@ function mountDeepLink(
   chat: ReturnType<typeof makeChat>,
   messages: ReturnType<typeof makeChatMessage>[],
   drafts: ReturnType<typeof makeChatMemoryDraft>[],
+  draftReadFailure?: { error: string; message: string; status_code: number },
 ): void {
   setAuth(
     { accessToken: 'a', refreshToken: 'r', expiresAt: 'later', contentCookieExpiresAt: 'later' },
@@ -86,6 +87,9 @@ function mountDeepLink(
       HttpResponse.json({ items: messages, limit: 30, has_more: false, next_cursor: null }),
     ),
     http.get(`${BASE}/v1/studio/memory-drafts/:draftId`, ({ params }) => {
+      if (draftReadFailure) {
+        return HttpResponse.json(draftReadFailure, { status: draftReadFailure.status_code });
+      }
       const draft = drafts.find((item) => item.id === params.draftId);
       return draft ? HttpResponse.json(draft) : HttpResponse.json({}, { status: 404 });
     }),
@@ -95,7 +99,7 @@ function mountDeepLink(
       component: InterviewWorkspace as Component<object>,
       componentProps: { artistId: chat.artist_id, chatId: chat.id },
       client: new QueryClient({
-        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+        defaultOptions: { queries: { retry: false, retryDelay: 1 }, mutations: { retry: false } },
       }),
     },
   });
@@ -292,6 +296,28 @@ describe('InterviewWorkspace', () => {
 
     expect(await screen.findByLabelText('What happened?')).toBeTruthy();
     expect(get(toasts)).toHaveLength(0);
+  });
+
+  it('a 503 while opening a deep link shows the load-error toast, not unavailable', async () => {
+    const user = makeUserProfile({ id: 'workspace-memory-link-error-user' });
+    const chat = makeChat({
+      id: 'workspace-memory-link-error-chat',
+      artist_id: 'artist-workspace',
+    });
+    const draftId = 'workspace-memory-link-error-draft';
+    setPageChatId(chat.id, draftId);
+    mountDeepLink(user, chat, [], [], {
+      error: 'server_error',
+      message: 'Draft service down',
+      status_code: 503,
+    });
+
+    await waitFor(() => expect(get(toasts)).toHaveLength(1), { timeout: 5000 });
+    expect(get(toasts)[0]).toMatchObject({
+      type: 'error',
+      message: "Couldn't load the draft. Try again.",
+    });
+    expect(get(toasts)[0]?.message).not.toBe('This draft is no longer available.');
   });
 
   it('deep link to a saved flow keeps it saved', async () => {

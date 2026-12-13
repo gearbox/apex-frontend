@@ -20,6 +20,7 @@
     DRAFT_LINK_ISSUES,
     memoryDraftFailureMessage,
     memoryDraftRequestError,
+    isMemoryDraftUnavailable,
   } from '$lib/studio/chat/chatErrors';
   import { memorySaveError, validationIssues } from '$lib/studio/formErrors';
   import { setVisibleMemoryDraft, clearVisibleMemoryDraft } from '$lib/stores/visibleMemoryDraft';
@@ -74,11 +75,7 @@
         ),
     ),
   );
-  let draftUnavailable = $derived(
-    draftQuery.error instanceof ApiRequestError &&
-      draftQuery.error.status_code === 404 &&
-      draftQuery.error.error === 'memory_draft_not_found',
-  );
+  let draftUnavailable = $derived(isMemoryDraftUnavailable(draftQuery.error));
 
   $effect(() => {
     if (message) recoveredMessage = message;
@@ -180,6 +177,19 @@
   });
 </script>
 
+{#snippet draftReadNotice()}
+  {#if draftQuery.isError && !draftUnavailable}
+    <p class="text-sm text-warning" role="alert">
+      {m.studio_chat_draft_load_error()}
+      <button
+        type="button"
+        class="ml-2 font-semibold underline"
+        onclick={() => void draftQuery.refetch()}>{m.common_retry()}</button
+      >
+    </p>
+  {/if}
+{/snippet}
+
 <Sheet ariaLabel={m.studio_chat_save_memory()} {onclose} panelClass="max-w-2xl">
   <div class="mb-4 flex items-center justify-between gap-3">
     <h2 class="font-display text-xl font-semibold">{m.studio_chat_save_memory()}</h2>
@@ -239,6 +249,7 @@
     </div>
   {:else if flow.phase === 'drafting'}
     <div class="space-y-3">
+      {@render draftReadNotice()}
       <div class="flex items-center gap-3" role="status">
         <Spinner size="sm" label={m.studio_chat_drafting()} /><span>{m.studio_chat_drafting()}</span
         >
@@ -260,11 +271,14 @@
         >{/if}
       <div class="flex flex-wrap gap-2">
         {#if draftQuery.data?.status === 'failed'}
-          <button
-            type="button"
-            class="rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-bg"
-            onclick={() => flow.newAttempt()}>{m.studio_chat_draft_again()}</button
-          >
+          <div class="flex flex-col items-start gap-1">
+            <button
+              type="button"
+              class="rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-bg"
+              onclick={() => flow.newAttempt()}>{m.studio_chat_draft_again()}</button
+            >
+            <p class="text-xs text-text-muted">{m.studio_chat_save_memory_hint()}</p>
+          </div>
         {:else if requestError}
           <button
             type="button"
@@ -280,14 +294,7 @@
       </div>
     </div>
   {:else if (flow.phase === 'form' || flow.phase === 'saving') && currentForm}
-    {#if draftQuery.isRefetchError}<p class="mb-3 text-sm text-warning" role="status">
-        {m.studio_chat_draft_error()}
-        <button
-          type="button"
-          class="ml-2 font-semibold underline"
-          onclick={() => void draftQuery.refetch()}>{m.common_retry()}</button
-        >
-      </p>{/if}
+    {@render draftReadNotice()}
     <MemoryForm
       draft={currentForm}
       heading={m.studio_chat_save_memory()}

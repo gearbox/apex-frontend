@@ -15,6 +15,14 @@ export function isDraftInProgress(error: unknown): boolean {
   return api?.status_code === 409 && api.error === 'memory_draft_in_progress';
 }
 
+export function isMemoryDraftUnavailable(error: unknown): boolean {
+  const api = apiError(error);
+  return (
+    api?.status_code === 404 &&
+    (api.error === 'memory_draft_not_found' || api.error === 'chat_not_found')
+  );
+}
+
 function issueCode(error: ApiRequestError, path: string): string | undefined {
   const detail = error.detail;
   if (!detail || typeof detail !== 'object' || !('issues' in detail)) return undefined;

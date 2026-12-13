@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { ApiRequestError } from '$lib/api/errors';
-import { chatDeleteError, chatRenameError, chatSendError, replyFailureMessage } from './chatErrors';
+import {
+  chatDeleteError,
+  chatRenameError,
+  chatSendError,
+  isMemoryDraftUnavailable,
+  replyFailureMessage,
+} from './chatErrors';
 
 function api(error: string, status_code: number, issues?: Array<{ path: string; code: string }>) {
   return new ApiRequestError({
@@ -12,6 +18,16 @@ function api(error: string, status_code: number, issues?: Array<{ path: string; 
 }
 
 describe('chat error copy', () => {
+  it.each([
+    [api('memory_draft_not_found', 404), true],
+    [api('chat_not_found', 404), true],
+    [api('server_error', 503), false],
+    [new Error('network failure'), false],
+    [api('not_found', 404), false],
+  ])('identifies only unavailable memory drafts', (error, expected) => {
+    expect(isMemoryDraftUnavailable(error)).toBe(expected);
+  });
+
   it.each([
     [api('payment_required', 402), 'Not enough tokens.'],
     [

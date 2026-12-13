@@ -12,6 +12,7 @@ import { server } from '../../../../mocks/server';
 import QueryHarness from '../../../../tests/QueryHarness.svelte';
 import { clearToasts, toasts } from '$lib/stores/toasts';
 import { clearAllRunFormsForTesting, getRunForms } from '$lib/studio/runForms.svelte';
+import { STUDIO_LIMITS } from '$lib/studio/limits';
 import { studioKeys } from '$lib/queries/studio';
 import TrackIdeaSheet from './TrackIdeaSheet.svelte';
 
@@ -156,6 +157,37 @@ describe('TrackIdeaSheet', () => {
     client.clear();
   });
 
+  it('shows a spinner while auto-paging has found no project yet', async () => {
+    let markNextPageStarted!: () => void;
+    const nextPageStarted = new Promise<void>((resolve) => (markNextPageStarted = resolve));
+    let finishNextPage!: () => void;
+    const nextPage = new Promise<void>((resolve) => (finishNextPage = resolve));
+    server.use(
+      http.get(`${BASE}/v1/studio/projects`, async ({ request }) => {
+        if (!new URL(request.url).searchParams.get('cursor')) {
+          return HttpResponse.json(
+            makeCursorPage(
+              [project('project-other-spinner', 'Other Artist Project', { artist_id: 'other' })],
+              30,
+              true,
+              'c2',
+            ),
+          );
+        }
+        markNextPageStarted();
+        await nextPage;
+        return HttpResponse.json(makeCursorPage([], 30, false));
+      }),
+    );
+    const { client } = setup();
+
+    await nextPageStarted;
+    expect((await screen.findAllByRole('status')).length).toBeGreaterThan(0);
+    finishNextPage();
+    expect(await screen.findByText('Mira Vale has no project yet.')).toBeTruthy();
+    client.clear();
+  });
+
   it("lists the artist's projects only", async () => {
     mockProjects([
       project('project-mira', 'Mira Project'),
@@ -168,8 +200,10 @@ describe('TrackIdeaSheet', () => {
     client.clear();
   });
 
-  it('hides new track in a full project', async () => {
-    const full = project('project-full', 'Full Project', { track_count: 64 });
+  it('uses the track limit from STUDIO_LIMITS for new tracks', async () => {
+    const full = project('project-full', 'Full Project', {
+      track_count: STUDIO_LIMITS.tracksPerProject,
+    });
     mockProjects([full]);
     mockTracks(full.library_project_id, []);
     const { client } = setup();
@@ -237,7 +271,7 @@ describe('TrackIdeaSheet', () => {
     client.clear();
   });
 
-  it('late track create only toasts', async () => {
+  it('late track create writes the brief and toasts a link to the track', async () => {
     const target = project('project-late', 'Late Project');
     const created = makeTrack({ id: 'track-late', library_project_id: target.library_project_id });
     mockProjects([target]);
@@ -262,7 +296,15 @@ describe('TrackIdeaSheet', () => {
 
     await waitFor(() => expect(get(toasts)).toHaveLength(1));
     expect(navigation.goto).not.toHaveBeenCalled();
-    expect(get(toasts)[0]).toMatchObject({ type: 'success', message: 'Use as track idea' });
+    expect(getRunForms('track-idea-user', created.id).plan.brief).toBe(excerpt.text);
+    expect(get(toasts)[0]).toMatchObject({
+      type: 'success',
+      message: 'Track created. The excerpt is waiting in its Plan brief.',
+      action: {
+        label: 'Open',
+        href: `/app/studio/${target.library_project_id}/tracks/${created.id}?compose=plan`,
+      },
+    });
     client.clear();
   });
 

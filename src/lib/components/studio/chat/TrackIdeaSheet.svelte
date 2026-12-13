@@ -89,34 +89,40 @@
     void navigateToTrack(projectId, trackId);
   }
 
+  function trackIdeaCreateError(error: unknown): string {
+    return error instanceof ApiRequestError &&
+      error.status_code === 409 &&
+      error.error === 'track_limit_reached'
+      ? m.studio_chat_track_idea_track_limit()
+      : trackCreateError(error);
+  }
+
   async function createTrackFromExcerpt(project: Project): Promise<void> {
-    if (createTrack.isPending || project.track_count >= 64) return;
+    if (createTrack.isPending || project.track_count >= STUDIO_LIMITS.tracksPerProject) return;
     trackError = '';
     const session = sessionTracker.capture();
     try {
       const created: Track = await createTrack.mutateAsync({ title: trackIdeaTitle(excerpt.text) });
+      getRunForms(userId, created.id).plan.brief = excerpt.text;
       if (!session.active) {
-        addToast({ type: 'success', message: m.studio_chat_track_idea() });
+        addToast({
+          type: 'success',
+          message: m.studio_chat_track_idea_created(),
+          action: {
+            label: m.common_open(),
+            href: `${studioTrack(project.library_project_id, created.id)}?compose=plan`,
+          },
+        });
         return;
       }
-      choose(project.library_project_id, created.id);
+      void goto(`${studioTrack(project.library_project_id, created.id)}?compose=plan`);
     } catch (error) {
+      const message = trackIdeaCreateError(error);
       if (!session.active) {
-        const message =
-          error instanceof ApiRequestError &&
-          error.status_code === 409 &&
-          error.error === 'track_limit_reached'
-            ? m.studio_chat_track_idea_track_limit()
-            : trackCreateError(error);
         if (message) addToast({ type: 'error', message });
         return;
       }
-      trackError =
-        error instanceof ApiRequestError &&
-        error.status_code === 409 &&
-        error.error === 'track_limit_reached'
-          ? m.studio_chat_track_idea_track_limit()
-          : trackCreateError(error);
+      trackError = message;
     }
   }
 
@@ -170,6 +176,10 @@
         onclick={() => void projects.refetch()}>{m.common_retry()}</button
       >
     </div>
+  {:else if listedProjects.length === 0 && projects.isFetchingNextPage}
+    <div class="flex items-center justify-center py-8" role="status">
+      <Spinner label={m.common_loading()} />
+    </div>
   {:else if listedProjects.length === 0 && !projects.hasNextPage}
     <div class="rounded-xl border border-dashed border-border p-5 text-center">
       <p class="text-sm text-text-muted">
@@ -213,7 +223,7 @@
             <span
               class="shrink-0 text-xs text-text-muted"
               aria-label={m.studio_track_count({ count: String(project.track_count) })}
-              >{project.track_count} / 64</span
+              >{project.track_count} / {STUDIO_LIMITS.tracksPerProject}</span
             >
           </button>
           {#if expandedProjectId === project.library_project_id}
@@ -253,7 +263,7 @@
                     </li>
                   {/each}
                 </ul>
-                {#if project.track_count < 64}
+                {#if project.track_count < STUDIO_LIMITS.tracksPerProject}
                   <button
                     type="button"
                     class="w-full rounded-lg border border-border px-3 py-2 text-sm font-semibold text-accent disabled:opacity-50"
@@ -272,7 +282,7 @@
         </li>
       {/each}
     </ul>
-    {#if projects.hasNextPage && (projects.data?.pages.length ?? 0) >= 10}
+    {#if projects.hasNextPage && (projects.data?.pages.length ?? 0) >= AUTO_PAGE_LIMIT}
       <button
         type="button"
         class="mt-3 w-full rounded-xl border border-border px-4 py-2.5 text-sm font-semibold"

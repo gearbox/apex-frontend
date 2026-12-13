@@ -11,6 +11,7 @@ import { makeMemory } from '../../../../mocks/factories/studio';
 import { server } from '../../../../mocks/server';
 import { MOCK_BASE_URL as BASE } from '../../../../mocks/config';
 import QueryHarness from '../../../../tests/QueryHarness.svelte';
+import { studioKeys } from '$lib/queries/studio';
 import {
   clearAllMemoryDraftFlowsForTesting,
   getMemoryDraftFlow,
@@ -106,6 +107,119 @@ afterEach(() => {
 });
 
 describe('ChatMemoryDraftSheet', () => {
+  it('T1: offers a GET-only retry when reading a drafting result fails', async () => {
+    const user = login();
+    const draft = makeChatMemoryDraft({
+      id: 'draft-read-retry',
+      chat_id: identity.chatId,
+      source_message_id: identity.messageId,
+      status: 'complete',
+      revision: 2,
+      draft: { title: 'Draft title', body: 'Draft body', themes: [], imagery: [] },
+    });
+    let getOk = false;
+    let posts = 0;
+    server.use(
+      http.get(`${BASE}/v1/studio/memory-drafts/${draft.id}`, () =>
+        getOk
+          ? HttpResponse.json(draft)
+          : HttpResponse.json(
+              { error: 'server_error', message: 'down', status_code: 503 },
+              { status: 503 },
+            ),
+      ),
+      http.post(`${BASE}/v1/studio/chat-messages/${identity.messageId}/memory-draft`, () => {
+        posts += 1;
+        return HttpResponse.json(draft, { status: 202 });
+      }),
+    );
+    const flow = getMemoryDraftFlow(user.id, identity);
+    flow.draftId = draft.id;
+    flow.phase = 'drafting';
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retryDelay: 1 }, mutations: { retry: false } },
+    });
+    const mounted = mountOnClient(queryClient);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain("Couldn't load the draft. Try again.");
+    expect(
+      screen
+        .getAllByRole('status')
+        .some((status) => status.textContent?.includes('Drafting the memory')),
+    ).toBe(true);
+    getOk = true;
+    await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    expect(await screen.findByLabelText('What happened?')).toBeTruthy();
+    expect(posts).toBe(0);
+    mounted.client.clear();
+  });
+
+  it('shows the read-error notice in the form branch with the load-error copy', async () => {
+    const draft = makeChatMemoryDraft({
+      id: 'draft-form-read-error',
+      chat_id: identity.chatId,
+      source_message_id: identity.messageId,
+      status: 'complete',
+      revision: 2,
+      draft: { title: 'Draft title', body: 'Draft body', themes: [], imagery: [] },
+    });
+    let reads = 0;
+    server.use(
+      http.get(`${BASE}/v1/studio/memory-drafts/${draft.id}`, () => {
+        reads += 1;
+        return reads === 1
+          ? HttpResponse.json(draft)
+          : HttpResponse.json(
+              { error: 'server_error', message: 'down', status_code: 503 },
+              { status: 503 },
+            );
+      }),
+    );
+    const flow = getMemoryDraftFlow('memory-sheet-user', identity);
+    flow.adoptDraft(draft);
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retryDelay: 1 }, mutations: { retry: false } },
+    });
+    const mounted = mountOnClient(queryClient);
+    await screen.findByLabelText('What happened?');
+    await waitFor(() =>
+      expect(mounted.client.getQueryData(studioKeys.memoryDraft(draft.id))).toEqual(draft),
+    );
+
+    await mounted.client.invalidateQueries({ queryKey: studioKeys.memoryDraft(draft.id) });
+    expect(reads).toBeGreaterThan(1);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain("Couldn't load the draft. Try again.");
+    expect(alert.textContent).not.toContain("Couldn't start the draft. Try again.");
+    mounted.client.clear();
+  });
+
+  it('shows the price note under Draft again', async () => {
+    const failed = makeChatMemoryDraft({
+      id: 'draft-failed-price-note',
+      chat_id: identity.chatId,
+      source_message_id: identity.messageId,
+      status: 'failed',
+      error_code: 'memory_draft_invalid',
+    });
+    server.use(
+      http.get(`${BASE}/v1/studio/memory-drafts/${failed.id}`, () => HttpResponse.json(failed)),
+    );
+    const flow = getMemoryDraftFlow('memory-sheet-user', identity);
+    flow.draftId = failed.id;
+    flow.phase = 'failed';
+    const mounted = mount();
+
+    const retry = await screen.findByRole('button', { name: 'Draft again' });
+    expect(retry.parentElement?.textContent).toContain(
+      'Drafted by AI. Uses your tokens; refunded if it fails.',
+    );
+    mounted.client.clear();
+  });
+
   it('retries a lost request with the same idempotency key and saves with its draft link', async () => {
     const draft = makeChatMemoryDraft({
       id: 'draft-1',

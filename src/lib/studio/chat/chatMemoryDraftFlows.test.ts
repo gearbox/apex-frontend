@@ -67,14 +67,13 @@ describe('chat memory draft flows', () => {
 
   it('routes frames only to requesting or waiting flows without an existing draft', async () => {
     const requesting = getMemoryDraftFlow('requesting-user', identity);
+    const post = deferred<never>();
+    const request = requesting.request({ request: () => post.promise });
     expect(routeDraftFrame('requesting-user', identity.messageId, 'announced-draft')).toBe(false);
     expect(requesting.draftId).toBeNull();
     expect(requesting.phase).toBe('requesting');
-    await requesting.request({
-      request: async () => {
-        throw inProgressError();
-      },
-    });
+    post.reject(inProgressError());
+    await request;
     expect(requesting.draftId).toBe('announced-draft');
     expect(requesting.phase).toBe('drafting');
 
@@ -101,6 +100,25 @@ describe('chat memory draft flows', () => {
     expect(routeDraftFrame('linked-user', identity.messageId, 'ignored-draft')).toBe(false);
     expect(alreadyLinked.draftId).toBe('existing-draft');
     expect(findFlow('waiting-user', identity.messageId)).toBe(waiting);
+  });
+
+  it('T3: does not attach a frame noted before any request was sent', async () => {
+    const flow = getMemoryDraftFlow('write-it-myself-user', identity);
+    const routed = routeDraftFrame(
+      'write-it-myself-user',
+      identity.messageId,
+      'draft-from-an-hour-ago',
+    );
+    expect(routed).toBe(false);
+
+    await flow.request({
+      request: async () => {
+        throw inProgressError();
+      },
+    });
+
+    expect(flow.draftId).toBeNull();
+    expect(flow.phase).toBe('waiting');
   });
 
   it('attaches a draft whose frame arrived before the 409 response', async () => {

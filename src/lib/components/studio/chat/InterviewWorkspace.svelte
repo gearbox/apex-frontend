@@ -20,6 +20,7 @@
   import { getMemoryDraftFlow } from '$lib/studio/chat/chatMemoryDraftFlows.svelte';
   import { clearVisibleMemoryDraft, setVisibleMemoryDraft } from '$lib/stores/visibleMemoryDraft';
   import { componentSession } from '$lib/utils/sessionTracker';
+  import { isMemoryDraftUnavailable } from '$lib/studio/chat/chatErrors';
   import { artistInterview, artistInterviewNew } from '$lib/studio/paths';
   import { ROUTES } from '$lib/utils/routes';
   import WorkspaceTopBar from '$lib/components/layout/WorkspaceTopBar.svelte';
@@ -108,8 +109,15 @@
         draftFlow = flow;
         draftSheetOpen = true;
         opened = true;
-      } catch {
-        if (session.active) addToast({ type: 'error', message: m.studio_chat_draft_unavailable() });
+      } catch (error) {
+        if (session.active) {
+          addToast({
+            type: 'error',
+            message: isMemoryDraftUnavailable(error)
+              ? m.studio_chat_draft_unavailable()
+              : m.studio_chat_draft_load_error(),
+          });
+        }
       } finally {
         if (!opened) clearVisibleMemoryDraft(requestedDraftId);
       }
