@@ -39,13 +39,13 @@
 <div bind:this={containerEl} class="relative {extraClass}" onkeydown={handleKeydown} role="none">
   <button
     type="button"
-    aria-label={`${m.language_selector_label()} ${$locale}`}
+    aria-label={`${m.language_selector_label()}: ${LOCALE_LABELS[$locale]()}`}
     aria-expanded={open}
     aria-haspopup="listbox"
     onclick={() => (open = !open)}
-    class="flex h-8 min-w-14 items-center justify-center gap-1 rounded-lg border border-border bg-surface px-3 text-xs font-semibold uppercase text-text transition-colors hover:border-accent focus:border-accent focus:outline-none"
+    class="flex h-8 min-w-14 items-center justify-center gap-1 rounded-lg border border-border bg-surface px-3 text-xs font-semibold text-text transition-colors hover:border-accent focus:border-accent focus:outline-none"
   >
-    {$locale}
+    {LOCALE_LABELS[$locale]()}
     <ChevronDown size={12} class="transition-transform {open ? 'rotate-180' : ''}" />
   </button>
 

@@ -9,7 +9,7 @@
 </script>
 
 <svelte:head>
-  <title>Connect an app — {$appDisplayName}</title>
+  <title>{m.mcp_connect_page_title({ product: $appDisplayName })}</title>
   <meta name="robots" content="noindex" />
 </svelte:head>
 

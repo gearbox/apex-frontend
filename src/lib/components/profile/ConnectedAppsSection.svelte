@@ -35,20 +35,20 @@
     copiedMessage = '';
     try {
       await navigator.clipboard.writeText(serverUrl);
+      copiedMessage = m.profile_connected_apps_copied();
     } catch {
       serverInput?.focus();
       serverInput?.select();
+      copiedMessage = m.profile_connected_apps_copy_manual();
     }
-    copiedMessage = m.profile_connected_apps_copied();
   }
 
   async function disconnect(): Promise<void> {
     if (!selected) return;
     const connection = selected;
-    const title = identity(connection).title;
     try {
       await disconnectMutation.mutateAsync(connection.grant_id);
-      addToast({ type: 'success', message: m.profile_connected_apps_disconnected({ title }) });
+      addToast({ type: 'success', message: m.profile_connected_apps_disconnected_generic() });
     } catch {
       addToast({ type: 'error', message: m.profile_connected_apps_disconnect_error() });
     } finally {
@@ -58,10 +58,10 @@
 </script>
 
 {#if connectionsQuery.data !== null}
-  <div class="space-y-3">
+  <div class="space-y-3" aria-busy={connectionsQuery.isPending}>
     <p class="text-sm font-semibold text-text">{m.profile_connected_apps_apps_group()}</p>
     {#if connectionsQuery.isPending}
-      <div class="animate-pulse space-y-2" role="status" aria-label={m.common_loading()}>
+      <div class="animate-pulse space-y-2" aria-hidden="true">
         <div class="h-12 rounded-lg bg-surface-hover"></div>
         <div class="h-12 rounded-lg bg-surface-hover"></div>
       </div>

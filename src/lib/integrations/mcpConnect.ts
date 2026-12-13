@@ -12,13 +12,7 @@ export interface RedirectLabels {
   app: (scheme: string) => string;
 }
 
-const defaultRedirectLabels: RedirectLabels = {
-  web: (host) => `You will be sent to ${host}`,
-  loopback: () => 'An app on this computer',
-  app: (scheme) => `An app on your device (${scheme})`,
-};
-
-export function clientIdentity(client: McpClient, unnamedLabel = 'An unnamed app'): ClientIdentity {
+export function clientIdentity(client: McpClient, unnamedLabel: string): ClientIdentity {
   return {
     title: client.verified ? (client.verified_name ?? unnamedLabel) : (client.name ?? unnamedLabel),
     verified: client.verified,
@@ -27,7 +21,7 @@ export function clientIdentity(client: McpClient, unnamedLabel = 'An unnamed app
 
 export function redirectTarget(
   redirect: McpClient['redirect'],
-  labels: RedirectLabels = defaultRedirectLabels,
+  labels: RedirectLabels,
 ): { kind: McpClient['redirect']['kind']; label: string } {
   switch (redirect.kind) {
     case 'web':
@@ -41,7 +35,7 @@ export function redirectTarget(
 
 export function scopeDescriptions(
   scopes: string[],
-  studioReadDescription = "Read your account and studio: display name, artists, projects and tracks. It can't change anything.",
+  studioReadDescription: string,
 ): { scope: string; description: string }[] {
   return scopes.map((scope) => ({
     scope,
@@ -73,4 +67,17 @@ export function parseConsentQuery(url: URL): ConsentQuery {
   }
   const id = url.searchParams.get('request');
   return id && /^[A-Za-z0-9_-]{16,128}$/.test(id) ? { kind: 'request', id } : { kind: 'missing' };
+}
+
+export function handOffDecision(
+  id: string,
+  _redirectTo: string,
+  currentHref: string,
+): 'navigate' | 'ignore' {
+  try {
+    const current = parseConsentQuery(new URL(currentHref));
+    return current.kind === 'request' && current.id === id ? 'navigate' : 'ignore';
+  } catch {
+    return 'ignore';
+  }
 }

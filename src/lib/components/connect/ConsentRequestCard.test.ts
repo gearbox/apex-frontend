@@ -15,6 +15,8 @@ import KeyedConsentHarness from '../../../tests/KeyedConsentHarness.svelte';
 
 const silentRefreshMock = vi.hoisted(() => vi.fn());
 vi.mock('$lib/api/auth', () => ({ silentRefresh: silentRefreshMock }));
+const navigationMock = vi.hoisted(() => ({ beforeNavigate: vi.fn(), goto: vi.fn() }));
+vi.mock('$app/navigation', () => navigationMock);
 
 import ConsentRequestCard from './ConsentRequestCard.svelte';
 
@@ -51,8 +53,13 @@ beforeEach(() => {
     age_verified: true,
   });
   silentRefreshMock.mockResolvedValue({ ok: false, reason: 'network' });
+  navigationMock.beforeNavigate.mockClear();
   Object.defineProperty(window, 'location', {
-    value: { assign: vi.fn(), href: '', pathname: '/connect/authorize' },
+    value: {
+      assign: vi.fn(),
+      href: `http://localhost/connect/authorize?request=${requestId}`,
+      pathname: '/connect/authorize',
+    },
     writable: true,
     configurable: true,
   });
@@ -121,6 +128,12 @@ describe('MCP consent decision', () => {
     await waitFor(() => expect(window.location.assign).toHaveBeenCalledTimes(1));
     expect(window.location.assign).toHaveBeenCalledWith(redirectTo);
     expect(client.getQueryData(mcpKeys.request(requestId))).toBeUndefined();
+    expect(
+      client
+        .getMutationCache()
+        .findAll({ mutationKey: mcpKeys.decision(requestId), exact: true })
+        .at(-1)?.state.data,
+    ).toBeUndefined();
     expect(consoleSpies.every((spy) => !JSON.stringify(spy.mock.calls).includes(redirectTo))).toBe(
       true,
     );
@@ -211,9 +224,209 @@ describe('MCP consent decision', () => {
     expect((screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(
       false,
     );
+    window.location.href = `http://localhost/connect/authorize?request=${secondRequest}`;
     releaseFirst();
     await waitFor(() => expect(client.getQueryData(mcpKeys.request(secondRequest))).toBeTruthy());
     expect(window.location.assign).not.toHaveBeenCalled();
+    expect((screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+  });
+
+  it('R3 keeps a pending decision across a locale remount and hands it off once', async () => {
+    let release!: () => void;
+    let started!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const startedPromise = new Promise<void>((resolve) => (started = resolve));
+    server.use(
+      http.post(`${BASE}/v1/mcp/authorization-requests/:requestId/decision`, async () => {
+        started();
+        await gate;
+        return HttpResponse.json({ redirect_to: redirectTo });
+      }),
+    );
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const { rerender } = render(QueryHarness, {
+      props: {
+        component: KeyedConsentHarness as Component<object>,
+        componentProps: { requestId, remountKey: 'en' },
+        client,
+      },
+    });
+
+    await screen.findByRole('button', { name: 'Approve' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    await startedPromise;
+    expect((screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+
+    await rerender({
+      component: KeyedConsentHarness as Component<object>,
+      componentProps: { requestId, remountKey: 'ru' },
+      client,
+    });
+    expect((screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    release();
+
+    await waitFor(() => expect(window.location.assign).toHaveBeenCalledTimes(1));
+    expect(window.location.assign).toHaveBeenCalledWith(redirectTo);
+    expect(await screen.findByRole('status')).toHaveProperty(
+      'textContent',
+      'Done. You can close this tab.',
+    );
+  });
+
+  it('R1 decision 401 is recoverable with an authenticated session and does not resend', async () => {
+    setMcpMockState({ decisionStatus: 401 });
+    let decisions = 0;
+    server.use(
+      http.post(`${BASE}/v1/mcp/authorization-requests/:requestId/decision`, async () => {
+        decisions += 1;
+        return HttpResponse.json(
+          { error: 'unauthorized', message: 'unauthorized', status_code: 401 },
+          { status: 401 },
+        );
+      }),
+    );
+    const client = mountCard();
+    await screen.findByRole('button', { name: 'Approve' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(await screen.findByText("We couldn't confirm your sign-in. Try again.")).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+    expect((screen.getByRole('button', { name: 'Deny' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+    expect(client.getQueryData(mcpKeys.request(requestId))).toBeTruthy();
+    expect(decisions).toBe(1);
+    await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() =>
+      expect(screen.queryByText("We couldn't confirm your sign-in. Try again.")).toBeNull(),
+    );
+    expect(decisions).toBe(1);
+
+    cleanup();
+    setAuthStatus('authenticated');
+    silentRefreshMock.mockImplementation(async () => {
+      setAuthStatus('unauthenticated');
+      return { ok: false, reason: 'network' };
+    });
+    mountCard();
+    await screen.findByRole('button', { name: 'Approve' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    await waitFor(() => expect(silentRefreshMock).toHaveBeenCalled());
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeTruthy();
+    expect(window.location.assign).not.toHaveBeenCalled();
+    expect(decisions).toBe(2);
+  });
+
+  it.each([
+    ['200 loopback', 200, 'loopback', ''],
+    ['200 web', 200, 'web', ''],
+    ['400', 400, 'loopback', 'bad_request'],
+    ['401', 401, 'loopback', 'unauthorized'],
+    ['404 expired', 404, 'loopback', 'mcp_request_not_found'],
+    ['404 unavailable', 404, 'loopback', 'not_found'],
+    ['428', 428, 'loopback', 'legal_acceptance_required'],
+    ['500', 500, 'loopback', 'internal_error'],
+    ['network error', 0, 'loopback', ''],
+  ])(
+    'R2 settled decision outcome %s never leaves buttons disabled',
+    async (name, status, redirectKind, errorCode) => {
+      server.use(
+        http.get(`${BASE}/v1/mcp/authorization-requests/:requestId`, () =>
+          HttpResponse.json({
+            request_id: requestId,
+            client: {
+              name: 'Claude',
+              verified: true,
+              verified_name: 'Claude',
+              redirect: {
+                kind: redirectKind,
+                host: redirectKind === 'web' ? 'claude.ai' : '127.0.0.1',
+              },
+            },
+            scopes: ['studio:read'],
+            expires_at: '2026-12-13T13:00:00Z',
+          }),
+        ),
+        http.post(`${BASE}/v1/mcp/authorization-requests/:requestId/decision`, () => {
+          if (status === 0) return HttpResponse.error();
+          if (status === 200) return HttpResponse.json({ redirect_to: redirectTo });
+          return HttpResponse.json(
+            { error: errorCode, message: errorCode, status_code: status },
+            { status },
+          );
+        }),
+      );
+      mountCard();
+      await screen.findByRole('button', { name: 'Approve' });
+      await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+
+      if (status === 200) {
+        await waitFor(() => expect(window.location.assign).toHaveBeenCalledTimes(1));
+      } else if (status === 404 && errorCode === 'mcp_request_not_found') {
+        await screen.findByRole('heading', {
+          name: /request has expired or was already answered/i,
+        });
+      } else if (status === 404) {
+        await screen.findByRole('heading', { name: "Connecting apps isn't available here." });
+      } else if (status === 428) {
+        await screen.findByText('Accept the updated terms, then choose again.');
+      } else if (status === 401) {
+        await screen.findByText("We couldn't confirm your sign-in. Try again.");
+      } else {
+        await screen.findByRole('alert');
+      }
+
+      await waitFor(() => {
+        const approve = screen.queryByRole('button', {
+          name: 'Approve',
+        }) as HTMLButtonElement | null;
+        const deny = screen.queryByRole('button', { name: 'Deny' }) as HTMLButtonElement | null;
+        if (approve) expect(approve.disabled, `${name}: approve`).toBe(false);
+        if (deny) expect(deny.disabled, `${name}: deny`).toBe(false);
+      });
+    },
+  );
+
+  it('R5 blocks in-app navigation while a decision is pending and allows it after settlement', async () => {
+    let release!: () => void;
+    let started!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const startedPromise = new Promise<void>((resolve) => (started = resolve));
+    server.use(
+      http.post(`${BASE}/v1/mcp/authorization-requests/:requestId/decision`, async () => {
+        started();
+        await gate;
+        return HttpResponse.json({ redirect_to: redirectTo });
+      }),
+    );
+    mountCard();
+    await screen.findByRole('button', { name: 'Approve' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    await startedPromise;
+
+    const navigationGuard = navigationMock.beforeNavigate.mock.calls.at(-1)?.[0] as
+      ((navigation: { type: string; cancel: () => void }) => void) | undefined;
+    expect(navigationGuard).toBeTypeOf('function');
+    const cancel = vi.fn();
+    navigationGuard?.({ type: 'goto', cancel });
+    expect(cancel).toHaveBeenCalledOnce();
+    navigationGuard?.({ type: 'leave', cancel });
+    expect(cancel).toHaveBeenCalledOnce();
+
+    release();
+    await waitFor(() => expect(window.location.assign).toHaveBeenCalledOnce());
+    navigationGuard?.({ type: 'goto', cancel });
+    expect(cancel).toHaveBeenCalledOnce();
   });
 
   it('C8 shows the close-tab message for loopback and omits it for web redirects', async () => {
@@ -226,7 +439,11 @@ describe('MCP consent decision', () => {
 
     cleanup();
     Object.defineProperty(window, 'location', {
-      value: { assign: vi.fn(), href: '', pathname: '/connect/authorize' },
+      value: {
+        assign: vi.fn(),
+        href: `http://localhost/connect/authorize?request=${requestId}`,
+        pathname: '/connect/authorize',
+      },
       writable: true,
       configurable: true,
     });

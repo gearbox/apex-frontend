@@ -2,16 +2,22 @@ import type { QueryClient } from '@tanstack/svelte-query';
 import apiClient from '$lib/api/client';
 import { ApiRequestError, throwApiError } from '$lib/api/errors';
 import type { components } from '$lib/api/types';
+import { handOffDecision } from '$lib/integrations/mcpConnect';
 
 export type McpAuthorizationRequest = components['schemas']['McpAuthorizationRequestOut'];
 export type McpConnection = components['schemas']['McpConnectionOut'];
 export type McpClient = components['schemas']['McpClientOut'];
 export type McpDecision = components['schemas']['McpDecisionIn']['decision'];
 export type McpDecisionOut = components['schemas']['McpDecisionOut'];
+export interface McpDecisionVariables {
+  decision: McpDecision;
+  request: McpAuthorizationRequest;
+}
 
 export const mcpKeys = {
   all: ['mcp'] as const,
   request: (id: string) => [...mcpKeys.all, 'request', id] as const,
+  decision: (id: string) => [...mcpKeys.all, 'decision', id] as const,
   connections: () => [...mcpKeys.all, 'connections'] as const,
 };
 
@@ -73,11 +79,13 @@ export function mcpAuthorizationRequestQueryOptions(id: string) {
   };
 }
 
-export function mcpDecisionMutationOptions(id: string) {
+export function mcpDecisionMutationOptions(id: string, queryClient: QueryClient) {
+  let redirectTo: string | null = null;
   return {
+    mutationKey: mcpKeys.decision(id),
     scope: mcpMutationScopes.decision(id),
     retry: 0,
-    mutationFn: async (decision: McpDecision): Promise<McpDecisionOut> => {
+    mutationFn: async ({ decision }: McpDecisionVariables): Promise<void> => {
       const { data, error, response } = (await apiClient.POST(
         '/v1/mcp/authorization-requests/{request_id}/decision',
         { params: { path: { request_id: id } }, body: { decision } },
@@ -89,7 +97,22 @@ export function mcpDecisionMutationOptions(id: string) {
           response.status,
           response.headers,
         );
-      return data;
+      redirectTo = data.redirect_to;
+    },
+    onSuccess: () => {
+      const target = redirectTo;
+      redirectTo = null;
+      try {
+        if (
+          target &&
+          typeof window !== 'undefined' &&
+          handOffDecision(id, target, window.location.href) === 'navigate'
+        ) {
+          window.location.assign(target);
+        }
+      } finally {
+        queryClient.removeQueries({ queryKey: mcpKeys.request(id) });
+      }
     },
   };
 }

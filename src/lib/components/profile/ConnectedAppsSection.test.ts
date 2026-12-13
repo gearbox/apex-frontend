@@ -64,6 +64,23 @@ describe('Connected apps profile group', () => {
     ).toBeTruthy();
   });
 
+  it('announces manual copying when clipboard access fails', async () => {
+    setMcpMockState({ connections: [] });
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockRejectedValue(new Error('clipboard unavailable')) },
+    });
+    mountSection();
+    await screen.findByText('No apps are connected.');
+    const address = screen.getByLabelText('MCP server address') as HTMLInputElement;
+    await fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(
+      await screen.findByText('Address selected. Copy it with your keyboard or menu.'),
+    ).toBeTruthy();
+    expect(screen.queryByText('Copied')).toBeNull();
+    expect(document.activeElement).toBe(address);
+  });
+
   it('C13 closes the disconnect dialog on Cancel or Escape without sending DELETE', async () => {
     let deletes = 0;
     server.use(
@@ -93,7 +110,7 @@ describe('Connected apps profile group', () => {
     expect(deletes).toBe(0);
   });
 
-  it('C13 treats disconnect 404 as already gone and toasts success', async () => {
+  it('C13 treats disconnect 404 as already gone and uses a generic success toast', async () => {
     setMcpMockState({ disconnectStatus: 404 });
     mountSection();
     await screen.findByText('Claude');
@@ -101,8 +118,9 @@ describe('Connected apps profile group', () => {
     const dialog = screen.getByRole('dialog');
     await fireEvent.click(dialog.querySelector('button.bg-danger') as HTMLButtonElement);
     await waitFor(() =>
-      expect(get(toasts).some((toast) => toast.message === 'Claude disconnected')).toBe(true),
+      expect(get(toasts).some((toast) => toast.message === 'App disconnected')).toBe(true),
     );
+    expect(get(toasts).some((toast) => toast.message.includes('Claude'))).toBe(false);
   });
 
   it('C13 restores the row after another disconnect error', async () => {
