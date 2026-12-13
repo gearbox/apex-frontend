@@ -7,7 +7,7 @@ import {
   type ChatMemoryDraft,
 } from '$lib/queries/chatMemoryDrafts';
 import { studioKeys } from '$lib/queries/studio';
-import { attachWaitingFlow } from './chatMemoryDraftFlows.svelte';
+import { routeDraftFrame } from './chatMemoryDraftFlows.svelte';
 import { notifyMemoryDraftFinished } from './memoryDraftTransitions';
 
 export interface MemoryDraftEventSink {
@@ -58,6 +58,9 @@ export function createMemoryDraftEventSink(deps: {
 
   function observeCache(id: string, draft: ChatMemoryDraft | undefined): void {
     if (!draft || draft.id !== id) return;
+    if (draft.status === 'pending') {
+      routeDraftFrame(deps.userId, draft.source_message_id, draft.id);
+    }
     const previous = lastStatus.get(id);
     if (previous === 'pending' && terminal(draft.status)) notifyOnce(draft);
     lastStatus.set(id, draft.status);
@@ -92,7 +95,7 @@ export function createMemoryDraftEventSink(deps: {
   return {
     updated(payload) {
       if (disposed) return;
-      attachWaitingFlow(deps.userId, payload.source_message_id, payload.draft_id);
+      routeDraftFrame(deps.userId, payload.source_message_id, payload.draft_id);
       const cached = deps.queryClient.getQueryData<ChatMemoryDraft>(
         studioKeys.memoryDraft(payload.draft_id),
       );

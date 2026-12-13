@@ -66,7 +66,6 @@
       pages < AUTO_PAGE_LIMIT &&
       projects.hasNextPage &&
       !projects.isFetching &&
-      !projects.isFetchingNextPage &&
       !projects.isLoadingError &&
       !projects.isFetchNextPageError
     ) {

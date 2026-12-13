@@ -8,7 +8,7 @@ import { studioKeys, studioScopes } from './studio';
 import {
   applyMemoryDraft,
   removeMemoryDraftsForChat,
-  refetchPendingMemoryDrafts,
+  pendingMemoryDraftForMessage,
   requestMemoryDraftMutationOptions,
 } from './chatMemoryDrafts';
 
@@ -65,25 +65,28 @@ describe('chat memory draft queries', () => {
     expect(queryClient.getQueryData(studioKeys.memoryDraft(other.id))).toEqual(other);
   });
 
-  it('refetches each cached pending server draft', async () => {
+  it('returns only a pending draft for the requested source message', () => {
     queryClient = new QueryClient();
-    const pending = makeChatMemoryDraft({ id: 'draft-pending', status: 'pending', revision: 1 });
-    const completed = {
-      ...pending,
-      status: 'complete' as const,
-      revision: 2,
-      draft: { title: 'A title', body: 'A memory', themes: [], imagery: [] },
-    };
-    queryClient.setQueryData(studioKeys.memoryDraft(pending.id), pending);
-    server.use(
-      http.get(`${BASE}/v1/studio/memory-drafts/${pending.id}`, () => HttpResponse.json(completed)),
-    );
-
-    await refetchPendingMemoryDrafts(queryClient);
-
-    expect(queryClient.getQueryData(studioKeys.memoryDraft(pending.id))).toMatchObject({
-      status: 'complete',
-      revision: 2,
+    const matching = makeChatMemoryDraft({
+      id: 'draft-matching-pending',
+      source_message_id: 'message-1',
+      status: 'pending',
     });
+    const otherMessage = makeChatMemoryDraft({
+      id: 'draft-other-message',
+      source_message_id: 'message-2',
+      status: 'pending',
+    });
+    const finished = makeChatMemoryDraft({
+      id: 'draft-finished',
+      source_message_id: 'message-1',
+      status: 'complete',
+    });
+    queryClient.setQueryData(studioKeys.memoryDraft(matching.id), matching);
+    queryClient.setQueryData(studioKeys.memoryDraft(otherMessage.id), otherMessage);
+    queryClient.setQueryData(studioKeys.memoryDraft(finished.id), finished);
+
+    expect(pendingMemoryDraftForMessage(queryClient, 'message-1')).toEqual(matching);
+    expect(pendingMemoryDraftForMessage(queryClient, 'missing-message')).toBeUndefined();
   });
 });

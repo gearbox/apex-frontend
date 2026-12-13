@@ -6,6 +6,7 @@
   import {
     requestMemoryDraftMutationOptions,
     memoryDraftQueryOptions,
+    pendingMemoryDraftForMessage,
   } from '$lib/queries/chatMemoryDrafts';
   import { createMemoryMutationOptions } from '$lib/queries/studio';
   import { fetchChatMessage } from '$lib/queries/studioChat';
@@ -113,12 +114,17 @@
     const key = flow.key;
     if (activeMode !== 'draft' || phase !== 'requesting' || draftId !== null || !key) return;
     const session = sessionTracker.capture();
-    void flow.request({ request: request.mutateAsync }).then(() => {
-      if (!session.active && flow.phase === 'failed') {
-        const messageText = memoryDraftRequestError(flow.aiError);
-        if (messageText) addToast({ type: 'error', message: messageText });
-      }
-    });
+    void flow
+      .request({
+        request: request.mutateAsync,
+        findPendingDraft: (messageId) => pendingMemoryDraftForMessage(queryClient, messageId),
+      })
+      .then(() => {
+        if (!session.active && flow.phase === 'failed') {
+          const messageText = memoryDraftRequestError(flow.aiError);
+          if (messageText) addToast({ type: 'error', message: messageText });
+        }
+      });
   });
 
   async function loadSourceMessage(): Promise<Message | undefined> {
@@ -222,7 +228,16 @@
           onclick={() => flow.retryRequest()}>{m.common_retry()}</button
         >{/if}
     </div>
-  {:else if flow.phase === 'waiting' || flow.phase === 'drafting'}
+  {:else if flow.phase === 'waiting'}
+    <div class="space-y-3">
+      <div class="flex items-center gap-3" role="status">
+        <Spinner size="sm" label={m.studio_chat_draft_in_progress()} /><span
+          >{m.studio_chat_draft_in_progress()}</span
+        >
+      </div>
+      <p class="text-sm text-text-muted">{m.studio_chat_drafting_note()}</p>
+    </div>
+  {:else if flow.phase === 'drafting'}
     <div class="space-y-3">
       <div class="flex items-center gap-3" role="status">
         <Spinner size="sm" label={m.studio_chat_drafting()} /><span>{m.studio_chat_drafting()}</span

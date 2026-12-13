@@ -10,6 +10,11 @@ export function isNotEnoughTokens(error: unknown): boolean {
   return apiError(error)?.status_code === 402;
 }
 
+export function isDraftInProgress(error: unknown): boolean {
+  const api = apiError(error);
+  return api?.status_code === 409 && api.error === 'memory_draft_in_progress';
+}
+
 function issueCode(error: ApiRequestError, path: string): string | undefined {
   const detail = error.detail;
   if (!detail || typeof detail !== 'object' || !('issues' in detail)) return undefined;

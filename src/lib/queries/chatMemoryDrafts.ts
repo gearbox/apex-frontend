@@ -78,10 +78,11 @@ export function pendingMemoryDrafts(qc: QueryClient): ChatMemoryDraft[] {
   });
 }
 
-export async function refetchPendingMemoryDrafts(qc: QueryClient): Promise<void> {
-  await Promise.all(
-    pendingMemoryDrafts(qc).map((draft) => fetchMemoryDraft(qc, draft.id).catch(() => undefined)),
-  );
+export function pendingMemoryDraftForMessage(
+  qc: QueryClient,
+  messageId: string,
+): ChatMemoryDraft | undefined {
+  return pendingMemoryDrafts(qc).find((draft) => draft.source_message_id === messageId);
 }
 
 export function requestMemoryDraftMutationOptions(qc: QueryClient, chatId: string) {

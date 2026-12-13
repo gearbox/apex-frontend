@@ -1,13 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient } from '@tanstack/svelte-query';
 import { ApiRequestError } from '$lib/api/errors';
+import { studioKeys } from '$lib/queries/studio';
 import { makeChatMemoryDraft } from '../../../mocks/factories/chat';
 import type { MemorySaveDeps } from './chatMemoryDraftFlows.svelte';
 import {
-  attachWaitingFlow,
   clearAllMemoryDraftFlowsForTesting,
   findFlow,
   getMemoryDraftFlow,
+  routeDraftFrame,
 } from './chatMemoryDraftFlows.svelte';
+import { createMemoryDraftEventSink } from './memoryDraftEventSink';
 
 const identity = { messageId: 'message-1', chatId: 'chat-1', artistId: 'artist-1' };
 const completeDraft = (id = 'draft-1') =>
@@ -31,6 +34,23 @@ function deferred<T>() {
 
 afterEach(clearAllMemoryDraftFlowsForTesting);
 
+const inProgressError = () =>
+  new ApiRequestError({
+    error: 'memory_draft_in_progress',
+    message: 'In progress',
+    status_code: 409,
+  });
+
+const otherPendingDraft = () =>
+  makeChatMemoryDraft({
+    id: 'draft-elsewhere',
+    chat_id: identity.chatId,
+    source_message_id: identity.messageId,
+    status: 'complete',
+    revision: 2,
+    draft: { title: 'T', body: 'B', themes: [], imagery: [] },
+  });
+
 describe('chat memory draft flows', () => {
   it('keeps one flow and key per user and message, and creates a new key after a failed draft', () => {
     const flow = getMemoryDraftFlow('user-1', identity);
@@ -45,14 +65,167 @@ describe('chat memory draft flows', () => {
     expect(flow.linkDropped).toBe(false);
   });
 
-  it('attaches an in-progress draft to the waiting source message', () => {
-    const flow = getMemoryDraftFlow('user-1', identity);
-    flow.phase = 'waiting';
-    expect(attachWaitingFlow('user-1', identity.messageId, 'draft-1')).toBe(true);
-    expect(flow.draftId).toBe('draft-1');
+  it('routes frames only to requesting or waiting flows without an existing draft', async () => {
+    const requesting = getMemoryDraftFlow('requesting-user', identity);
+    expect(routeDraftFrame('requesting-user', identity.messageId, 'announced-draft')).toBe(false);
+    expect(requesting.draftId).toBeNull();
+    expect(requesting.phase).toBe('requesting');
+    await requesting.request({
+      request: async () => {
+        throw inProgressError();
+      },
+    });
+    expect(requesting.draftId).toBe('announced-draft');
+    expect(requesting.phase).toBe('drafting');
+
+    const waiting = getMemoryDraftFlow('waiting-user', identity);
+    waiting.phase = 'waiting';
+    expect(routeDraftFrame('waiting-user', identity.messageId, 'draft-waiting')).toBe(true);
+    expect(waiting.draftId).toBe('draft-waiting');
+    expect(waiting.phase).toBe('drafting');
+    expect(routeDraftFrame('waiting-user', identity.messageId, 'draft-second')).toBe(false);
+
+    for (const [index, phase] of (
+      ['drafting', 'form', 'saving', 'saved', 'failed'] as const
+    ).entries()) {
+      const userId = `ignored-user-${index}`;
+      const flow = getMemoryDraftFlow(userId, identity);
+      flow.phase = phase;
+      expect(routeDraftFrame(userId, identity.messageId, 'ignored-draft')).toBe(false);
+      expect(flow.draftId).toBeNull();
+    }
+
+    const alreadyLinked = getMemoryDraftFlow('linked-user', identity);
+    alreadyLinked.phase = 'waiting';
+    alreadyLinked.draftId = 'existing-draft';
+    expect(routeDraftFrame('linked-user', identity.messageId, 'ignored-draft')).toBe(false);
+    expect(alreadyLinked.draftId).toBe('existing-draft');
+    expect(findFlow('waiting-user', identity.messageId)).toBe(waiting);
+  });
+
+  it('attaches a draft whose frame arrived before the 409 response', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const draft = otherPendingDraft();
+    const completed = { ...draft, status: 'complete' as const };
+    const sink = createMemoryDraftEventSink({
+      queryClient,
+      userId: 'frame-before-409',
+      fetchDraft: vi.fn().mockResolvedValue(completed),
+      notify: vi.fn(),
+      sleep: () => Promise.resolve(),
+    });
+    sink.start();
+    const flow = getMemoryDraftFlow('frame-before-409', identity);
+    const post = deferred<never>();
+    const requested = flow.request({ request: () => post.promise });
+
+    sink.updated({
+      draft_id: draft.id,
+      chat_id: draft.chat_id,
+      source_message_id: draft.source_message_id,
+      status: 'complete',
+      revision: 2,
+    });
+    await vi.waitFor(() =>
+      expect(queryClient.getQueryData(studioKeys.memoryDraft(draft.id))).toBeTruthy(),
+    );
+    post.reject(inProgressError());
+    await requested;
+
+    expect(flow.draftId).toBe(draft.id);
+    expect(['drafting', 'form']).toContain(flow.phase);
+    sink.dispose();
+    queryClient.clear();
+  });
+
+  it('discards a frame announced during the request when our own 202 arrives', async () => {
+    const queryClient = new QueryClient();
+    const announced = otherPendingDraft();
+    const own = makeChatMemoryDraft({
+      id: 'draft-own',
+      chat_id: identity.chatId,
+      source_message_id: identity.messageId,
+      status: 'pending',
+      revision: 1,
+    });
+    const sink = createMemoryDraftEventSink({
+      queryClient,
+      userId: 'own-202-wins',
+      fetchDraft: vi.fn().mockResolvedValue(announced),
+      notify: vi.fn(),
+      sleep: () => Promise.resolve(),
+    });
+    sink.start();
+    const flow = getMemoryDraftFlow('own-202-wins', identity);
+    const post = deferred<typeof own>();
+    const requested = flow.request({ request: () => post.promise });
+    sink.updated({
+      draft_id: announced.id,
+      chat_id: announced.chat_id,
+      source_message_id: announced.source_message_id,
+      status: 'complete',
+      revision: 2,
+    });
+    post.resolve(own);
+    await requested;
+
+    expect(flow.draftId).toBe(own.id);
+    sink.dispose();
+    queryClient.clear();
+  });
+
+  it('a 409 with no announced frame adopts a cached pending draft for the message', async () => {
+    const flow = getMemoryDraftFlow('cached-pending-user', identity);
+    const pending = makeChatMemoryDraft({
+      id: 'draft-cached-pending',
+      chat_id: identity.chatId,
+      source_message_id: identity.messageId,
+      status: 'pending',
+    });
+    const findPendingDraft = vi.fn(() => pending);
+    await flow.request({
+      request: async () => {
+        throw inProgressError();
+      },
+      findPendingDraft,
+    });
+    expect(findPendingDraft).toHaveBeenCalledWith(identity.messageId);
+    expect(flow.draftId).toBe(pending.id);
     expect(flow.phase).toBe('drafting');
-    expect(attachWaitingFlow('user-1', identity.messageId, 'draft-2')).toBe(false);
-    expect(findFlow('user-1', identity.messageId)).toBe(flow);
+  });
+
+  it('a 409 with no announced frame and no cached pending draft waits', async () => {
+    const flow = getMemoryDraftFlow('no-cached-pending-user', identity);
+    const findPendingDraft = vi.fn(() => undefined);
+    await flow.request({
+      request: async () => {
+        throw inProgressError();
+      },
+      findPendingDraft,
+    });
+    expect(findPendingDraft).toHaveBeenCalledWith(identity.messageId);
+    expect(flow.phase).toBe('waiting');
+    expect(flow.draftId).toBeNull();
+  });
+
+  it('a non-409 failure clears the announced frame before retry', async () => {
+    const flow = getMemoryDraftFlow('cleared-announcement-user', identity);
+    const failedRequest = deferred<never>();
+    const request = vi
+      .fn<() => Promise<ReturnType<typeof makeChatMemoryDraft>>>()
+      .mockReturnValueOnce(failedRequest.promise)
+      .mockRejectedValueOnce(inProgressError());
+    const firstAttempt = flow.request({ request });
+    expect(routeDraftFrame('cleared-announcement-user', identity.messageId, 'stale-draft')).toBe(
+      false,
+    );
+    failedRequest.reject(new Error('network failure'));
+    await firstAttempt;
+    expect(flow.phase).toBe('failed');
+    flow.retryRequest();
+    await flow.request({ request });
+    expect(flow.phase).toBe('waiting');
+    expect(flow.draftId).toBeNull();
   });
 
   describe('adoptDraft', () => {

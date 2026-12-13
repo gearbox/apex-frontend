@@ -1,14 +1,16 @@
 import type { components } from '$lib/api/types';
-import { ApiRequestError } from '$lib/api/errors';
 import { MemoryDraft } from '$lib/studio/MemoryDraft.svelte';
 import { todayLocalIsoDate, type MemoryFormPayload } from '$lib/studio/memoryDraft';
 import type { ChatMemoryDraft } from '$lib/queries/chatMemoryDrafts';
+import { isDraftInProgress } from './chatErrors';
 
 type DraftPhase = 'requesting' | 'waiting' | 'drafting' | 'form' | 'saving' | 'saved' | 'failed';
 type ManualPhase = 'idle' | 'form' | 'saving';
 
 interface DraftRequestDeps {
   request(vars: { messageId: string; idempotencyKey: string }): Promise<ChatMemoryDraft>;
+  /** A cached pending draft for this message, if any. */
+  findPendingDraft?(messageId: string): ChatMemoryDraft | undefined;
 }
 
 export interface MemorySaveDeps {
@@ -36,6 +38,8 @@ export class ChatMemoryDraftFlow {
   form = $state<MemoryDraft | null>(null);
   linkDropped = $state(false);
   aiError = $state<unknown>(null);
+  /** Latest draft announced while this flow's POST was in flight. Not UI state. */
+  private announcedDraftId: string | null = null;
 
   // Manual form state is independent from the AI draft.
   manualPhase = $state<ManualPhase>('idle');
@@ -98,14 +102,22 @@ export class ChatMemoryDraftFlow {
   private async runRequest(deps: DraftRequestDeps): Promise<void> {
     try {
       const draft = await deps.request({ messageId: this.messageId, idempotencyKey: this.key });
+      this.announcedDraftId = null;
       this.adoptDraft(draft);
     } catch (error) {
-      if (
-        error instanceof ApiRequestError &&
-        error.status_code === 409 &&
-        error.error === 'memory_draft_in_progress'
-      ) {
-        if (this.phase === 'requesting') this.phase = 'waiting';
+      const announced = this.announcedDraftId;
+      this.announcedDraftId = null;
+      if (isDraftInProgress(error)) {
+        if (this.phase !== 'requesting') return;
+        const pending = announced === null ? deps.findPendingDraft?.(this.messageId) : undefined;
+        const attach = announced ?? pending?.id ?? null;
+        if (attach !== null) {
+          this.draftId = attach;
+          this.phase = 'drafting';
+          if (pending) this.adoptDraft(pending);
+        } else {
+          this.phase = 'waiting';
+        }
       } else if (this.phase === 'requesting') {
         this.aiError = error;
         this.phase = 'failed';
@@ -122,12 +134,17 @@ export class ChatMemoryDraftFlow {
 
   newAttempt(): void {
     if (this.phase !== 'failed') return;
+    this.announcedDraftId = null;
     this.key = crypto.randomUUID();
     this.draftId = null;
     this.form = null;
     this.aiError = null;
     this.linkDropped = false;
     this.phase = 'requesting';
+  }
+
+  noteAnnouncedDraft(draftId: string): void {
+    if (this.phase === 'requesting' && this.draftId === null) this.announcedDraftId = draftId;
   }
 
   dropLink(): void {
@@ -210,13 +227,14 @@ export function findFlow(userId: string, messageId: string): ChatMemoryDraftFlow
   return flowsByUser.get(userId)?.get(messageId);
 }
 
-export function attachWaitingFlow(
-  userId: string,
-  sourceMessageId: string,
-  draftId: string,
-): boolean {
+export function routeDraftFrame(userId: string, sourceMessageId: string, draftId: string): boolean {
   const flow = findFlow(userId, sourceMessageId);
-  if (!flow || flow.phase !== 'waiting' || flow.draftId !== null) return false;
+  if (!flow || flow.draftId !== null) return false;
+  if (flow.phase === 'requesting') {
+    flow.noteAnnouncedDraft(draftId);
+    return false;
+  }
+  if (flow.phase !== 'waiting') return false;
   flow.draftId = draftId;
   flow.phase = 'drafting';
   return true;

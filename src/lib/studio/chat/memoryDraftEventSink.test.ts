@@ -24,6 +24,49 @@ function deferred<T>() {
 }
 
 describe('memory draft event sink', () => {
+  it('routes a pending draft written to the cache to a waiting flow', () => {
+    const queryClient = new QueryClient();
+    const flow = getMemoryDraftFlow('user-1', identity);
+    flow.phase = 'waiting';
+    const sink = createMemoryDraftEventSink({ queryClient, userId: 'user-1' });
+    sink.start();
+    const pending = makeChatMemoryDraft({
+      id: 'draft-cache-write',
+      chat_id: identity.chatId,
+      source_message_id: identity.messageId,
+      status: 'pending',
+    });
+
+    queryClient.setQueryData(studioKeys.memoryDraft(pending.id), pending);
+
+    expect(flow.phase).toBe('drafting');
+    expect(flow.draftId).toBe(pending.id);
+    sink.dispose();
+    queryClient.clear();
+  });
+
+  it('does not route a finished cached draft to a waiting flow', () => {
+    const queryClient = new QueryClient();
+    const flow = getMemoryDraftFlow('user-1', identity);
+    flow.phase = 'waiting';
+    const sink = createMemoryDraftEventSink({ queryClient, userId: 'user-1' });
+    sink.start();
+    const complete = makeChatMemoryDraft({
+      id: 'draft-finished-cache-write',
+      chat_id: identity.chatId,
+      source_message_id: identity.messageId,
+      status: 'complete',
+      draft: { title: 'T', body: 'B', themes: [], imagery: [] },
+    });
+
+    queryClient.setQueryData(studioKeys.memoryDraft(complete.id), complete);
+
+    expect(flow.phase).toBe('waiting');
+    expect(flow.draftId).toBeNull();
+    sink.dispose();
+    queryClient.clear();
+  });
+
   it('does not lose a terminal frame that arrives during an in-flight read', async () => {
     const pending = makeChatMemoryDraft({ id: 'draft-race', status: 'pending', revision: 1 });
     const complete = {

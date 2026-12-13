@@ -12,9 +12,9 @@ import { server } from '../../../../mocks/server';
 import { MOCK_BASE_URL as BASE } from '../../../../mocks/config';
 import QueryHarness from '../../../../tests/QueryHarness.svelte';
 import {
-  attachWaitingFlow,
   clearAllMemoryDraftFlowsForTesting,
   getMemoryDraftFlow,
+  routeDraftFrame,
 } from '$lib/studio/chat/chatMemoryDraftFlows.svelte';
 import { clearToasts, toasts } from '$lib/stores/toasts';
 import ChatMemoryDraftSheet from './ChatMemoryDraftSheet.svelte';
@@ -301,7 +301,7 @@ describe('ChatMemoryDraftSheet', () => {
     qc.clear();
   });
 
-  it('waits for a draft already in progress', async () => {
+  it('shows the in-progress copy while waiting', async () => {
     const draft = makeChatMemoryDraft({
       id: 'draft-in-progress',
       chat_id: identity.chatId,
@@ -320,9 +320,12 @@ describe('ChatMemoryDraftSheet', () => {
     const qc = client();
     const mounted = mountOnClient(qc);
     expect(
-      await screen.findByText("You can close this. You'll be told when the draft is ready."),
+      (await screen.findAllByText('A draft of this message is already being written.')).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getByText("You can close this. You'll be told when the draft is ready."),
     ).toBeTruthy();
-    expect(attachWaitingFlow(mounted.user.id, identity.messageId, draft.id)).toBe(true);
+    expect(routeDraftFrame(mounted.user.id, identity.messageId, draft.id)).toBe(true);
     await waitFor(() => expect(mounted.flow.phase).toBe('drafting'));
     qc.clear();
   });
