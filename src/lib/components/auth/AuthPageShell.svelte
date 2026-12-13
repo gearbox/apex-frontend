@@ -67,5 +67,7 @@
     padding-inline: 1rem;
   }
 
-  .legal-footer a { color: inherit; }
+  .legal-footer a {
+    color: inherit;
+  }
 </style>

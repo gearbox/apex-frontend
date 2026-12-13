@@ -1,5 +1,9 @@
 import { http, HttpResponse } from 'msw';
-import type { McpAuthorizationRequest, McpConnection, McpDecisionOut } from '$lib/queries/mcpConnect';
+import type {
+  McpAuthorizationRequest,
+  McpConnection,
+  McpDecisionOut,
+} from '$lib/queries/mcpConnect';
 import { MOCK_BASE_URL as BASE } from '../config';
 
 const defaultRequestId = 'request_id_1234567890';
@@ -80,21 +84,24 @@ export const mcpHandlers = [
       return errorResponse('mcp_request_not_found', 404);
     return HttpResponse.json(readyRequest);
   }),
-  http.post(`${BASE}/v1/mcp/authorization-requests/:requestId/decision`, async ({ request, params }) => {
-    if (!available) return errorResponse('not_found', 404);
-    if (requestExpired || params.requestId !== defaultRequestId)
-      return errorResponse('mcp_request_not_found', 404);
-    const body = (await request.json()) as { decision?: string };
-    if (body.decision !== 'approve' && body.decision !== 'deny')
-      return errorResponse('bad_request', 400);
-    if (decisionStatus === 401) return errorResponse('unauthorized', 401);
-    if (decisionStatus === 404) return errorResponse('mcp_request_not_found', 404);
-    if (decisionStatus === 428) return errorResponse('legal_acceptance_required', 428);
-    const result: McpDecisionOut = {
-      redirect_to: `http://127.0.0.1:43123/callback?decision=${body.decision}`,
-    };
-    return HttpResponse.json(result);
-  }),
+  http.post(
+    `${BASE}/v1/mcp/authorization-requests/:requestId/decision`,
+    async ({ request, params }) => {
+      if (!available) return errorResponse('not_found', 404);
+      if (requestExpired || params.requestId !== defaultRequestId)
+        return errorResponse('mcp_request_not_found', 404);
+      const body = (await request.json()) as { decision?: string };
+      if (body.decision !== 'approve' && body.decision !== 'deny')
+        return errorResponse('bad_request', 400);
+      if (decisionStatus === 401) return errorResponse('unauthorized', 401);
+      if (decisionStatus === 404) return errorResponse('mcp_request_not_found', 404);
+      if (decisionStatus === 428) return errorResponse('legal_acceptance_required', 428);
+      const result: McpDecisionOut = {
+        redirect_to: `http://127.0.0.1:43123/callback?decision=${body.decision}`,
+      };
+      return HttpResponse.json(result);
+    },
+  ),
   http.get(`${BASE}/v1/mcp/connections`, () => {
     if (!available) return errorResponse('not_found', 404);
     return HttpResponse.json(connections);

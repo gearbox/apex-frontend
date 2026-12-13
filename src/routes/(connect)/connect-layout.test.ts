@@ -29,7 +29,10 @@ vi.mock('$lib/queries/legal', () => ({
   currentLegalQueryOptions: () => ({ queryKey: ['connect-layout-legal'], queryFn: async () => [] }),
 }));
 vi.mock('$lib/services/eventStream', () => ({ EventStreamService: testState.eventStream }));
-vi.mock('$lib/services/contentCookie', () => ({ start: testState.contentStart, stop: testState.contentStop }));
+vi.mock('$lib/services/contentCookie', () => ({
+  start: testState.contentStart,
+  stop: testState.contentStop,
+}));
 vi.mock('$lib/stores/pushSubscription.svelte', () => ({
   pushSubscription: { init: testState.pushInit, reset: vi.fn() },
 }));
@@ -40,9 +43,16 @@ afterEach(() => {
   cleanup();
   setAuthStatus('unknown');
   setUser({
-    id: 'user-1', email: 'person@example.test', display_name: 'Person', role: 'user',
-    subscription_tier: 'free', email_verified: true, has_password: true,
-    created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', age_verified: true,
+    id: 'user-1',
+    email: 'person@example.test',
+    display_name: 'Person',
+    role: 'user',
+    subscription_tier: 'free',
+    email_verified: true,
+    has_password: true,
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+    age_verified: true,
   });
   vi.clearAllMocks();
 });
@@ -72,9 +82,16 @@ it('C4 preserves the path and query when redirecting an unauthenticated consent 
 it('initializes unknown auth state and starts none of the app-shell services (C16)', async () => {
   testState.initAuth.mockImplementation(async () => {
     setUser({
-      id: 'user-1', email: 'person@example.test', display_name: 'Person', role: 'user',
-      subscription_tier: 'free', email_verified: true, has_password: true,
-      created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', age_verified: true,
+      id: 'user-1',
+      email: 'person@example.test',
+      display_name: 'Person',
+      role: 'user',
+      subscription_tier: 'free',
+      email_verified: true,
+      has_password: true,
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+      age_verified: true,
     });
     setAuthStatus('authenticated');
   });

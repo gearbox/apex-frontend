@@ -47,12 +47,24 @@ export function mcpAuthorizationRequestQueryOptions(id: string) {
         { params: { path: { request_id: id } } },
       )) as { data?: McpAuthorizationRequest; error?: unknown; response: Response };
       if (error) {
-        if (response.status === 404 && isErrorCode(error, 'mcp_request_not_found')) return 'expired';
-        if (response.status === 404 && isErrorCode(error, 'not_found')) throw new McpUnavailableError();
-        throwApiError(error, 'Could not load MCP authorization request', response.status, response.headers);
+        if (response.status === 404 && isErrorCode(error, 'mcp_request_not_found'))
+          return 'expired';
+        if (response.status === 404 && isErrorCode(error, 'not_found'))
+          throw new McpUnavailableError();
+        throwApiError(
+          error,
+          'Could not load MCP authorization request',
+          response.status,
+          response.headers,
+        );
       }
       if (!data)
-        throwApiError(error, 'Could not load MCP authorization request', response.status, response.headers);
+        throwApiError(
+          error,
+          'Could not load MCP authorization request',
+          response.status,
+          response.headers,
+        );
       return data;
     },
     retry: retryMcpQuery,
@@ -71,7 +83,12 @@ export function mcpDecisionMutationOptions(id: string) {
         { params: { path: { request_id: id } }, body: { decision } },
       )) as { data?: McpDecisionOut; error?: unknown; response: Response };
       if (error || !data)
-        throwApiError(error, 'Could not decide MCP authorization request', response.status, response.headers);
+        throwApiError(
+          error,
+          'Could not decide MCP authorization request',
+          response.status,
+          response.headers,
+        );
       return data;
     },
   };
@@ -124,16 +141,29 @@ export function mcpDisconnectMutationOptions(queryClient: QueryClient) {
         : -1;
       const item = index >= 0 && Array.isArray(previous) ? previous[index] : undefined;
       queryClient.setQueryData<McpConnection[] | null>(queryKey, (current) =>
-        Array.isArray(current) ? current.filter((connection) => connection.grant_id !== grantId) : current,
+        Array.isArray(current)
+          ? current.filter((connection) => connection.grant_id !== grantId)
+          : current,
       );
       return { item, index };
     },
-    onError: (error: unknown, _grantId: string, context?: { item?: McpConnection; index: number }) => {
-      if (error instanceof ApiRequestError && error.status_code === 404 && error.error === 'mcp_connection_not_found')
+    onError: (
+      error: unknown,
+      _grantId: string,
+      context?: { item?: McpConnection; index: number },
+    ) => {
+      if (
+        error instanceof ApiRequestError &&
+        error.status_code === 404 &&
+        error.error === 'mcp_connection_not_found'
+      )
         return;
       if (!context?.item) return;
       queryClient.setQueryData<McpConnection[] | null>(queryKey, (current) => {
-        if (!Array.isArray(current) || current.some((connection) => connection.grant_id === context.item?.grant_id))
+        if (
+          !Array.isArray(current) ||
+          current.some((connection) => connection.grant_id === context.item?.grant_id)
+        )
           return current;
         const restored = [...current];
         restored.splice(Math.max(0, Math.min(context.index, restored.length)), 0, context.item);

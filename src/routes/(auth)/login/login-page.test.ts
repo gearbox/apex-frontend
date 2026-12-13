@@ -95,7 +95,8 @@ describe('login page', () => {
   });
 
   it('C5 carries a safe return target from Login to Register', () => {
-    testState.pageUrl = 'http://localhost/login?redirect=%2Fconnect%2Fauthorize%3Frequest%3DabcDEF_0123456789';
+    testState.pageUrl =
+      'http://localhost/login?redirect=%2Fconnect%2Fauthorize%3Frequest%3DabcDEF_0123456789';
     render(Page);
     expect(screen.getByRole('link', { name: /create account/i }).getAttribute('href')).toBe(
       '/register?redirect=%2Fconnect%2Fauthorize%3Frequest%3DabcDEF_0123456789',

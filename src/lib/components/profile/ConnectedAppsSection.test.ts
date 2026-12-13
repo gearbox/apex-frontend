@@ -13,7 +13,9 @@ import { toasts, clearToasts } from '$lib/stores/toasts';
 import ConnectedAppsSection from './ConnectedAppsSection.svelte';
 
 function mountSection() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
   render(QueryHarness, {
     props: { component: ConnectedAppsSection as Component<object>, componentProps: {}, client },
   });
@@ -57,21 +59,27 @@ describe('Connected apps profile group', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
     expect(writeText).toHaveBeenCalledWith(mcpServerUrl());
     expect(await screen.findByText('Copied')).toBeTruthy();
-    expect(screen.getByText('Add this address as a custom connector in Claude or another MCP app.')).toBeTruthy();
+    expect(
+      screen.getByText('Add this address as a custom connector in Claude or another MCP app.'),
+    ).toBeTruthy();
   });
 
   it('C13 closes the disconnect dialog on Cancel or Escape without sending DELETE', async () => {
     let deletes = 0;
-    server.use(http.delete(`${BASE}/v1/mcp/connections/:grantId`, () => {
-      deletes += 1;
-      return new HttpResponse(null, { status: 204 });
-    }));
+    server.use(
+      http.delete(`${BASE}/v1/mcp/connections/:grantId`, () => {
+        deletes += 1;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
     mountSection();
     const disconnectButtons = await screen.findAllByRole('button', { name: 'Disconnect' });
     const originalButton = disconnectButtons[0];
     originalButton.focus();
     await fireEvent.click(originalButton);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toBe(document.activeElement));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Cancel' })).toBe(document.activeElement),
+    );
     await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(document.activeElement).toBe(originalButton);
@@ -92,13 +100,20 @@ describe('Connected apps profile group', () => {
     await fireEvent.click(screen.getAllByRole('button', { name: 'Disconnect' })[0]);
     const dialog = screen.getByRole('dialog');
     await fireEvent.click(dialog.querySelector('button.bg-danger') as HTMLButtonElement);
-    await waitFor(() => expect(get(toasts).some((toast) => toast.message === 'Claude disconnected')).toBe(true));
+    await waitFor(() =>
+      expect(get(toasts).some((toast) => toast.message === 'Claude disconnected')).toBe(true),
+    );
   });
 
   it('C13 restores the row after another disconnect error', async () => {
-    server.use(http.delete(`${BASE}/v1/mcp/connections/:grantId`, () =>
-      HttpResponse.json({ error: 'internal_error', message: 'failed', status_code: 500 }, { status: 500 }),
-    ));
+    server.use(
+      http.delete(`${BASE}/v1/mcp/connections/:grantId`, () =>
+        HttpResponse.json(
+          { error: 'internal_error', message: 'failed', status_code: 500 },
+          { status: 500 },
+        ),
+      ),
+    );
     mountSection();
     await screen.findByText('Claude');
     await fireEvent.click(screen.getAllByRole('button', { name: 'Disconnect' })[0]);
@@ -111,9 +126,14 @@ describe('Connected apps profile group', () => {
   it('keeps existing rows visible with a non-blocking background refetch error and retry', async () => {
     const client = mountSection();
     await screen.findByText('Claude');
-    server.use(http.get(`${BASE}/v1/mcp/connections`, () =>
-      HttpResponse.json({ error: 'internal_error', message: 'failed', status_code: 503 }, { status: 503 }),
-    ));
+    server.use(
+      http.get(`${BASE}/v1/mcp/connections`, () =>
+        HttpResponse.json(
+          { error: 'internal_error', message: 'failed', status_code: 503 },
+          { status: 503 },
+        ),
+      ),
+    );
     await client.invalidateQueries({ queryKey: ['mcp', 'connections'] });
     await screen.findByRole('alert');
     expect(screen.getByText('Claude')).toBeTruthy();

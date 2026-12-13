@@ -163,7 +163,8 @@
 
   <p class="mt-6 text-center text-sm text-text-muted">
     {m.auth_login_no_account()}
-    <a href={registerHref} class="font-medium text-accent hover:underline">{m.auth_login_register()}</a
+    <a href={registerHref} class="font-medium text-accent hover:underline"
+      >{m.auth_login_register()}</a
     >
   </p>
 </div>

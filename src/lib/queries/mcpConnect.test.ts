@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/svelte-query';
 import { ApiRequestError } from '$lib/api/errors';
-import { mcpConnectionsQueryOptions, mcpAuthorizationRequestQueryOptions, mcpDisconnectMutationOptions, mcpKeys } from './mcpConnect';
+import {
+  mcpConnectionsQueryOptions,
+  mcpAuthorizationRequestQueryOptions,
+  mcpDisconnectMutationOptions,
+  mcpKeys,
+} from './mcpConnect';
 import { resetMcpMockStore, setMcpMockState } from '../../mocks/handlers/mcp';
 
 const requestId = 'request_id_1234567890';
@@ -14,7 +19,12 @@ describe('MCP query options', () => {
     const options = mcpAuthorizationRequestQueryOptions(requestId);
     expect(options.staleTime).toBe(Infinity);
     expect(options.refetchOnWindowFocus).toBe(false);
-    expect(options.retry(0, new ApiRequestError({ error: 'bad_request', message: '', status_code: 400 }))).toBe(false);
+    expect(
+      options.retry(
+        0,
+        new ApiRequestError({ error: 'bad_request', message: '', status_code: 400 }),
+      ),
+    ).toBe(false);
     expect(options.retry(0, new Error('offline'))).toBe(true);
     expect(options.retry(1, new Error('offline'))).toBe(false);
   });

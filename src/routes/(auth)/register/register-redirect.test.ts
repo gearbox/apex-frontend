@@ -54,9 +54,12 @@ it('C5 returns after signup, sends the same returnTo to Google, and carries it t
   const returnTo = '/connect/authorize?request=abcDEF_0123456789';
   testState.url = `http://localhost/register?redirect=${encodeURIComponent(returnTo)}`;
   productInfo.set({
-    product: 'vex', display_name: 'Vex.pics', age_gate: 'none',
+    product: 'vex',
+    display_name: 'Vex.pics',
+    age_gate: 'none',
     allowed_auth_methods: ['email_password', 'google_oauth'],
-    content_rating: 'permissive', payment_providers: [],
+    content_rating: 'permissive',
+    payment_providers: [],
   });
   render(Page);
 
@@ -74,6 +77,13 @@ it('C5 returns after signup, sends the same returnTo to Google, and carries it t
   });
   await fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
   await waitFor(() => expect(testState.register).toHaveBeenCalledTimes(1));
-  expect(testState.register).toHaveBeenCalledWith('new@example.test', 'secure-password', undefined, []);
-  await waitFor(() => expect(testState.goto).toHaveBeenCalledWith(returnTo, { replaceState: true }));
+  expect(testState.register).toHaveBeenCalledWith(
+    'new@example.test',
+    'secure-password',
+    undefined,
+    [],
+  );
+  await waitFor(() =>
+    expect(testState.goto).toHaveBeenCalledWith(returnTo, { replaceState: true }),
+  );
 });

@@ -41,8 +41,7 @@ export function redirectTarget(
 
 export function scopeDescriptions(
   scopes: string[],
-  studioReadDescription =
-    "Read your account and studio: display name, artists, projects and tracks. It can't change anything.",
+  studioReadDescription = "Read your account and studio: display name, artists, projects and tracks. It can't change anything.",
 ): { scope: string; description: string }[] {
   return scopes.map((scope) => ({
     scope,
@@ -56,7 +55,10 @@ export function mcpServerUrl(): string {
 
 export type ConsentQuery =
   | { kind: 'request'; id: string }
-  | { kind: 'error'; code: 'invalid_client' | 'invalid_redirect_uri' | 'invalid_request' | 'unknown' }
+  | {
+      kind: 'error';
+      code: 'invalid_client' | 'invalid_redirect_uri' | 'invalid_request' | 'unknown';
+    }
   | { kind: 'missing' };
 
 export function parseConsentQuery(url: URL): ConsentQuery {
@@ -65,7 +67,7 @@ export function parseConsentQuery(url: URL): ConsentQuery {
     return {
       kind: 'error',
       code: ['invalid_client', 'invalid_redirect_uri', 'invalid_request'].includes(error)
-        ? error as 'invalid_client' | 'invalid_redirect_uri' | 'invalid_request'
+        ? (error as 'invalid_client' | 'invalid_redirect_uri' | 'invalid_request')
         : 'unknown',
     };
   }

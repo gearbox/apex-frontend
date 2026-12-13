@@ -2,7 +2,11 @@
   import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
   import { addToast } from '$lib/stores/toasts';
   import { clientIdentity, redirectTarget, mcpServerUrl } from '$lib/integrations/mcpConnect';
-  import { mcpConnectionsQueryOptions, mcpDisconnectMutationOptions, type McpConnection } from '$lib/queries/mcpConnect';
+  import {
+    mcpConnectionsQueryOptions,
+    mcpDisconnectMutationOptions,
+    type McpConnection,
+  } from '$lib/queries/mcpConnect';
   import { formatDate, formatRelativeDate } from '$lib/utils/format';
   import DisconnectAppDialog from './DisconnectAppDialog.svelte';
   import * as m from '$paraglide/messages';
@@ -69,21 +73,35 @@
           <li class="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div class="min-w-0 flex-1">
               <div class="flex min-w-0 items-center gap-2">
-                <span class="truncate font-medium text-text" title={appIdentity.title}>{appIdentity.title}</span>
+                <span class="truncate font-medium text-text" title={appIdentity.title}
+                  >{appIdentity.title}</span
+                >
                 {#if appIdentity.verified}
-                  <span class="shrink-0 rounded-full bg-success/10 px-2 py-0.5 text-xs text-success">{m.mcp_connect_verified()}</span>
+                  <span class="shrink-0 rounded-full bg-success/10 px-2 py-0.5 text-xs text-success"
+                    >{m.mcp_connect_verified()}</span
+                  >
                 {:else}
-                  <span class="shrink-0 rounded-full bg-warning/10 px-2 py-0.5 text-xs text-warning">{m.mcp_connect_unverified()}</span>
+                  <span class="shrink-0 rounded-full bg-warning/10 px-2 py-0.5 text-xs text-warning"
+                    >{m.mcp_connect_unverified()}</span
+                  >
                 {/if}
               </div>
               <p class="mt-1 text-sm text-text-muted">{target.label}</p>
               <p class="mt-1 text-xs text-text-dim">
-                {m.profile_connected_apps_connected_at({ date: formatDate(connection.connected_at) })}
+                {m.profile_connected_apps_connected_at({
+                  date: formatDate(connection.connected_at),
+                })}
                 <span aria-hidden="true"> · </span>
-                {m.profile_connected_apps_last_used({ relative: formatRelativeDate(connection.last_used_at) })}
+                {m.profile_connected_apps_last_used({
+                  relative: formatRelativeDate(connection.last_used_at),
+                })}
               </p>
             </div>
-            <button type="button" class="self-start rounded-lg border border-border px-3 py-2 text-sm font-semibold hover:bg-surface-hover sm:self-auto" onclick={() => (selected = connection)}>
+            <button
+              type="button"
+              class="self-start rounded-lg border border-border px-3 py-2 text-sm font-semibold hover:bg-surface-hover sm:self-auto"
+              onclick={() => (selected = connection)}
+            >
               {m.profile_connected_apps_disconnect()}
             </button>
           </li>
@@ -94,8 +112,18 @@
       <div class="space-y-3 rounded-xl border border-border p-4">
         <p class="text-sm text-text-muted">{m.profile_connected_apps_empty()}</p>
         <div class="flex flex-col gap-2 sm:flex-row">
-          <input bind:this={serverInput} class="min-w-0 flex-1 rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text" readonly value={serverUrl} aria-label={m.profile_connected_apps_server_url()} />
-          <button type="button" class="rounded-lg border border-border px-3 py-2 text-sm font-semibold" onclick={copyServerUrl}>{m.profile_connected_apps_copy()}</button>
+          <input
+            bind:this={serverInput}
+            class="min-w-0 flex-1 rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text"
+            readonly
+            value={serverUrl}
+            aria-label={m.profile_connected_apps_server_url()}
+          />
+          <button
+            type="button"
+            class="rounded-lg border border-border px-3 py-2 text-sm font-semibold"
+            onclick={copyServerUrl}>{m.profile_connected_apps_copy()}</button
+          >
         </div>
         <p class="text-xs text-text-muted">{m.profile_connected_apps_hint()}</p>
         <p class="text-xs text-text-muted">{m.profile_connected_apps_logout_warning()}</p>
@@ -104,9 +132,16 @@
     {/if}
 
     {#if connectionsQuery.isError}
-      <div class="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger" role="alert">
+      <div
+        class="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger"
+        role="alert"
+      >
         <span>{m.profile_connected_apps_load_error()}</span>
-        <button type="button" class="ml-2 font-semibold underline" onclick={() => connectionsQuery.refetch()}>{m.mcp_connect_try_again()}</button>
+        <button
+          type="button"
+          class="ml-2 font-semibold underline"
+          onclick={() => connectionsQuery.refetch()}>{m.mcp_connect_try_again()}</button
+        >
       </div>
     {/if}
   </div>

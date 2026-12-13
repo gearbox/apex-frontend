@@ -38,7 +38,9 @@ describe('Profile Connections area', () => {
     expect(await screen.findByText("Services you've connected")).toBeTruthy();
     expect(screen.getByText('Apps with access to your account')).toBeTruthy();
     expect(await screen.findByText('Connected')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Manage' }).getAttribute('href')).toBe(ROUTES.studioIntegrations);
+    expect(screen.getByRole('link', { name: 'Manage' }).getAttribute('href')).toBe(
+      ROUTES.studioIntegrations,
+    );
   });
 
   it('C17 hides the services group when Studio is unavailable but keeps MCP apps', async () => {

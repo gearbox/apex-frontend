@@ -20,9 +20,7 @@
   let loading = $state(false);
   const legalForm = createSignupLegalForm();
   let returnTo = $derived(safeReturnPath($page.url.searchParams.get('redirect')));
-  let loginHref = $derived(
-    returnTo ? `/login?redirect=${encodeURIComponent(returnTo)}` : '/login',
-  );
+  let loginHref = $derived(returnTo ? `/login?redirect=${encodeURIComponent(returnTo)}` : '/login');
 
   // Only show email/password form if the product allows it (or product info not yet loaded)
   let allowsEmailPassword = $derived(
@@ -162,6 +160,7 @@
 
   <p class="mt-6 text-center text-sm text-text-muted">
     {m.auth_register_has_account()}
-    <a href={loginHref} class="font-medium text-accent hover:underline">{m.auth_register_login()}</a>
+    <a href={loginHref} class="font-medium text-accent hover:underline">{m.auth_register_login()}</a
+    >
   </p>
 </div>
