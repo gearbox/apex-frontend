@@ -1,12 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { beforeNavigate } from '$app/navigation';
-  import {
-    createMutation,
-    createQuery,
-    useMutationState,
-    useQueryClient,
-  } from '@tanstack/svelte-query';
+  import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
   import { ApiRequestError } from '$lib/api/errors';
   import { currentAuthStatus, currentUser } from '$lib/stores/auth';
   import { clientIdentity, redirectTarget, scopeDescriptions } from '$lib/integrations/mcpConnect';
@@ -16,26 +11,27 @@
     mcpDecisionMutationOptions,
     mcpKeys,
     type McpDecision,
-    type McpDecisionVariables,
   } from '$lib/queries/mcpConnect';
+  import { createDecisionState } from '$lib/queries/mcpDecisionState.svelte';
   import Spinner from '$lib/components/ui/Spinner.svelte';
   import * as m from '$paraglide/messages';
 
   let { requestId: requestIdProp }: { requestId: string } = $props();
   const requestId = untrack(() => requestIdProp);
   const queryClient = useQueryClient();
-  const requestQuery = createQuery(() => mcpAuthorizationRequestQueryOptions(requestId));
+  const decisionCacheState = createDecisionState(queryClient, requestId);
+  let latestDecision = $derived(decisionCacheState.latest);
+  let decisionSnapshot = $derived(latestDecision?.variables);
+  let decided = $derived(latestDecision?.status === 'success');
+  const requestQuery = createQuery(() => ({
+    ...mcpAuthorizationRequestQueryOptions(requestId),
+    enabled: !decided,
+  }));
   const decisionMutation = createMutation(() => mcpDecisionMutationOptions(requestId, queryClient));
-  const decisionStates = useMutationState({
-    filters: { mutationKey: mcpKeys.decision(requestId), exact: true },
-  });
-
-  let latestDecision = $derived(decisionStates.at(-1));
-  let decisionSnapshot = $derived(latestDecision?.variables as McpDecisionVariables | undefined);
   let queryRequest = $derived(
     requestQuery.data && requestQuery.data !== 'expired' ? requestQuery.data : null,
   );
-  let request = $derived(queryRequest ?? decisionSnapshot?.request ?? null);
+  let request = $derived(decisionSnapshot?.request ?? queryRequest ?? null);
   let identity = $derived(
     request ? clientIdentity(request.client, m.mcp_connect_unnamed_app()) : null,
   );
@@ -51,6 +47,10 @@
   let scopes = $derived(
     request ? scopeDescriptions(request.scopes, m.mcp_connect_scope_studio_read()) : [],
   );
+  let sentRedirectKind = $derived.by(() => {
+    const kind = decisionSnapshot?.request.client.redirect.kind;
+    return kind === 'loopback' || kind === 'app' ? kind : null;
+  });
   let decisionState = $derived.by(() => {
     if (latestDecision?.status === 'pending') return 'deciding';
     if (latestDecision?.status === 'success') return 'sent';
@@ -91,46 +91,20 @@
   function retry(): void {
     if (latestDecision?.status === 'error') {
       const mutationCache = queryClient.getMutationCache();
-      for (const mutation of mutationCache.findAll({
-        mutationKey: mcpKeys.decision(requestId),
-        exact: true,
-      })) {
-        if (mutation.state.status === 'error') mutationCache.remove(mutation);
-      }
-      // useMutationState currently updates array entries with Object.assign, which does not
-      // truncate the returned array when cache entries are removed.
-      decisionStates.splice(
-        0,
-        decisionStates.length,
-        ...mutationCache
-          .findAll({ mutationKey: mcpKeys.decision(requestId), exact: true })
-          .map((mutation) => mutation.state),
-      );
+      const latestMutation = mutationCache
+        .findAll({
+          mutationKey: mcpKeys.decision(requestId),
+          exact: true,
+        })
+        .at(-1);
+      if (latestMutation?.state.status === 'error') mutationCache.remove(latestMutation);
     } else if (!request) {
       void requestQuery.refetch();
     }
   }
 </script>
 
-{#if decisionState === 'expired' || requestQuery.data === 'expired'}
-  <section class="w-full max-w-lg rounded-2xl border border-border bg-surface p-6 text-center">
-    <h1 class="text-xl font-semibold text-text">{m.mcp_connect_expired()}</h1>
-  </section>
-{:else if decisionState === 'unavailable' || requestQuery.error instanceof McpUnavailableError}
-  <section class="w-full max-w-lg rounded-2xl border border-border bg-surface p-6 text-center">
-    <h1 class="text-xl font-semibold text-text">{m.mcp_connect_unavailable()}</h1>
-  </section>
-{:else if requestQuery.isPending && !request}
-  <section class="w-full max-w-lg rounded-2xl border border-border bg-surface p-6" aria-busy="true">
-    <h1 class="sr-only">{m.common_loading()}</h1>
-    <div class="animate-pulse" aria-hidden="true">
-      <div class="h-6 w-3/4 rounded bg-surface-hover"></div>
-      <div class="mt-5 h-4 w-full rounded bg-surface-hover"></div>
-      <div class="mt-3 h-4 w-2/3 rounded bg-surface-hover"></div>
-      <div class="mt-8 h-10 w-full rounded bg-surface-hover"></div>
-    </div>
-  </section>
-{:else if request}
+{#snippet consentCard()}
   <section
     class="w-full max-w-lg rounded-2xl border border-border bg-surface p-6 text-text shadow-lg"
   >
@@ -187,7 +161,7 @@
       </div>
     {/if}
     {#if decisionState === 'sent'}
-      {#if decisionSnapshot?.request.client.redirect.kind === 'loopback' || decisionSnapshot?.request.client.redirect.kind === 'app'}
+      {#if sentRedirectKind}
         <p class="mt-5 text-center text-sm text-text-muted" role="status">
           {m.mcp_connect_close_tab()}
         </p>
@@ -220,6 +194,30 @@
       </div>
     {/if}
   </section>
+{/snippet}
+
+{#if decisionState === 'sent'}
+  {@render consentCard()}
+{:else if decisionState === 'expired' || requestQuery.data === 'expired'}
+  <section class="w-full max-w-lg rounded-2xl border border-border bg-surface p-6 text-center">
+    <h1 class="text-xl font-semibold text-text">{m.mcp_connect_expired()}</h1>
+  </section>
+{:else if decisionState === 'unavailable' || requestQuery.error instanceof McpUnavailableError}
+  <section class="w-full max-w-lg rounded-2xl border border-border bg-surface p-6 text-center">
+    <h1 class="text-xl font-semibold text-text">{m.mcp_connect_unavailable()}</h1>
+  </section>
+{:else if requestQuery.isPending && !request}
+  <section class="w-full max-w-lg rounded-2xl border border-border bg-surface p-6" aria-busy="true">
+    <h1 class="sr-only">{m.common_loading()}</h1>
+    <div class="animate-pulse" aria-hidden="true">
+      <div class="h-6 w-3/4 rounded bg-surface-hover"></div>
+      <div class="mt-5 h-4 w-full rounded bg-surface-hover"></div>
+      <div class="mt-3 h-4 w-2/3 rounded bg-surface-hover"></div>
+      <div class="mt-8 h-10 w-full rounded bg-surface-hover"></div>
+    </div>
+  </section>
+{:else if request}
+  {@render consentCard()}
 {:else}
   <section class="w-full max-w-lg rounded-2xl border border-border bg-surface p-6 text-center">
     <h1 class="text-xl font-semibold text-text">{m.mcp_connect_error_notice()}</h1>

@@ -80,7 +80,6 @@ export function mcpAuthorizationRequestQueryOptions(id: string) {
 }
 
 export function mcpDecisionMutationOptions(id: string, queryClient: QueryClient) {
-  let redirectTo: string | null = null;
   return {
     mutationKey: mcpKeys.decision(id),
     scope: mcpMutationScopes.decision(id),
@@ -97,22 +96,15 @@ export function mcpDecisionMutationOptions(id: string, queryClient: QueryClient)
           response.status,
           response.headers,
         );
-      redirectTo = data.redirect_to;
+      if (
+        typeof window !== 'undefined' &&
+        handOffDecision(id, window.location.href) === 'navigate'
+      ) {
+        window.location.assign(data.redirect_to);
+      }
     },
     onSuccess: () => {
-      const target = redirectTo;
-      redirectTo = null;
-      try {
-        if (
-          target &&
-          typeof window !== 'undefined' &&
-          handOffDecision(id, target, window.location.href) === 'navigate'
-        ) {
-          window.location.assign(target);
-        }
-      } finally {
-        queryClient.removeQueries({ queryKey: mcpKeys.request(id) });
-      }
+      queryClient.removeQueries({ queryKey: mcpKeys.request(id) });
     },
   };
 }

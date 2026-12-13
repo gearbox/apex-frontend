@@ -9,9 +9,9 @@ afterEach(() => {
   locale.set('en');
 });
 
-it('labels the current language with its display name', () => {
+it('R5 shows the uppercase language code and keeps the display name in its accessible label', () => {
   render(LanguageSelector);
 
-  expect(screen.getByRole('button', { name: 'Language: English' })).toBeTruthy();
-  expect(screen.getByText('English')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Language: EN, English' })).toBeTruthy();
+  expect(screen.getByText('EN')).toBeTruthy();
 });

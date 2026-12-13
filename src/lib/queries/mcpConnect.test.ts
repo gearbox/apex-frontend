@@ -4,15 +4,40 @@ import { ApiRequestError } from '$lib/api/errors';
 import {
   mcpConnectionsQueryOptions,
   mcpAuthorizationRequestQueryOptions,
+  mcpDecisionMutationOptions,
   mcpDisconnectMutationOptions,
   mcpKeys,
+  type McpAuthorizationRequest,
+  type McpDecisionVariables,
 } from './mcpConnect';
 import { resetMcpMockStore, setMcpMockState } from '../../mocks/handlers/mcp';
+import { http, HttpResponse } from 'msw';
+import { server } from '../../mocks/server';
+import { MOCK_BASE_URL as BASE } from '../../mocks/config';
 
 const requestId = 'request_id_1234567890';
 const connectionId = '0198f3a2-0000-4000-8000-000000000001';
+const authorizationRequest: McpAuthorizationRequest = {
+  request_id: requestId,
+  client: {
+    name: 'Claude Code',
+    verified: false,
+    verified_name: null,
+    redirect: { kind: 'loopback', host: '127.0.0.1' },
+  },
+  scopes: ['studio:read'],
+  expires_at: '2026-12-13T13:00:00Z',
+};
 
-afterEach(resetMcpMockStore);
+let originalLocationDescriptor: PropertyDescriptor | undefined;
+
+afterEach(() => {
+  resetMcpMockStore();
+  if (originalLocationDescriptor) {
+    Object.defineProperty(window, 'location', originalLocationDescriptor);
+    originalLocationDescriptor = undefined;
+  }
+});
 
 describe('MCP query options', () => {
   it('C10 keeps single-use request data forever and never refetches it on focus', () => {
@@ -36,6 +61,46 @@ describe('MCP query options', () => {
     await expect(mcpAuthorizationRequestQueryOptions(requestId).queryFn()).rejects.toMatchObject({
       name: 'McpUnavailableError',
     });
+  });
+
+  it('R2 hand-off survives an options swap and leaves redirect_to out of mutation data', async () => {
+    let release!: () => void;
+    let started!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const startedPromise = new Promise<void>((resolve) => (started = resolve));
+    const redirectTo = 'http://127.0.0.1:43123/callback?decision=approve';
+    server.use(
+      http.post(`${BASE}/v1/mcp/authorization-requests/:requestId/decision`, async () => {
+        started();
+        await gate;
+        return HttpResponse.json({ redirect_to: redirectTo });
+      }),
+    );
+    originalLocationDescriptor = Object.getOwnPropertyDescriptor(window, 'location');
+    const assign = vi.fn();
+    Object.defineProperty(window, 'location', {
+      value: {
+        assign,
+        href: `http://localhost/connect/authorize?request=${requestId}`,
+      },
+      configurable: true,
+    });
+
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const initialOptions = mcpDecisionMutationOptions(requestId, client);
+    const mutation = client.getMutationCache().build(client, initialOptions);
+    const variables: McpDecisionVariables = { decision: 'approve', request: authorizationRequest };
+    const execution = mutation.execute(variables);
+    await startedPromise;
+
+    mutation.setOptions(mcpDecisionMutationOptions(requestId, client));
+    release();
+    await execution;
+
+    expect(assign).toHaveBeenCalledOnce();
+    expect(assign).toHaveBeenCalledWith(redirectTo);
+    expect(mutation.state.data).toBeUndefined();
+    client.clear();
   });
 
   it('treats a plain 404 not_found as the MCP-off signal for connections', async () => {

@@ -98,28 +98,24 @@ describe('MCP consent helpers', () => {
   });
 
   it('hands off a decision only while the same request remains in the URL', () => {
-    const redirectTo = 'http://127.0.0.1:43123/callback?secret=value';
     expect(
       handOffDecision(
         'abcDEF_0123456789',
-        redirectTo,
         'https://example.test/connect/authorize?request=abcDEF_0123456789',
       ),
     ).toBe('navigate');
     expect(
       handOffDecision(
         'abcDEF_0123456789',
-        redirectTo,
         'https://example.test/connect/authorize?request=otherABCDEF_0123',
       ),
     ).toBe('ignore');
-    expect(
-      handOffDecision('abcDEF_0123456789', redirectTo, 'https://example.test/connect/authorize'),
-    ).toBe('ignore');
+    expect(handOffDecision('abcDEF_0123456789', 'https://example.test/connect/authorize')).toBe(
+      'ignore',
+    );
     expect(
       handOffDecision(
         'abcDEF_0123456789',
-        redirectTo,
         'https://example.test/connect/authorize?error=invalid_client',
       ),
     ).toBe('ignore');

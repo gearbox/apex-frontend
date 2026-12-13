@@ -281,6 +281,61 @@ describe('MCP consent decision', () => {
     );
   });
 
+  it('R1 a finished decision survives a locale remount without refetching the request', async () => {
+    let requestGets = 0;
+    server.use(
+      http.get(`${BASE}/v1/mcp/authorization-requests/:requestId`, () => {
+        requestGets += 1;
+        return HttpResponse.json({
+          request_id: requestId,
+          client: {
+            name: 'Claude Code',
+            verified: false,
+            verified_name: null,
+            redirect: { kind: 'loopback', host: '127.0.0.1' },
+          },
+          scopes: ['studio:read'],
+          expires_at: '2026-12-13T13:00:00Z',
+        });
+      }),
+      http.post(`${BASE}/v1/mcp/authorization-requests/:requestId/decision`, () =>
+        HttpResponse.json({ redirect_to: redirectTo }),
+      ),
+    );
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const { rerender } = render(QueryHarness, {
+      props: {
+        component: KeyedConsentHarness as Component<object>,
+        componentProps: { requestId, remountKey: 'en' },
+        client,
+      },
+    });
+
+    await screen.findByRole('button', { name: 'Approve' });
+    expect(requestGets).toBe(1);
+    await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Done. You can close this tab.',
+    );
+    await waitFor(() => expect(client.getQueryData(mcpKeys.request(requestId))).toBeUndefined());
+
+    await rerender({
+      component: KeyedConsentHarness as Component<object>,
+      componentProps: { requestId, remountKey: 'ru' },
+      client,
+    });
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Done. You can close this tab.',
+    );
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(
+      screen.queryByRole('heading', { name: /request has expired or was already answered/i }),
+    ).toBeNull();
+    expect(requestGets).toBe(1);
+  });
+
   it('R1 decision 401 is recoverable with an authenticated session and does not resend', async () => {
     setMcpMockState({ decisionStatus: 401 });
     let decisions = 0;

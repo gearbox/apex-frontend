@@ -69,11 +69,7 @@ export function parseConsentQuery(url: URL): ConsentQuery {
   return id && /^[A-Za-z0-9_-]{16,128}$/.test(id) ? { kind: 'request', id } : { kind: 'missing' };
 }
 
-export function handOffDecision(
-  id: string,
-  _redirectTo: string,
-  currentHref: string,
-): 'navigate' | 'ignore' {
+export function handOffDecision(id: string, currentHref: string): 'navigate' | 'ignore' {
   try {
     const current = parseConsentQuery(new URL(currentHref));
     return current.kind === 'request' && current.id === id ? 'navigate' : 'ignore';
