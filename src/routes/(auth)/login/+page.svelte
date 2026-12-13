@@ -38,6 +38,9 @@
 
   const loginRateLimit = rateLimitFor('/v1/auth/login');
   let returnTo = $derived(safeReturnPath($page.url.searchParams.get('redirect')));
+  let registerHref = $derived(
+    returnTo ? `/register?redirect=${encodeURIComponent(returnTo)}` : '/register',
+  );
   let allowsEmailPassword = $derived(
     !$productInfo || $productInfo.allowed_auth_methods.includes('email_password'),
   );
@@ -160,7 +163,7 @@
 
   <p class="mt-6 text-center text-sm text-text-muted">
     {m.auth_login_no_account()}
-    <a href="/register" class="font-medium text-accent hover:underline">{m.auth_login_register()}</a
+    <a href={registerHref} class="font-medium text-accent hover:underline">{m.auth_login_register()}</a
     >
   </p>
 </div>

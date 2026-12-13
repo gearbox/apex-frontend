@@ -9,6 +9,14 @@ import { resetLegalState } from '$lib/stores/legal';
 
 vi.mock('$app/environment', () => ({ browser: true }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/stores', () => ({
+  page: {
+    subscribe(run: (value: { url: URL }) => void) {
+      run({ url: new URL('http://localhost/register') });
+      return () => {};
+    },
+  },
+}));
 
 import Page from './+page.svelte';
 import QueryHost, { hostProps } from '$lib/components/legal/testing/QueryHost.svelte';

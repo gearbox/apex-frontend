@@ -39,7 +39,7 @@
 <div bind:this={containerEl} class="relative {extraClass}" onkeydown={handleKeydown} role="none">
   <button
     type="button"
-    aria-label={m.language_selector_label()}
+    aria-label={`${m.language_selector_label()} ${$locale}`}
     aria-expanded={open}
     aria-haspopup="listbox"
     onclick={() => (open = !open)}

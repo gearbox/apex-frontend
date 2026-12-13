@@ -9,6 +9,8 @@
   import { appDisplayName, productInfo } from '$lib/stores/product';
   import { locale } from '$lib/stores/locale';
   import { updateUserLocale } from '$lib/api/user';
+  import { page } from '$app/stores';
+  import { safeReturnPath } from '$lib/utils/returnPath';
   import * as m from '$paraglide/messages';
 
   let email = $state('');
@@ -17,6 +19,10 @@
   let error = $state('');
   let loading = $state(false);
   const legalForm = createSignupLegalForm();
+  let returnTo = $derived(safeReturnPath($page.url.searchParams.get('redirect')));
+  let loginHref = $derived(
+    returnTo ? `/login?redirect=${encodeURIComponent(returnTo)}` : '/login',
+  );
 
   // Only show email/password form if the product allows it (or product info not yet loaded)
   let allowsEmailPassword = $derived(
@@ -38,7 +44,7 @@
       );
       // Fire-and-forget locale sync — never blocks register flow
       void updateUserLocale($locale);
-      goto(await resolveHomeRoute(), { replaceState: true });
+      goto(returnTo ?? (await resolveHomeRoute()), { replaceState: true });
     } catch (err) {
       if (err instanceof AuthOperationCancelledError) {
         // A newer login/register attempt owns the auth boundary. It is not user-visible failure.
@@ -76,7 +82,7 @@
     <p class="mt-2 text-sm text-text-muted">{m.auth_register_title()}</p>
   </div>
 
-  <OAuthProviderButtons returnTo={null} showDivider={allowsEmailPassword} />
+  <OAuthProviderButtons {returnTo} showDivider={allowsEmailPassword} />
 
   {#if allowsEmailPassword}
     <form onsubmit={handleSubmit} class="flex flex-col gap-4">
@@ -156,6 +162,6 @@
 
   <p class="mt-6 text-center text-sm text-text-muted">
     {m.auth_register_has_account()}
-    <a href="/login" class="font-medium text-accent hover:underline">{m.auth_register_login()}</a>
+    <a href={loginHref} class="font-medium text-accent hover:underline">{m.auth_register_login()}</a>
   </p>
 </div>

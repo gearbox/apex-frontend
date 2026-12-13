@@ -7,6 +7,7 @@ export const ROUTES = {
   create: '/app/create',
   artists: '/app/artists',
   studio: '/app/studio',
+  studioIntegrations: '/app/studio/integrations',
   library: '/app/library',
   sessions: '/app/sessions',
   jobs: '/app/jobs',

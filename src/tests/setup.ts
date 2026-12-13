@@ -3,6 +3,7 @@ import { resetStudioMockStore } from '../mocks/handlers/studio';
 import { resetSunoMockStore } from '../mocks/handlers/integrations';
 import { resetLibraryMockStore } from '../mocks/handlers/library';
 import { resetChatMockStore } from '../mocks/handlers/chat';
+import { resetMcpMockStore } from '../mocks/handlers/mcp';
 import { afterAll, afterEach, beforeAll, expect, vi } from 'vitest';
 
 if (typeof window !== 'undefined' && !window.matchMedia) {
@@ -42,6 +43,7 @@ afterEach(() => {
   resetSunoMockStore();
   resetLibraryMockStore();
   resetChatMockStore();
+  resetMcpMockStore();
   // Drain before asserting, so one failing test cannot leak entries into the next.
   const unhandled = unhandledRequests.splice(0);
   expect(unhandled, 'unit tests must mock every request').toEqual([]);

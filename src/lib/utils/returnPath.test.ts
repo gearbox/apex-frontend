@@ -5,6 +5,9 @@ describe('safeReturnPath', () => {
   it('accepts same-origin paths up to the API limit', () => {
     expect(safeReturnPath('/')).toBe('/');
     expect(safeReturnPath('/app/gallery?x=1')).toBe('/app/gallery?x=1');
+    expect(safeReturnPath('/connect/authorize?request=abcDEF_0123456789')).toBe(
+      '/connect/authorize?request=abcDEF_0123456789',
+    );
     expect(safeReturnPath(`/${'a'.repeat(511)}`)).toHaveLength(512);
   });
 
