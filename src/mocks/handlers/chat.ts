@@ -186,40 +186,37 @@ export const chatHandlers = [
       ? HttpResponse.json(message)
       : apiError(404, 'message_not_found', 'Message not found.');
   }),
-  http.post(
-    `${BASE}/v1/studio/chat-messages/:message_id/memory-draft`,
-    async ({ params, request }) => {
-      const messageId = String(params.message_id);
-      const key = request.headers.get('Idempotency-Key');
-      if (!key) return apiError(400, 'idempotency_key_required', 'Idempotency-Key is required.');
-      const previous = memoryDraftKeys.get(key);
-      if (previous) {
-        if (previous.messageId !== messageId)
-          return apiError(409, 'idempotency_conflict', 'The key was used for another message.');
-        const draft = memoryDrafts.get(previous.draftId);
-        return draft
-          ? HttpResponse.json(draft, { status: 202 })
-          : apiError(404, 'memory_draft_not_found', 'Memory draft not found.');
-      }
-      const message = [...messages.values()].flat().find((item) => item.id === messageId);
-      if (!message) return apiError(404, 'message_not_found', 'Message not found.');
-      if (message.status !== 'complete')
-        return apiError(422, 'message_not_complete', 'The message is not complete.');
-      const alreadyPending = [...memoryDrafts.values()].find(
-        (draft) => draft.source_message_id === messageId && draft.status === 'pending',
-      );
-      if (alreadyPending)
-        return apiError(409, 'memory_draft_in_progress', 'A memory draft is already in progress.');
-      const draft = makeChatMemoryDraft({
-        id: `memory_draft_mock_${nextMemoryDraft++}`,
-        chat_id: message.chat_id,
-        source_message_id: message.id,
-      });
-      memoryDrafts.set(draft.id, draft);
-      memoryDraftKeys.set(key, { messageId, draftId: draft.id });
-      return HttpResponse.json(draft, { status: 202 });
-    },
-  ),
+  http.post(`${BASE}/v1/studio/chat-messages/:message_id/memory-draft`, ({ params, request }) => {
+    const messageId = String(params.message_id);
+    const key = request.headers.get('Idempotency-Key');
+    if (!key) return apiError(400, 'idempotency_key_required', 'Idempotency-Key is required.');
+    const previous = memoryDraftKeys.get(key);
+    if (previous) {
+      if (previous.messageId !== messageId)
+        return apiError(409, 'idempotency_conflict', 'The key was used for another message.');
+      const draft = memoryDrafts.get(previous.draftId);
+      return draft
+        ? HttpResponse.json(draft, { status: 202 })
+        : apiError(404, 'memory_draft_not_found', 'Memory draft not found.');
+    }
+    const message = [...messages.values()].flat().find((item) => item.id === messageId);
+    if (!message) return apiError(404, 'message_not_found', 'Message not found.');
+    if (message.status !== 'complete')
+      return apiError(422, 'message_not_complete', 'The message is not complete.');
+    const alreadyPending = [...memoryDrafts.values()].find(
+      (draft) => draft.source_message_id === messageId && draft.status === 'pending',
+    );
+    if (alreadyPending)
+      return apiError(409, 'memory_draft_in_progress', 'A memory draft is already in progress.');
+    const draft = makeChatMemoryDraft({
+      id: `memory_draft_mock_${nextMemoryDraft++}`,
+      chat_id: message.chat_id,
+      source_message_id: message.id,
+    });
+    memoryDrafts.set(draft.id, draft);
+    memoryDraftKeys.set(key, { messageId, draftId: draft.id });
+    return HttpResponse.json(draft, { status: 202 });
+  }),
   http.get(`${BASE}/v1/studio/memory-drafts/:draft_id`, ({ params }) => {
     const draft = memoryDrafts.get(String(params.draft_id));
     return draft

@@ -195,13 +195,6 @@
         onsubmit={save}
         oncancel={onclose}
       />
-      {#if linkLost}
-        <button
-          type="button"
-          class="mt-3 font-semibold text-accent underline"
-          onclick={saveWithoutLink}>{m.studio_chat_save_without_link()}</button
-        >
-      {/if}
     {:else}
       <div class="flex items-center gap-3" role="status">
         <Spinner size="sm" label={m.common_loading()} /><span>{m.common_loading()}</span>

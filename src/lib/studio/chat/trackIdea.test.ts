@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { selectedTextWithin, trackIdeaExcerpt } from './trackIdea';
+import { exceedsBrief, selectedTextWithin, trackIdeaExcerpt, trackIdeaTitle } from './trackIdea';
 import { STUDIO_LIMITS } from '$lib/studio/limits';
-import { exceedsBrief, trackIdeaTitle } from '$lib/studio/trackIdea';
 
 describe('track idea helpers', () => {
   it('uses a selection only when both ends are inside the message text', () => {

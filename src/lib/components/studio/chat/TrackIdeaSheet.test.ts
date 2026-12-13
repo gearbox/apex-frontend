@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { QueryClient } from '@tanstack/svelte-query';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import type { Component } from 'svelte';
 import { get } from 'svelte/store';
 import { setAuth, clearAuth } from '$lib/stores/auth';
@@ -21,14 +21,14 @@ vi.mock('$app/navigation', () => ({ goto: navigation.goto }));
 const artistId = 'track-idea-artist';
 const excerpt = { text: 'A vivid idea\nwith another line', fromSelection: false };
 
-function setup() {
+function setup(retry: boolean | number = false) {
   const user = makeUserProfile({ id: 'track-idea-user' });
   setAuth(
     { accessToken: 'a', refreshToken: 'r', expiresAt: 'later', contentCookieExpiresAt: 'later' },
     user,
   );
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    defaultOptions: { queries: { retry, retryDelay: 10 }, mutations: { retry: false } },
   });
   const view = render(QueryHarness, {
     props: {
@@ -81,6 +81,81 @@ afterEach(() => {
 });
 
 describe('TrackIdeaSheet', () => {
+  it('stops auto-paging after a next-page error', async () => {
+    let secondPage = 0;
+    server.use(
+      http.get(`${BASE}/v1/studio/projects`, ({ request }) => {
+        if (!new URL(request.url).searchParams.get('cursor')) {
+          return HttpResponse.json(
+            makeCursorPage(
+              [project('project-other', 'Other Artist Project', { artist_id: 'other' })],
+              30,
+              true,
+              'c2',
+            ),
+          );
+        }
+        secondPage += 1;
+        return HttpResponse.json(
+          { error: 'server_error', message: 'boom', status_code: 500 },
+          { status: 500 },
+        );
+      }),
+    );
+    const { client } = setup(1);
+
+    await screen.findByText("Couldn't load projects.");
+    await delay(2500);
+    expect(secondPage).toBeLessThanOrEqual(2);
+    client.clear();
+  });
+
+  it('retries the failed next page, not the whole list', async () => {
+    const target = project('project-after-retry', 'Project After Retry');
+    let firstPage = 0;
+    let secondPage = 0;
+    let thirdPage = 0;
+    server.use(
+      http.get(`${BASE}/v1/studio/projects`, ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get('cursor');
+        if (!cursor) {
+          firstPage += 1;
+          return HttpResponse.json(
+            makeCursorPage(
+              [project('project-other', 'Other Artist Project', { artist_id: 'other' })],
+              30,
+              true,
+              'c2',
+            ),
+          );
+        }
+        if (cursor === 'c2') {
+          secondPage += 1;
+          if (secondPage <= 2) {
+            return HttpResponse.json(
+              { error: 'server_error', message: 'boom', status_code: 500 },
+              { status: 500 },
+            );
+          }
+          return HttpResponse.json(makeCursorPage([target], 30, true, 'c3'));
+        }
+        thirdPage += 1;
+        return HttpResponse.json(makeCursorPage([], 30, false));
+      }),
+    );
+    const { client } = setup(1);
+
+    await screen.findByText("Couldn't load projects.");
+    expect(secondPage).toBe(2);
+    await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    expect(await screen.findByText('Project After Retry')).toBeTruthy();
+    await waitFor(() => expect(thirdPage).toBe(1));
+    expect(firstPage).toBe(1);
+    expect(secondPage).toBe(3);
+    client.clear();
+  });
+
   it("lists the artist's projects only", async () => {
     mockProjects([
       project('project-mira', 'Mira Project'),

@@ -150,6 +150,43 @@ describe('chat memory draft flows', () => {
     expect(failedFlow.aiError).toBe(paymentError);
   });
 
+  it('request is single-flight and clears itself after settling', async () => {
+    const flow = getMemoryDraftFlow('user-single-flight', identity);
+    const firstResponse = deferred<ReturnType<typeof makeChatMemoryDraft>>();
+    const secondResponse = deferred<ReturnType<typeof makeChatMemoryDraft>>();
+    const request = vi
+      .fn()
+      .mockReturnValueOnce(firstResponse.promise)
+      .mockReturnValueOnce(secondResponse.promise);
+    const first = flow.request({ request });
+    const concurrent = flow.request({ request });
+    expect(concurrent).toBe(first);
+    expect(request).toHaveBeenCalledTimes(1);
+
+    firstResponse.resolve(makeChatMemoryDraft({ id: 'draft-first' }));
+    await first;
+    flow.phase = 'requesting';
+    flow.draftId = null;
+    const next = flow.request({ request });
+    expect(request).toHaveBeenCalledTimes(2);
+    secondResponse.resolve(makeChatMemoryDraft({ id: 'draft-second' }));
+    await next;
+
+    const syncFailureFlow = getMemoryDraftFlow('user-sync-throw', identity);
+    const syncRequest = vi
+      .fn()
+      .mockImplementationOnce(() => {
+        throw new Error('synchronous failure');
+      })
+      .mockResolvedValueOnce(makeChatMemoryDraft({ id: 'draft-after-sync-throw' }));
+    await syncFailureFlow.request({ request: syncRequest });
+    expect(syncFailureFlow.phase).toBe('failed');
+    syncFailureFlow.retryRequest();
+    await syncFailureFlow.request({ request: syncRequest });
+    expect(syncRequest).toHaveBeenCalledTimes(2);
+    expect(syncFailureFlow.phase).toBe('drafting');
+  });
+
   it('saves AI with its draft link unless dropped, while manual save never includes it', async () => {
     const flow = getMemoryDraftFlow('user-1', identity);
     flow.adoptDraft(completeDraft());

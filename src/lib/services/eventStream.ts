@@ -65,10 +65,15 @@ import {
 } from '$lib/queries/sunoGeneration';
 import { announceSunoGenerationForApp } from '$lib/services/sunoGenerationAnnouncer';
 import { onSunoGenerationFinished } from '$lib/studio/sunoGenerationTransitions';
-import { createChatEventSink, type ChatEventSink } from '$lib/studio/chat/chatEventSink';
+import {
+  createChatEventSink,
+  NOOP_CHAT_SINK,
+  type ChatEventSink,
+} from '$lib/studio/chat/chatEventSink';
 import { getChatStreams } from '$lib/studio/chat/chatStreams.svelte';
 import {
   createMemoryDraftEventSink,
+  NOOP_MEMORY_DRAFT_SINK,
   type MemoryDraftEventSink,
 } from '$lib/studio/chat/memoryDraftEventSink';
 import { onMemoryDraftFinished } from '$lib/studio/chat/memoryDraftTransitions';
@@ -145,24 +150,13 @@ export class EventStreamService {
             queryClient: this.queryClient,
             streams: getChatStreams(this.userId),
           })
-        : {
-            delta: () => undefined,
-            messageUpdated: () => undefined,
-            reconcile: async () => undefined,
-            start: () => undefined,
-            dispose: () => undefined,
-          });
+        : NOOP_CHAT_SINK);
     this.chatSink.start();
     this.memoryDraftSink =
       options.memoryDraftSink ??
       (this.userId
         ? createMemoryDraftEventSink({ queryClient: this.queryClient, userId: this.userId })
-        : {
-            updated: () => undefined,
-            reconcile: async () => undefined,
-            start: () => undefined,
-            dispose: () => undefined,
-          });
+        : NOOP_MEMORY_DRAFT_SINK);
     this.memoryDraftSink.start();
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', this.onVisibilityChange);

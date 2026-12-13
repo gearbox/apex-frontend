@@ -17,7 +17,7 @@
   import { STUDIO_LIMITS } from '$lib/studio/limits';
   import { studioTrack, studioNewProject } from '$lib/studio/paths';
   import { trackCreateError } from '$lib/studio/formErrors';
-  import { trackIdeaTitle, exceedsBrief } from '$lib/studio/trackIdea';
+  import { trackIdeaTitle, exceedsBrief } from '$lib/studio/chat/trackIdea';
   import Sheet from '$lib/components/shared/Sheet.svelte';
   import ConfirmDialog from '$lib/components/shared/ConfirmDialog.svelte';
   import Spinner from '$lib/components/ui/Spinner.svelte';
@@ -25,6 +25,7 @@
 
   type Project = components['schemas']['ProjectProfileOut'];
   type Track = components['schemas']['TrackOut'];
+  const AUTO_PAGE_LIMIT = 10;
   let {
     artistId,
     artistName,
@@ -62,10 +63,12 @@
     const pages = projects.data?.pages.length ?? 0;
     if (
       pages > 0 &&
-      pages < 10 &&
+      pages < AUTO_PAGE_LIMIT &&
       projects.hasNextPage &&
+      !projects.isFetching &&
       !projects.isFetchingNextPage &&
-      !projects.isLoadingError
+      !projects.isLoadingError &&
+      !projects.isFetchNextPageError
     ) {
       void projects.fetchNextPage();
     }
@@ -188,7 +191,9 @@
         <button
           type="button"
           class="ml-2 font-semibold underline"
-          onclick={() => void projects.refetch()}>{m.common_retry()}</button
+          onclick={() =>
+            void (projects.isFetchNextPageError ? projects.fetchNextPage() : projects.refetch())}
+          >{m.common_retry()}</button
         >
       </p>{/if}
     <ul class="space-y-2">

@@ -17,6 +17,17 @@ export interface MemorySaveDeps {
 
 type SaveOutcome = 'saved' | 'failed' | 'busy';
 
+function memoryCreateBody(payload: MemoryFormPayload): components['schemas']['MemoryCreate'] {
+  return {
+    title: payload.title,
+    body: payload.body,
+    ...(payload.occurred_on ? { occurred_on: payload.occurred_on } : {}),
+    themes: [...payload.themes],
+    imagery: [...payload.imagery],
+    salience: payload.salience,
+  };
+}
+
 export class ChatMemoryDraftFlow {
   // AI draft state
   phase = $state<DraftPhase>('requesting');
@@ -74,30 +85,32 @@ export class ChatMemoryDraftFlow {
 
   /** Requests a server draft once per flow, even if the owning sheet closes mid-request. */
   request(deps: DraftRequestDeps): Promise<void> {
-    if (this.requestPromise) return this.requestPromise;
+    if (this.requestPromise !== null) return this.requestPromise;
     if (this.phase !== 'requesting' || this.draftId !== null) return Promise.resolve();
 
-    const pending = Promise.resolve().then(async () => {
-      try {
-        const draft = await deps.request({ messageId: this.messageId, idempotencyKey: this.key });
-        this.adoptDraft(draft);
-      } catch (error) {
-        if (
-          error instanceof ApiRequestError &&
-          error.status_code === 409 &&
-          error.error === 'memory_draft_in_progress'
-        ) {
-          if (this.phase === 'requesting') this.phase = 'waiting';
-        } else if (this.phase === 'requesting') {
-          this.aiError = error;
-          this.phase = 'failed';
-        }
-      } finally {
-        if (this.requestPromise === pending) this.requestPromise = null;
-      }
+    const pending: Promise<void> = this.runRequest(deps).finally(() => {
+      if (this.requestPromise === pending) this.requestPromise = null;
     });
     this.requestPromise = pending;
     return pending;
+  }
+
+  private async runRequest(deps: DraftRequestDeps): Promise<void> {
+    try {
+      const draft = await deps.request({ messageId: this.messageId, idempotencyKey: this.key });
+      this.adoptDraft(draft);
+    } catch (error) {
+      if (
+        error instanceof ApiRequestError &&
+        error.status_code === 409 &&
+        error.error === 'memory_draft_in_progress'
+      ) {
+        if (this.phase === 'requesting') this.phase = 'waiting';
+      } else if (this.phase === 'requesting') {
+        this.aiError = error;
+        this.phase = 'failed';
+      }
+    }
   }
 
   /** Retries a failed request with its existing idempotency key. */
@@ -135,12 +148,7 @@ export class ChatMemoryDraftFlow {
     if (this.phase !== 'form' || !this.form) return 'failed';
 
     const body: components['schemas']['MemoryCreate'] = {
-      title: payload.title,
-      body: payload.body,
-      ...(payload.occurred_on ? { occurred_on: payload.occurred_on } : {}),
-      themes: [...payload.themes],
-      imagery: [...payload.imagery],
-      salience: payload.salience,
+      ...memoryCreateBody(payload),
       ...(this.draftId && !this.linkDropped ? { from_draft_id: this.draftId } : {}),
     };
     this.aiError = null;
@@ -160,14 +168,7 @@ export class ChatMemoryDraftFlow {
     if (this.manualPhase === 'saving') return 'busy';
     if (this.manualPhase !== 'form' || !this.manualForm) return 'failed';
 
-    const body: components['schemas']['MemoryCreate'] = {
-      title: payload.title,
-      body: payload.body,
-      ...(payload.occurred_on ? { occurred_on: payload.occurred_on } : {}),
-      themes: [...payload.themes],
-      imagery: [...payload.imagery],
-      salience: payload.salience,
-    };
+    const body = memoryCreateBody(payload);
     this.manualError = null;
     this.manualPhase = 'saving';
     try {
