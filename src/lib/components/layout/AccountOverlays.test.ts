@@ -68,7 +68,9 @@ it('renders each account overlay only while its store is set', async () => {
   expect(legalDialog).toBeTruthy();
 
   await fireEvent.click(within(feedback).getByRole('button', { name: 'Close' }));
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Report a problem' })).toBeNull());
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog', { name: 'Report a problem' })).toBeNull(),
+  );
   expect(screen.getByRole('dialog', { name: 'Review updated legal documents' })).toBeTruthy();
 
   resetLegalState();
