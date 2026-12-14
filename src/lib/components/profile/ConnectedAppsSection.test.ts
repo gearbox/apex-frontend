@@ -10,7 +10,22 @@ import { mcpServerUrl } from '$lib/integrations/mcpConnect';
 import { resetMcpMockStore, setMcpMockState } from '../../../mocks/handlers/mcp';
 import { get } from 'svelte/store';
 import { toasts, clearToasts } from '$lib/stores/toasts';
+import { tick } from 'svelte';
+import { mcpKeys, type McpConnection } from '$lib/queries/mcpConnect';
 import ConnectedAppsSection from './ConnectedAppsSection.svelte';
+
+const singleConnection: McpConnection = {
+  grant_id: '0198f3a2-0000-4000-8000-000000000003',
+  client: {
+    name: 'Claude',
+    verified: true,
+    verified_name: 'Claude',
+    redirect: { kind: 'web', host: 'claude.ai' },
+  },
+  scopes: ['studio:read'],
+  connected_at: '2026-12-12T10:33:00Z',
+  last_used_at: '2026-12-12T12:34:00Z',
+};
 
 function mountSection() {
   const client = new QueryClient({
@@ -30,6 +45,7 @@ afterEach(() => {
   cleanup();
   resetMcpMockStore();
   clearToasts();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -43,6 +59,21 @@ describe('Connected apps profile group', () => {
     expect(screen.getAllByRole('button', { name: 'Disconnect' })).toHaveLength(2);
     expect(screen.getAllByText(/Connected /)).toHaveLength(2);
     expect(screen.getAllByText(/Last used /)).toHaveLength(2);
+    expect(screen.getByLabelText('MCP server address')).toBeTruthy();
+    expect(screen.getByText('Connect another app')).toBeTruthy();
+    expect(screen.getAllByText(/Logging out of all devices/)).toHaveLength(1);
+  });
+
+  it('address stays available when apps are connected', async () => {
+    setMcpMockState({ connections: [singleConnection] });
+    mountSection();
+
+    expect(await screen.findByText('Claude')).toBeTruthy();
+    const address = screen.getByLabelText('MCP server address') as HTMLInputElement;
+    expect(address.value).toBe(mcpServerUrl());
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy();
+    expect(screen.getByText('Connect another app')).toBeTruthy();
+    expect(screen.getAllByText(/Logging out of all devices/)).toHaveLength(1);
   });
 
   it('C13 shows an exact MCP URL with a copy action for an empty list', async () => {
@@ -54,6 +85,7 @@ describe('Connected apps profile group', () => {
     });
     mountSection();
     await screen.findByText('No apps are connected.');
+    expect(screen.getByText('Connect an app')).toBeTruthy();
     const address = screen.getByLabelText('MCP server address') as HTMLInputElement;
     expect(address.value).toBe(mcpServerUrl());
     const copyButton = screen.getByRole('button', { name: 'Copy' });
@@ -64,6 +96,113 @@ describe('Connected apps profile group', () => {
     expect(
       screen.getByText('Add this address as a custom connector in Claude or another MCP app.'),
     ).toBeTruthy();
+    expect(screen.getAllByText(/Logging out of all devices/)).toHaveLength(1);
+  });
+
+  it('copies the address while apps are connected', async () => {
+    setMcpMockState({ connections: [singleConnection] });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    mountSection();
+    await screen.findByText('Claude');
+
+    const copyButton = screen.getByRole('button', { name: 'Copy' });
+    await fireEvent.click(copyButton);
+    expect(writeText).toHaveBeenCalledWith(mcpServerUrl());
+    expect((await screen.findByRole('status')).textContent).toContain('Copied');
+    expect(copyButton.textContent).toContain('Copied');
+  });
+
+  it('shows the address during loading', async () => {
+    let finishRequest!: () => void;
+    server.use(
+      http.get(`${BASE}/v1/mcp/connections`, async () => {
+        await new Promise<void>((resolve) => {
+          finishRequest = resolve;
+        });
+        return HttpResponse.json([]);
+      }),
+    );
+    mountSection();
+    expect(await screen.findByLabelText('MCP server address')).toBeTruthy();
+    expect(screen.getByText('Connect an app')).toBeTruthy();
+    expect(screen.getByText('Apps with access to your account')).toBeTruthy();
+    expect(document.querySelector('[aria-busy="true"]')).toBeTruthy();
+    expect(screen.getAllByText(/Logging out of all devices/)).toHaveLength(1);
+    await waitFor(() => expect(typeof finishRequest).toBe('function'));
+    finishRequest();
+    await screen.findByText('No apps are connected.');
+    expect(document.querySelector('[aria-busy="false"]')).toBeTruthy();
+  });
+
+  it('copy feedback while loading is outside the busy region', async () => {
+    let finishRequest!: () => void;
+    server.use(
+      http.get(`${BASE}/v1/mcp/connections`, async () => {
+        await new Promise<void>((resolve) => {
+          finishRequest = resolve;
+        });
+        return HttpResponse.json([]);
+      }),
+    );
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    mountSection();
+
+    expect(document.querySelector('[aria-busy="true"]')).toBeTruthy();
+    await fireEvent.click(await screen.findByRole('button', { name: 'Copy' }));
+    const status = await screen.findByRole('status');
+    expect(status.closest('[aria-busy="true"]')).toBeNull();
+
+    await waitFor(() => expect(typeof finishRequest).toBe('function'));
+    finishRequest();
+    await screen.findByText('No apps are connected.');
+    expect(document.querySelector('[aria-busy="false"]')).toBeTruthy();
+  });
+
+  it('hides the section when MCP is off', async () => {
+    setMcpMockState({ available: false });
+    const client = mountSection();
+    await waitFor(() =>
+      expect(client.getQueryState(mcpKeys.connections())?.status).toBe('success'),
+    );
+    expect(client.getQueryData(mcpKeys.connections())).toBeNull();
+    expect(screen.queryByText('Apps with access to your account')).toBeNull();
+    expect(screen.queryByLabelText('MCP server address')).toBeNull();
+    expect(screen.queryByText(/Logging out of all devices/)).toBeNull();
+  });
+
+  it('keeps the Copied label when a refetch adds a connection', async () => {
+    setMcpMockState({ connections: [] });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    const client = mountSection();
+    await screen.findByText('No apps are connected.');
+    const copyButton = screen.getByRole('button', { name: 'Copy' });
+
+    vi.useFakeTimers();
+    await fireEvent.click(copyButton);
+    await tick();
+    await Promise.resolve();
+    expect(copyButton.textContent).toContain('Copied');
+
+    client.setQueryData(mcpKeys.connections(), [singleConnection]);
+    await tick();
+    expect(screen.getByText('Claude')).toBeTruthy();
+    expect(screen.getByText('Connect another app')).toBeTruthy();
+    expect(copyButton.textContent).toContain('Copied');
+    expect(screen.getAllByText(/Logging out of all devices/)).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(copyButton.textContent).toContain('Copy');
   });
 
   it('announces manual copying when clipboard access fails', async () => {
@@ -169,5 +308,27 @@ describe('Connected apps profile group', () => {
     await screen.findByRole('alert');
     expect(screen.getByText('Claude')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(screen.getByLabelText('MCP server address')).toBeTruthy();
+    expect(screen.getByText('Connect another app')).toBeTruthy();
+    expect(screen.getAllByText(/Logging out of all devices/)).toHaveLength(1);
+  });
+
+  it('load error before any data still offers the address', async () => {
+    server.use(
+      http.get(`${BASE}/v1/mcp/connections`, () =>
+        HttpResponse.json(
+          { error: 'internal_error', message: 'failed', status_code: 500 },
+          { status: 500 },
+        ),
+      ),
+    );
+    mountSection();
+
+    expect(await screen.findByRole('alert', {}, { timeout: 3_000 })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(screen.getByLabelText('MCP server address')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy();
+    expect(screen.getByText('Connect an app')).toBeTruthy();
+    expect(screen.getAllByText(/Logging out of all devices/)).toHaveLength(1);
   });
 });

@@ -1959,6 +1959,8 @@
   "profile_connected_apps_disconnect_error": "Could not disconnect the app. Try again.",
   "profile_connected_apps_load_error": "Connected apps could not be loaded.",
   "profile_connected_apps_empty": "No apps are connected.",
+  "profile_connected_apps_connect_another": "Connect another app",
+  "profile_connected_apps_connect_first": "Connect an app",
   "profile_connected_apps_server_url": "MCP server address",
   "profile_connected_apps_copy": "Copy",
   "profile_connected_apps_copied": "Copied",
