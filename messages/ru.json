@@ -1959,6 +1959,8 @@
   "profile_connected_apps_disconnect_error": "Не удалось отключить приложение. Попробуйте ещё раз.",
   "profile_connected_apps_load_error": "Не удалось загрузить подключённые приложения.",
   "profile_connected_apps_empty": "Нет подключённых приложений.",
+  "profile_connected_apps_connect_another": "Подключить ещё одно приложение",
+  "profile_connected_apps_connect_first": "Подключить приложение",
   "profile_connected_apps_server_url": "Адрес MCP-сервера",
   "profile_connected_apps_copy": "Копировать",
   "profile_connected_apps_copied": "Скопировано",

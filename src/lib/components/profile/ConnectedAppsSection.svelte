@@ -1,23 +1,24 @@
 <script lang="ts">
   import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
   import { addToast } from '$lib/stores/toasts';
-  import { clientIdentity, redirectTarget, mcpServerUrl } from '$lib/integrations/mcpConnect';
+  import { clientIdentity, redirectTarget } from '$lib/integrations/mcpConnect';
   import {
     mcpConnectionsQueryOptions,
     mcpDisconnectMutationOptions,
     type McpConnection,
   } from '$lib/queries/mcpConnect';
   import { formatDate, formatRelativeDate } from '$lib/utils/format';
-  import CopyButton from '$lib/components/ui/CopyButton.svelte';
   import DisconnectAppDialog from './DisconnectAppDialog.svelte';
+  import McpServerAddress from './McpServerAddress.svelte';
   import * as m from '$paraglide/messages';
 
   const queryClient = useQueryClient();
   const connectionsQuery = createQuery(() => mcpConnectionsQueryOptions());
   const disconnectMutation = createMutation(() => mcpDisconnectMutationOptions(queryClient));
-  const serverUrl = mcpServerUrl();
   let selected = $state<McpConnection | null>(null);
-  let serverInput = $state<HTMLInputElement>();
+  let hasConnections = $derived(
+    Array.isArray(connectionsQuery.data) && connectionsQuery.data.length > 0,
+  );
 
   function translatedTarget(connection: McpConnection) {
     return redirectTarget(connection.client.redirect, {
@@ -29,11 +30,6 @@
 
   function identity(connection: McpConnection) {
     return clientIdentity(connection.client, m.mcp_connect_unnamed_app());
-  }
-
-  function selectServerUrl(): void {
-    serverInput?.focus();
-    serverInput?.select();
   }
 
   async function disconnect(): Promise<void> {
@@ -100,29 +96,8 @@
           </li>
         {/each}
       </ul>
-      <p class="text-xs text-text-muted">{m.profile_connected_apps_logout_warning()}</p>
     {:else if connectionsQuery.data?.length === 0}
-      <div class="space-y-3 rounded-xl border border-border p-4">
-        <p class="text-sm text-text-muted">{m.profile_connected_apps_empty()}</p>
-        <div class="flex flex-col gap-2 sm:flex-row">
-          <input
-            bind:this={serverInput}
-            class="min-w-0 flex-1 rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text"
-            readonly
-            value={serverUrl}
-            aria-label={m.profile_connected_apps_server_url()}
-          />
-          <CopyButton
-            text={serverUrl}
-            label={m.profile_connected_apps_copy()}
-            copiedLabel={m.profile_connected_apps_copied()}
-            failedLabel={m.profile_connected_apps_copy_manual()}
-            onFailure={selectServerUrl}
-          />
-        </div>
-        <p class="text-xs text-text-muted">{m.profile_connected_apps_hint()}</p>
-        <p class="text-xs text-text-muted">{m.profile_connected_apps_logout_warning()}</p>
-      </div>
+      <p class="text-sm text-text-muted">{m.profile_connected_apps_empty()}</p>
     {/if}
 
     {#if connectionsQuery.isError}
@@ -138,6 +113,13 @@
         >
       </div>
     {/if}
+
+    <McpServerAddress
+      heading={hasConnections
+        ? m.profile_connected_apps_connect_another()
+        : m.profile_connected_apps_connect_first()}
+    />
+    <p class="text-xs text-text-muted">{m.profile_connected_apps_logout_warning()}</p>
   </div>
 {/if}
 

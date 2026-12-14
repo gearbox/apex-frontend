@@ -1959,6 +1959,8 @@
   "profile_connected_apps_disconnect_error": "Veza sa aplikacijom nije mogla da se prekine. Pokušajte ponovo.",
   "profile_connected_apps_load_error": "Povezane aplikacije nisu mogle da se učitaju.",
   "profile_connected_apps_empty": "Nema povezanih aplikacija.",
+  "profile_connected_apps_connect_another": "Poveži još jednu aplikaciju",
+  "profile_connected_apps_connect_first": "Poveži aplikaciju",
   "profile_connected_apps_server_url": "Adresa MCP servera",
   "profile_connected_apps_copy": "Kopiraj",
   "profile_connected_apps_copied": "Kopirano",
