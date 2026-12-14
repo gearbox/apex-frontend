@@ -2588,6 +2588,43 @@ export interface paths {
         patch: operations["V1StudioAudioAudioIdPatchAudio"];
         trace?: never;
     };
+    "/v1/studio/tracks/{track_id}/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** ListReleasesForTrack */
+        get: operations["V1StudioTracksTrackIdReleasesListReleasesForTrack"];
+        put?: never;
+        /** CreateRelease */
+        post: operations["V1StudioTracksTrackIdReleasesCreateRelease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/studio/releases/{release_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GetRelease */
+        get: operations["V1StudioReleasesReleaseIdGetRelease"];
+        put?: never;
+        post?: never;
+        /** DeleteRelease */
+        delete: operations["V1StudioReleasesReleaseIdDeleteRelease"];
+        options?: never;
+        head?: never;
+        /** PatchRelease */
+        patch: operations["V1StudioReleasesReleaseIdPatchRelease"];
+        trace?: never;
+    };
     "/v1/studio/tracks/{track_id}/versions": {
         parameters: {
             query?: never;
@@ -3085,43 +3122,6 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
-        trace?: never;
-    };
-    "/v1/studio/tracks/{track_id}/releases": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** ListReleasesForTrack */
-        get: operations["V1StudioTracksTrackIdReleasesListReleasesForTrack"];
-        put?: never;
-        /** CreateRelease */
-        post: operations["V1StudioTracksTrackIdReleasesCreateRelease"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/studio/releases/{release_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** GetRelease */
-        get: operations["V1StudioReleasesReleaseIdGetRelease"];
-        put?: never;
-        post?: never;
-        /** DeleteRelease */
-        delete: operations["V1StudioReleasesReleaseIdDeleteRelease"];
-        options?: never;
-        head?: never;
-        /** PatchRelease */
-        patch: operations["V1StudioReleasesReleaseIdPatchRelease"];
         trace?: never;
     };
 }
@@ -5434,6 +5434,12 @@ export interface components {
          */
         StudioMemoryStatus: "active" | "archived";
         /**
+         * StudioReleaseDestination
+         * @description Where a Studio track was released.
+         * @enum {string}
+         */
+        StudioReleaseDestination: "soundcloud" | "bandcamp" | "youtube" | "tiktok" | "suno" | "spotify" | "apple_music" | "other" | "offline";
+        /**
          * StudioReleaseKind
          * @description What a studio project releases.
          * @enum {string}
@@ -6147,6 +6153,53 @@ export interface components {
         TrackPatch: {
             title?: string;
         };
+        /** TrackReleaseAudioOut */
+        TrackReleaseAudioOut: {
+            /** Format: uuid */
+            id: string;
+            version_number: number;
+            label: string | null;
+        };
+        /** TrackReleaseCreate */
+        TrackReleaseCreate: {
+            destination: components["schemas"]["StudioReleaseDestination"];
+            label?: string | null;
+            url?: string | null;
+            released_on?: string | null;
+            audio_version_id?: string | null;
+            note?: string | null;
+        };
+        /** TrackReleaseList */
+        TrackReleaseList: {
+            items: components["schemas"]["TrackReleaseOut"][];
+        };
+        /** TrackReleaseOut */
+        TrackReleaseOut: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            track_id: string;
+            destination: components["schemas"]["StudioReleaseDestination"];
+            label: string | null;
+            url: string | null;
+            released_on: string | null;
+            audio: components["schemas"]["TrackReleaseAudioOut"] | null;
+            external_id: string | null;
+            note: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** TrackReleasePatch */
+        TrackReleasePatch: {
+            destination?: components["schemas"]["StudioReleaseDestination"];
+            label?: string | null;
+            url?: string | null;
+            released_on?: string | null;
+            audio_version_id?: string | null;
+            note?: string | null;
+        };
         /** TransactionResponse */
         TransactionResponse: {
             /** Format: uuid */
@@ -6356,58 +6409,6 @@ export interface components {
             is_enabled: boolean;
             display_order: number;
             credentials_configured: boolean;
-        };
-        /**
-         * StudioReleaseDestination
-         * @enum {string}
-         */
-        StudioReleaseDestination: "soundcloud" | "bandcamp" | "youtube" | "tiktok" | "suno" | "spotify" | "apple_music" | "other" | "offline";
-        /** TrackReleaseCreate */
-        TrackReleaseCreate: {
-            destination: components["schemas"]["StudioReleaseDestination"];
-            label?: string | null;
-            url?: string | null;
-            released_on?: string | null;
-            audio_version_id?: string | null;
-            note?: string | null;
-        };
-        /** TrackReleasePatch */
-        TrackReleasePatch: {
-            destination?: components["schemas"]["StudioReleaseDestination"];
-            label?: string | null;
-            url?: string | null;
-            released_on?: string | null;
-            audio_version_id?: string | null;
-            note?: string | null;
-        };
-        /** TrackReleaseAudioOut */
-        TrackReleaseAudioOut: {
-            /** Format: uuid */
-            id: string;
-            version_number: number;
-            label: string | null;
-        };
-        /** TrackReleaseOut */
-        TrackReleaseOut: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            track_id: string;
-            destination: components["schemas"]["StudioReleaseDestination"];
-            label: string | null;
-            url: string | null;
-            released_on: string | null;
-            audio: components["schemas"]["TrackReleaseAudioOut"] | null;
-            external_id: string | null;
-            note: string | null;
-            /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            updated_at: string;
-        };
-        /** TrackReleaseList */
-        TrackReleaseList: {
-            items: components["schemas"]["TrackReleaseOut"][];
         };
     };
     responses: never;
@@ -15706,6 +15707,302 @@ export interface operations {
             };
         };
     };
+    V1StudioTracksTrackIdReleasesListReleasesForTrack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackReleaseList"];
+                };
+            };
+            /** @description invalid request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description not_found (the track) or release_not_found (or studio disabled). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description release_limit_reached or release_already_exists. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description release_invalid, release_url_invalid or audio_version_not_on_track. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1StudioTracksTrackIdReleasesCreateRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackReleaseCreate"];
+            };
+        };
+        responses: {
+            /** @description Document created, URL follows */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackReleaseOut"];
+                };
+            };
+            /** @description invalid request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description not_found (the track) or release_not_found (or studio disabled). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description release_limit_reached or release_already_exists. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description release_invalid, release_url_invalid or audio_version_not_on_track. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1StudioReleasesReleaseIdGetRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackReleaseOut"];
+                };
+            };
+            /** @description invalid request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description not_found (the track) or release_not_found (or studio disabled). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description release_limit_reached or release_already_exists. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description release_invalid, release_url_invalid or audio_version_not_on_track. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1StudioReleasesReleaseIdDeleteRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request fulfilled, nothing follows */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invalid request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description not_found (the track) or release_not_found (or studio disabled). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description release_limit_reached or release_already_exists. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description release_invalid, release_url_invalid or audio_version_not_on_track. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1StudioReleasesReleaseIdPatchRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackReleasePatch"];
+            };
+        };
+        responses: {
+            /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackReleaseOut"];
+                };
+            };
+            /** @description invalid request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description not_found (the track) or release_not_found (or studio disabled). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description release_limit_reached or release_already_exists. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description release_invalid, release_url_invalid or audio_version_not_on_track. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     V1StudioTracksTrackIdVersionsListVersions: {
         parameters: {
             query?: {
@@ -17486,275 +17783,6 @@ export interface operations {
             };
         };
     };
-    V1StudioTracksTrackIdReleasesListReleasesForTrack: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                track_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Request fulfilled, document follows */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TrackReleaseList"];
-                };
-            };
-            /** @description Invalid request. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description not_found or release_not_found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description release_invalid, release_url_invalid or audio_version_not_on_track. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    V1StudioTracksTrackIdReleasesCreateRelease: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                track_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TrackReleaseCreate"];
-            };
-        };
-        responses: {
-            /** @description Request fulfilled, document follows */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TrackReleaseOut"];
-                };
-            };
-            /** @description Invalid request. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description not_found or release_not_found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description release_limit_reached or release_already_exists. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description release_invalid, release_url_invalid or audio_version_not_on_track. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    V1StudioReleasesReleaseIdGetRelease: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                release_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Request fulfilled, document follows */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TrackReleaseOut"];
-                };
-            };
-            /** @description Invalid request. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description not_found or release_not_found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description release_limit_reached or release_already_exists. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description release_invalid, release_url_invalid or audio_version_not_on_track. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    V1StudioReleasesReleaseIdDeleteRelease: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                release_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Request fulfilled, nothing follows */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Invalid request. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description release_not_found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    V1StudioReleasesReleaseIdPatchRelease: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                release_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TrackReleasePatch"];
-            };
-        };
-        responses: {
-            /** @description Request fulfilled, document follows */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TrackReleaseOut"];
-                };
-            };
-            /** @description Invalid request. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description not_found or release_not_found. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description release_limit_reached or release_already_exists. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description release_invalid, release_url_invalid or audio_version_not_on_track. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
 }
 type FlattenedDeepRequired<T> = {
     [K in keyof T]-?: FlattenedDeepRequired<T[K] extends unknown[] | undefined | null ? Extract<T[K], unknown[]>[number] : T[K]>;
@@ -17813,6 +17841,7 @@ export const studioIncompatibleLyricsPolicyValues: ReadonlyArray<FlattenedDeepRe
 export const studioMemoryDraftStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioMemoryDraftStatus"]> = ["pending", "complete", "failed"];
 export const studioMemoryOriginValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioMemoryOrigin"]> = ["user", "chat"];
 export const studioMemoryStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioMemoryStatus"]> = ["active", "archived"];
+export const studioReleaseDestinationValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioReleaseDestination"]> = ["soundcloud", "bandcamp", "youtube", "tiktok", "suno", "spotify", "apple_music", "other", "offline"];
 export const studioReleaseKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioReleaseKind"]> = ["single", "ep", "album"];
 export const studioRunKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioRunKind"]> = ["plan", "lyrics", "revise_lyrics", "storyboard", "shot_prompt"];
 export const studioRunStageValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioRunStage"]> = ["context", "drafting", "validating", "revising", "saving"];
@@ -17839,4 +17868,3 @@ export const takeCreatePrompt_sourcesOneOf0Values: ReadonlyArray<NonNullable<Fla
 export const userRoleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["UserRole"]> = ["system", "superadmin", "admin", "user"];
 export const videoResolutionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["VideoResolution"]> = ["480p", "720p", "1080p"];
 export const workUnitValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["WorkUnit"]> = ["bytes", "files", "items"];
-export const studioReleaseDestinationValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioReleaseDestination"]> = ["soundcloud", "bandcamp", "youtube", "tiktok", "suno", "spotify", "apple_music", "other", "offline"];
