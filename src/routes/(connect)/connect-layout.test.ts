@@ -1,9 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/svelte-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import QueryHarness from '../../tests/QueryHarness.svelte';
 import type { Component } from 'svelte';
 import { setAuthStatus, setUser } from '$lib/stores/auth';
+import { feedbackDialog } from '$lib/stores/feedbackDialog.svelte';
+import { markLegalReacceptanceRequired, resetLegalState } from '$lib/stores/legal';
 
 const testState = vi.hoisted(() => ({
   url: 'http://localhost/connect/authorize?request=abcDEF_0123456789',
@@ -13,6 +15,12 @@ const testState = vi.hoisted(() => ({
   contentStart: vi.fn(),
   contentStop: vi.fn(),
   pushInit: vi.fn(),
+  legalDocument: {
+    doc_type: 'terms' as const,
+    version: '2026-12-01',
+    sha256: 'a'.repeat(64),
+    requires_reacceptance: true,
+  },
 }));
 
 vi.mock('$app/stores', () => ({
@@ -26,7 +34,30 @@ vi.mock('$app/stores', () => ({
 vi.mock('$app/navigation', () => ({ goto: testState.goto }));
 vi.mock('$lib/api/auth', () => ({ initAuth: testState.initAuth }));
 vi.mock('$lib/queries/legal', () => ({
-  currentLegalQueryOptions: () => ({ queryKey: ['connect-layout-legal'], queryFn: async () => [] }),
+  currentLegalQueryOptions: () => ({
+    queryKey: ['connect-layout-legal'],
+    queryFn: async () => [testState.legalDocument],
+  }),
+  legalStatusQueryOptions: () => ({
+    queryKey: ['connect-layout-legal-status'],
+    queryFn: async () => ({
+      documents: [
+        {
+          doc_type: 'terms',
+          required_version: testState.legalDocument.version,
+          current_version: testState.legalDocument.version,
+          accepted_version: '2026-11-01',
+          accepted_at: '2026-11-01T00:00:00Z',
+          satisfied: false,
+        },
+      ],
+      all_satisfied: false,
+    }),
+  }),
+  legalDocumentQueryOptions: (type: string, version: string) => ({
+    queryKey: ['connect-layout-legal-document', type, version],
+    queryFn: async () => ({ ...testState.legalDocument, content_md: '# Terms' }),
+  }),
 }));
 vi.mock('$lib/services/eventStream', () => ({ EventStreamService: testState.eventStream }));
 vi.mock('$lib/services/contentCookie', () => ({
@@ -41,6 +72,8 @@ import Layout from './ConnectLayoutHarness.svelte';
 
 afterEach(() => {
   cleanup();
+  feedbackDialog.reset();
+  resetLegalState();
   setAuthStatus('unknown');
   setUser({
     id: 'user-1',
@@ -102,4 +135,15 @@ it('initializes unknown auth state and starts none of the app-shell services (C1
   expect(testState.contentStart).not.toHaveBeenCalled();
   expect(testState.contentStop).not.toHaveBeenCalled();
   expect(testState.pushInit).not.toHaveBeenCalled();
+});
+
+it('legal modal feedback opens the dialog on the consent page', async () => {
+  setAuthStatus('authenticated');
+  markLegalReacceptanceRequired();
+  renderLayout();
+
+  const legalDialog = await screen.findByRole('dialog', { name: 'Review updated legal documents' });
+  await fireEvent.click(within(legalDialog).getByRole('button', { name: 'Report a problem' }));
+
+  expect(await screen.findByRole('dialog', { name: 'Report a problem' })).toBeTruthy();
 });

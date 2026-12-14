@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/svelte-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { http, HttpResponse } from 'msw';
 import { server } from '../../../mocks/server';
 import { MOCK_BASE_URL as BASE } from '../../../mocks/config';
@@ -94,10 +94,16 @@ describe('Connected apps profile group', () => {
     const originalButton = disconnectButtons[0];
     originalButton.focus();
     await fireEvent.click(originalButton);
+    const disconnectDialog = screen.getByRole('dialog', { name: 'Disconnect Claude?' });
+    expect(
+      within(disconnectDialog).getByText('This app will lose access to your account.'),
+    ).toBeTruthy();
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Cancel' })).toBe(document.activeElement),
+      expect(within(disconnectDialog).getByRole('button', { name: 'Cancel' })).toBe(
+        document.activeElement,
+      ),
     );
-    await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await fireEvent.click(within(disconnectDialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(document.activeElement).toBe(originalButton);
 

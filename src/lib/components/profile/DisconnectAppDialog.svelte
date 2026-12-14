@@ -17,7 +17,7 @@
 
 <ConfirmDialog
   title={m.profile_connected_apps_disconnect_title({ title })}
-  message={m.profile_connected_apps_disconnect_message({ title })}
+  message={m.profile_connected_apps_disconnect_message()}
   confirmLabel={m.profile_connected_apps_disconnect()}
   cancelLabel={m.common_cancel()}
   tone="danger"

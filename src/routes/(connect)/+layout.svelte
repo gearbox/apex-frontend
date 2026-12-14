@@ -5,13 +5,12 @@
   import { get } from 'svelte/store';
   import { createQuery } from '@tanstack/svelte-query';
   import AuthPageShell from '$lib/components/auth/AuthPageShell.svelte';
-  import LegalReacceptanceModal from '$lib/components/legal/LegalReacceptanceModal.svelte';
+  import AccountOverlays from '$lib/components/layout/AccountOverlays.svelte';
   import ToastContainer from '$lib/components/ui/ToastContainer.svelte';
   import Spinner from '$lib/components/ui/Spinner.svelte';
   import { currentAuthStatus, currentUser } from '$lib/stores/auth';
   import { initAuth } from '$lib/api/auth';
   import { currentLegalQueryOptions } from '$lib/queries/legal';
-  import { legalReacceptanceRequired } from '$lib/stores/legal';
   import * as m from '$paraglide/messages';
 
   let { children }: { children: Snippet } = $props();
@@ -39,5 +38,5 @@
   {/if}
 </AuthPageShell>
 
-{#if $legalReacceptanceRequired}<LegalReacceptanceModal />{/if}
+<AccountOverlays />
 <ToastContainer />
