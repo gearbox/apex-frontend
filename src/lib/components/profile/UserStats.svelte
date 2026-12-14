@@ -8,17 +8,17 @@
 </script>
 
 {#if query.isLoading}
-  <div class="stats-section">
-    <p class="section-header">{m.profile_stats_title()}</p>
+  <section class="stats-section" aria-labelledby="profile-stats-title">
+    <p class="section-header" id="profile-stats-title">{m.profile_stats_title()}</p>
     <div class="stats-grid">
       {#each Array(6) as _, i (i)}
         <div class="stat-card skeleton"></div>
       {/each}
     </div>
-  </div>
+  </section>
 {:else if query.isSuccess}
-  <div class="stats-section">
-    <p class="section-header">{m.profile_stats_title()}</p>
+  <section class="stats-section" aria-labelledby="profile-stats-title">
+    <p class="section-header" id="profile-stats-title">{m.profile_stats_title()}</p>
     <div class="stats-grid">
       <div class="stat-card">
         <span class="stat-label">{m.profile_stats_total_jobs()}</span>
@@ -45,7 +45,7 @@
         <span class="stat-value">{formatBytes(query.data.storage_used_bytes)}</span>
       </div>
     </div>
-  </div>
+  </section>
 {/if}
 
 <style>

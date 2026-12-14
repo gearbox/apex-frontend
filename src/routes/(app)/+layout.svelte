@@ -24,11 +24,8 @@
   import { isStandalone } from '$lib/utils/platform';
   import { startPendingPaymentsStorageListener } from '$lib/stores/pendingPayments';
   import Spinner from '$lib/components/ui/Spinner.svelte';
-  import LegalReacceptanceModal from '$lib/components/legal/LegalReacceptanceModal.svelte';
   import { currentLegalQueryOptions } from '$lib/queries/legal';
-  import { legalReacceptanceRequired } from '$lib/stores/legal';
-  import { feedbackDialog } from '$lib/stores/feedbackDialog.svelte';
-  import FeedbackDialog from '$lib/components/feedback/FeedbackDialog.svelte';
+  import AccountOverlays from '$lib/components/layout/AccountOverlays.svelte';
   import { clearSunoReturn, takeSunoReturn } from '$lib/integrations/sunoReturn';
   import { sunoReturnToast } from '$lib/integrations/sunoErrors';
   import { sunoKeys } from '$lib/queries/sunoLink';
@@ -187,12 +184,7 @@
   <ToastContainer />
   <InstallPromptSheet />
   <PushNudgeBanner />
-  {#if feedbackDialog.isOpen}
-    <FeedbackDialog />
-  {/if}
-  {#if $legalReacceptanceRequired}
-    <LegalReacceptanceModal />
-  {/if}
+  <AccountOverlays />
 {/if}
 
 <style>

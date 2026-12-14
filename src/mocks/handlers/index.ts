@@ -13,6 +13,7 @@ import { feedbackHandlers } from './feedback';
 import { studioHandlers } from './studio';
 import { integrationHandlers } from './integrations';
 import { chatHandlers } from './chat';
+import { mcpHandlers } from './mcp';
 
 export const handlers = [
   ...authHandlers,
@@ -29,5 +30,6 @@ export const handlers = [
   ...feedbackHandlers,
   ...studioHandlers,
   ...chatHandlers,
+  ...mcpHandlers,
   ...integrationHandlers,
 ];

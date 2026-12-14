@@ -26,6 +26,7 @@
   import type { ResendVerificationResult } from '$lib/api/user';
   import { resendVerificationMutationOptions, setPasswordMutationOptions } from '$lib/queries/user';
   import * as m from '$paraglide/messages';
+  import ConnectionsArea from '$lib/components/profile/ConnectionsArea.svelte';
 
   let loggingOut = $state(false);
   let showChangePassword = $state(false);
@@ -210,6 +211,8 @@
     <p class="section-header">{m.profile_section_notifications()}</p>
     <PushNotificationToggle />
   </div>
+
+  <ConnectionsArea />
 
   <div class="appearance-section">
     <p class="section-header">{m.pwa_update_section()}</p>

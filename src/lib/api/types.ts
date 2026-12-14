@@ -3019,6 +3019,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/mcp/authorization-requests/{request_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** DecideAuthorizationRequest */
+        post: operations["V1McpAuthorizationRequestsRequestIdDecisionDecideAuthorizationRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mcp/connections/{grant_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Disconnect */
+        delete: operations["V1McpConnectionsGrantIdDisconnect"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mcp/authorization-requests/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** GetAuthorizationRequest */
+        get: operations["V1McpAuthorizationRequestsRequestIdGetAuthorizationRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mcp/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** ListConnections */
+        get: operations["V1McpConnectionsListConnections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4330,6 +4398,47 @@ export interface components {
             content: components["schemas"]["LyricsDocument"];
             /** @constant */
             kind: "lyrics";
+        };
+        /** McpAuthorizationRequestOut */
+        McpAuthorizationRequestOut: {
+            request_id: string;
+            client: components["schemas"]["McpClientOut"];
+            scopes: string[];
+            /** Format: date-time */
+            expires_at: string;
+        };
+        /** McpClientOut */
+        McpClientOut: {
+            name: string | null;
+            verified: boolean;
+            verified_name: string | null;
+            redirect: components["schemas"]["McpRedirectOut"];
+        };
+        /** McpConnectionOut */
+        McpConnectionOut: {
+            /** Format: uuid */
+            grant_id: string;
+            client: components["schemas"]["McpClientOut"];
+            scopes: string[];
+            /** Format: date-time */
+            connected_at: string;
+            /** Format: date-time */
+            last_used_at: string;
+        };
+        /** McpDecisionIn */
+        McpDecisionIn: {
+            /** @enum {string} */
+            decision: "approve" | "deny";
+        };
+        /** McpDecisionOut */
+        McpDecisionOut: {
+            redirect_to: string;
+        };
+        /** McpRedirectOut */
+        McpRedirectOut: {
+            /** @enum {string} */
+            kind: "web" | "loopback" | "app";
+            host: string;
         };
         /**
          * MediaKind
@@ -17128,6 +17237,166 @@ export interface operations {
             };
         };
     };
+    V1McpAuthorizationRequestsRequestIdDecisionDecideAuthorizationRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpDecisionIn"];
+            };
+        };
+        responses: {
+            /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpDecisionOut"];
+                };
+            };
+            /** @description Bad request syntax or unsupported method */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        status_code: number;
+                        detail: string;
+                        extra?: null | {
+                            [key: string]: unknown;
+                        } | unknown[];
+                    };
+                };
+            };
+            /** @description mcp_request_not_found; not_found where MCP is not served. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1McpConnectionsGrantIdDisconnect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                grant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request fulfilled, nothing follows */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad request syntax or unsupported method */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        status_code: number;
+                        detail: string;
+                        extra?: null | {
+                            [key: string]: unknown;
+                        } | unknown[];
+                    };
+                };
+            };
+            /** @description mcp_connection_not_found; not_found where MCP is not served. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1McpAuthorizationRequestsRequestIdGetAuthorizationRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpAuthorizationRequestOut"];
+                };
+            };
+            /** @description Bad request syntax or unsupported method */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        status_code: number;
+                        detail: string;
+                        extra?: null | {
+                            [key: string]: unknown;
+                        } | unknown[];
+                    };
+                };
+            };
+            /** @description mcp_request_not_found; not_found where MCP is not served. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1McpConnectionsListConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpConnectionOut"][];
+                };
+            };
+        };
+    };
 }
 type FlattenedDeepRequired<T> = {
     [K in keyof T]-?: FlattenedDeepRequired<T[K] extends unknown[] | undefined | null ? Extract<T[K], unknown[]>[number] : T[K]>;
@@ -17159,6 +17428,8 @@ export const libraryBadgeValues: ReadonlyArray<FlattenedDeepRequired<components>
 export const libraryGroupSourceTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LibraryGroupSourceType"]> = ["upload", "output"];
 export const librarySortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LibrarySort"]> = ["newest", "oldest", "expiring_soon"];
 export const lineageRelationValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["LineageRelation"]> = ["generated_from_upload", "generated_from_output", "frame_of_output", "frame_of_upload"];
+export const mcpDecisionInDecisionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["McpDecisionIn"]["decision"]> = ["approve", "deny"];
+export const mcpRedirectOutKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["McpRedirectOut"]["kind"]> = ["web", "loopback", "app"];
 export const mediaKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MediaKind"]> = ["image", "video", "audio"];
 export const mediaSlotValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MediaSlot"]> = ["reference", "first_frame", "last_frame", "source"];
 export const modelTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ModelType"]> = ["aisha-image", "aisha-image-lite", "aisha-video", "grok-imagine-image", "grok-2-image-1212", "grok-imagine-video", "wan3.0-video"];

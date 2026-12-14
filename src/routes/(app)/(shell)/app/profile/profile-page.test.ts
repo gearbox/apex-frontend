@@ -110,6 +110,30 @@ describe('profile page', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('R6 has exactly one status region while Connections are loading', async () => {
+    let releaseConnections!: () => void;
+    const connectionsGate = new Promise<void>((resolve) => (releaseConnections = resolve));
+    server.use(
+      http.post(`${BASE}/v1/auth/resend-verification`, () =>
+        HttpResponse.json({ message: 'Verification email sent' }),
+      ),
+      http.get(`${BASE}/v1/mcp/connections`, async () => {
+        await connectionsGate;
+        return HttpResponse.json([]);
+      }),
+    );
+    authenticate({ email: 'waiting@example.com', email_verified: false });
+    renderProfile();
+
+    await screen.findByText('Apps with access to your account');
+    await fireEvent.click(screen.getByRole('button', { name: 'Resend verification email' }));
+    const status = await screen.findByRole('status');
+    expect(status.textContent).toContain('Verification email sent to waiting@example.com');
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+
+    releaseConnections();
+  });
+
   it('marks the current user verified when resend reports an already-verified account', async () => {
     server.use(
       http.post(`${BASE}/v1/auth/resend-verification`, () =>
