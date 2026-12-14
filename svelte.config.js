@@ -6,6 +6,11 @@ const config = {
   preprocess: vitePreprocess(),
 
   kit: {
+    // The service worker serves the root document for every unmatched navigation
+    // (`createHandlerBoundToURL('/')`). Relative asset paths would resolve against
+    // the requested URL and break every nested deep link.
+    paths: { relative: false },
+
     adapter: adapter({
       pages: 'build',
       assets: 'build',

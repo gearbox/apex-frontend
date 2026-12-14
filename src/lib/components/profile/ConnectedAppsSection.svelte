@@ -8,6 +8,7 @@
     type McpConnection,
   } from '$lib/queries/mcpConnect';
   import { formatDate, formatRelativeDate } from '$lib/utils/format';
+  import CopyButton from '$lib/components/ui/CopyButton.svelte';
   import DisconnectAppDialog from './DisconnectAppDialog.svelte';
   import * as m from '$paraglide/messages';
 
@@ -16,7 +17,6 @@
   const disconnectMutation = createMutation(() => mcpDisconnectMutationOptions(queryClient));
   const serverUrl = mcpServerUrl();
   let selected = $state<McpConnection | null>(null);
-  let copiedMessage = $state('');
   let serverInput = $state<HTMLInputElement>();
 
   function translatedTarget(connection: McpConnection) {
@@ -31,16 +31,9 @@
     return clientIdentity(connection.client, m.mcp_connect_unnamed_app());
   }
 
-  async function copyServerUrl(): Promise<void> {
-    copiedMessage = '';
-    try {
-      await navigator.clipboard.writeText(serverUrl);
-      copiedMessage = m.profile_connected_apps_copied();
-    } catch {
-      serverInput?.focus();
-      serverInput?.select();
-      copiedMessage = m.profile_connected_apps_copy_manual();
-    }
+  function selectServerUrl(): void {
+    serverInput?.focus();
+    serverInput?.select();
   }
 
   async function disconnect(): Promise<void> {
@@ -119,15 +112,16 @@
             value={serverUrl}
             aria-label={m.profile_connected_apps_server_url()}
           />
-          <button
-            type="button"
-            class="rounded-lg border border-border px-3 py-2 text-sm font-semibold"
-            onclick={copyServerUrl}>{m.profile_connected_apps_copy()}</button
-          >
+          <CopyButton
+            text={serverUrl}
+            label={m.profile_connected_apps_copy()}
+            copiedLabel={m.profile_connected_apps_copied()}
+            failedLabel={m.profile_connected_apps_copy_manual()}
+            onFailure={selectServerUrl}
+          />
         </div>
         <p class="text-xs text-text-muted">{m.profile_connected_apps_hint()}</p>
         <p class="text-xs text-text-muted">{m.profile_connected_apps_logout_warning()}</p>
-        <span class="sr-only" aria-live="polite">{copiedMessage}</span>
       </div>
     {/if}
 

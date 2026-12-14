@@ -1,15 +1,14 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
   import { page } from '$app/stores';
   import { createQuery } from '@tanstack/svelte-query';
   import { ApiRequestError } from '$lib/api/errors';
   import { studioTrackHistory, studioTrackImport } from '$lib/studio/paths';
   import { exportWarningMessage } from '$lib/studio/formErrors';
   import { sunoSectionName } from '$lib/studio/sections';
-  import { copyText } from '$lib/utils/clipboard';
   import { versionQueryOptions, sunoExportQueryOptions } from '$lib/queries/studioVersions';
   import type { components } from '$lib/api/types';
   import Sheet from '$lib/components/shared/Sheet.svelte';
+  import CopyButton from '$lib/components/ui/CopyButton.svelte';
   import SunoOptionsSummary from '$lib/components/studio/suno/SunoOptionsSummary.svelte';
   import { optionsFromPlan } from '$lib/studio/sunoOptions';
   import * as m from '$paraglide/messages';
@@ -35,9 +34,6 @@
     { key: 'exclude', label: m.studio_export_exclude() },
     { key: 'lyrics', label: m.studio_export_lyrics() },
   ] as const;
-  let copiedField = $state('');
-  let copyMessage = $state('');
-  let copyTimer: ReturnType<typeof setTimeout> | undefined;
   let fieldRefs = $state<
     Partial<Record<(typeof blocks)[number]['key'], HTMLInputElement | HTMLElement>>
   >({});
@@ -48,27 +44,6 @@
   );
   let error = $derived(query.error);
   let exportFailure = $derived(error instanceof ApiRequestError ? error : null);
-
-  onDestroy(() => {
-    if (copyTimer) clearTimeout(copyTimer);
-  });
-
-  function copy(field: (typeof blocks)[number]['key']) {
-    const data = query.data;
-    if (!data) return;
-    const pendingCopy = copyText(data[field]);
-    void pendingCopy.then((success) => {
-      if (copyTimer) clearTimeout(copyTimer);
-      copiedField = success ? field : '';
-      copyMessage = success ? m.studio_copied() : m.studio_copy_failed();
-      if (!success) selectField(field);
-      if (success)
-        copyTimer = setTimeout(() => {
-          copiedField = '';
-          copyMessage = '';
-        }, 2000);
-    });
-  }
 
   function selectField(field: (typeof blocks)[number]['key']) {
     const element = fieldRefs[field];
@@ -127,13 +102,14 @@
         <section class="rounded-xl border border-border p-3">
           <div class="flex items-center justify-between gap-3">
             <h3 class="font-semibold">{block.label}</h3>
-            <button
-              class="rounded-lg border border-border px-3 py-1.5 text-sm"
-              aria-label={m.studio_copy_field({ field: block.label })}
-              onclick={() => copy(block.key)}
-            >
-              {copiedField === block.key ? m.studio_copied() : m.studio_copy()}
-            </button>
+            <CopyButton
+              text={value}
+              label={m.studio_copy()}
+              ariaLabel={m.studio_copy_field({ field: block.label })}
+              copiedLabel={m.studio_copied()}
+              failedLabel={m.studio_copy_failed()}
+              onFailure={() => selectField(block.key)}
+            />
           </div>
           {#if block.key === 'lyrics'}
             <pre
@@ -170,7 +146,6 @@
         </section>
       {/if}
     </div>
-    {#if copyMessage}<p role="status" class="mt-3 text-sm">{copyMessage}</p>{/if}
     {#if query.data.warnings.length}
       <ul class="mt-4 list-disc space-y-2 pl-5 text-sm text-warning">
         {#each query.data.warnings as warning, index (`${warning.code}-${index}`)}

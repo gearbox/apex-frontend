@@ -34,6 +34,7 @@
     "knip": "knip",
     "build:vex": "VITE_PRODUCT_ID=vex vite build",
     "build:synthara": "VITE_PRODUCT_ID=synthara vite build",
+    "check:paths": "node scripts/check-absolute-asset-paths.mjs",
     "check:product-build": "node scripts/check-product-build.mjs"
   },
   "keywords": [

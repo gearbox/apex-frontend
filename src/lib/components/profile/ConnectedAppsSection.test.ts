@@ -56,9 +56,11 @@ describe('Connected apps profile group', () => {
     await screen.findByText('No apps are connected.');
     const address = screen.getByLabelText('MCP server address') as HTMLInputElement;
     expect(address.value).toBe(mcpServerUrl());
-    await fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    const copyButton = screen.getByRole('button', { name: 'Copy' });
+    await fireEvent.click(copyButton);
     expect(writeText).toHaveBeenCalledWith(mcpServerUrl());
-    expect(await screen.findByText('Copied')).toBeTruthy();
+    expect((await screen.findByRole('status')).textContent).toContain('Copied');
+    expect(copyButton.textContent).toContain('Copied');
     expect(
       screen.getByText('Add this address as a custom connector in Claude or another MCP app.'),
     ).toBeTruthy();
@@ -74,8 +76,13 @@ describe('Connected apps profile group', () => {
     await screen.findByText('No apps are connected.');
     const address = screen.getByLabelText('MCP server address') as HTMLInputElement;
     await fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Address selected. Copy it with your keyboard or menu.',
+    );
     expect(
-      await screen.findByText('Address selected. Copy it with your keyboard or menu.'),
+      screen.getByText('Address selected. Copy it with your keyboard or menu.', {
+        selector: '[data-copy-failure]',
+      }),
     ).toBeTruthy();
     expect(screen.queryByText('Copied')).toBeNull();
     expect(document.activeElement).toBe(address);
