@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { QueryClient } from '@tanstack/svelte-query';
+import { get } from 'svelte/store';
 import type { Component } from 'svelte';
 import { http, HttpResponse } from 'msw';
 import QueryHarness from '../../../../tests/QueryHarness.svelte';
@@ -13,6 +14,9 @@ import {
 } from '../../../../mocks/factories/studio';
 import { makeAudioMediaObject } from '../../../../mocks/factories/media';
 import { installMediaElementStubs } from '$lib/media/testing/mediaElementStubs';
+import type { TrackRelease } from '$lib/queries/studioReleases';
+import { studioKeys } from '$lib/queries/studio';
+import { clearToasts, toasts } from '$lib/stores/toasts';
 import * as m from '$paraglide/messages';
 import TrackAudioPanel from './TrackAudioPanel.svelte';
 
@@ -35,7 +39,12 @@ function row(id: string, number: number, current: boolean, timelineCount = 0) {
 
 function renderPanel(
   items: ReturnType<typeof row>[],
-  options: { current?: boolean; atLimit?: boolean; suno?: boolean } = {},
+  options: {
+    current?: boolean;
+    atLimit?: boolean;
+    suno?: boolean;
+    releases?: TrackRelease[];
+  } = {},
 ) {
   const list = options.atLimit
     ? Array.from({ length: 20 }, (_, index) => row(`row-${index}`, index + 1, false))
@@ -43,6 +52,9 @@ function renderPanel(
   server.use(
     http.get(`${MOCK_BASE_URL}/v1/studio/tracks/track-a/audio`, () =>
       HttpResponse.json({ items: list, limit: 30, has_more: false, next_cursor: null }),
+    ),
+    http.get(`${MOCK_BASE_URL}/v1/studio/tracks/track-a/releases`, () =>
+      HttpResponse.json({ items: options.releases ?? [] }),
     ),
   );
   const currentAudio = options.current ? (list.find((item) => item.is_current) ?? null) : null;
@@ -415,6 +427,81 @@ describe('TrackAudioPanel', () => {
     await fireEvent.click(screen.getByRole('button', { name: m.common_save() }));
 
     await waitFor(() => expect(sentBody).toEqual({ label: value }));
+    client.clear();
+  });
+
+  it('shows Released and explains the audio delete error until the release is unlinked', async () => {
+    clearToasts();
+    const audio = row('audio-released', 1, false);
+    const release: TrackRelease = {
+      id: 'release-a',
+      track_id: 'track-a',
+      destination: 'soundcloud',
+      label: null,
+      url: 'https://soundcloud.com/artist/song',
+      released_on: null,
+      audio: { id: audio.id, version_number: audio.version_number, label: audio.label },
+      external_id: null,
+      note: null,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    let linked = true;
+    let deletes = 0;
+    server.use(
+      http.delete(`${MOCK_BASE_URL}/v1/studio/audio/audio-released`, () => {
+        deletes += 1;
+        return linked
+          ? HttpResponse.json(
+              {
+                error: 'audio_version_is_released',
+                message: 'Audio version is named by a release.',
+                status_code: 409,
+              },
+              { status: 409 },
+            )
+          : new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { client } = renderPanel([audio], { releases: [release] });
+    await screen.findByText('Released');
+    await expandRows(1);
+    await fireEvent.click(
+      document.querySelector('#track-audio-row-audio-released [data-audio-menu]')!,
+    );
+    await fireEvent.click(screen.getByRole('menuitem', { name: m.studio_audio_delete() }));
+    await fireEvent.click(
+      within(screen.getByRole('dialog', { name: m.studio_audio_delete() })).getByRole('button', {
+        name: m.common_delete(),
+      }),
+    );
+    const linkedError = 'This version is linked to a release. Remove the link in Releases first.';
+    await waitFor(() =>
+      expect(get(toasts).some((toast) => toast.message === linkedError)).toBe(true),
+    );
+    expect(deletes).toBe(1);
+    clearToasts();
+    await fireEvent.click(
+      within(screen.getByRole('dialog', { name: m.studio_audio_delete() })).getByRole('button', {
+        name: m.common_cancel(),
+      }),
+    );
+
+    linked = false;
+    client.setQueryData(studioKeys.releases('track-a'), { items: [] });
+    await waitFor(() => expect(screen.queryByText('Released')).toBeNull());
+    await fireEvent.click(
+      document.querySelector('#track-audio-row-audio-released [data-audio-menu]')!,
+    );
+    await fireEvent.click(screen.getByRole('menuitem', { name: m.studio_audio_delete() }));
+    await fireEvent.click(
+      within(screen.getByRole('dialog', { name: m.studio_audio_delete() })).getByRole('button', {
+        name: m.common_delete(),
+      }),
+    );
+    await waitFor(() => expect(deletes).toBe(2));
+    expect(get(toasts).some((toast) => toast.message === linkedError)).toBe(false);
+    clearToasts();
     client.clear();
   });
 });

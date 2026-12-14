@@ -44,6 +44,7 @@
   import { isActiveRun } from '$lib/studio/runs';
   import { setVisibleTrack, clearVisibleTrack } from '$lib/stores/visibleTrack';
   import TrackAudioSection from '$lib/components/studio/audio/TrackAudioSection.svelte';
+  import TrackReleasesSection from '$lib/components/studio/releases/TrackReleasesSection.svelte';
   type RunsState = 'off' | 'loading' | 'ready' | 'error';
   let id = $derived($page.params.trackId ?? '');
   let projectId = $derived($page.params.projectId ?? '');
@@ -517,6 +518,7 @@
             track={track.data}
             {userId}
           />
+          <TrackReleasesSection trackId={id} track={track.data} />
         {/key}
       {/if}
     {/key}

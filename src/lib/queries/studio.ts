@@ -18,6 +18,7 @@ export const studioKeys = {
   tracks: (id: string) => [...studioKeys.project(id), 'tracks'] as const,
   track: (id: string) => [...studioKeys.all, 'track', id] as const,
   audio: (trackId: string) => [...studioKeys.track(trackId), 'audio'] as const,
+  releases: (trackId: string) => [...studioKeys.track(trackId), 'releases'] as const,
   sunoGenerations: (trackId: string) => [...studioKeys.track(trackId), 'suno-generations'] as const,
   sunoGeneration: (id: string) => [...studioKeys.all, 'suno-generation', id] as const,
   versions: (trackId: string, kind: 'plan' | 'lyrics') =>
