@@ -167,8 +167,9 @@ test.describe('Profile actions', () => {
   }) => {
     await page.goto('/app/profile');
 
-    await expect(page.getByText('Usage')).toBeVisible({ timeout: 5000 });
-    await expect(page.getByText('42')).toBeVisible();
-    await expect(page.getByText('Total Jobs')).toBeVisible();
+    const stats = page.getByRole('region', { name: 'Usage' });
+    await expect(stats).toBeVisible({ timeout: 5000 });
+    await expect(stats.getByText('42', { exact: true })).toBeVisible();
+    await expect(stats.getByText('Total Jobs', { exact: true })).toBeVisible();
   });
 });

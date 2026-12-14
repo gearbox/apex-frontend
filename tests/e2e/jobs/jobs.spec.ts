@@ -109,7 +109,8 @@ test.describe('Job detail page', () => {
     await expect(page.getByText('A beautiful sunset over mountains')).toBeVisible();
     // Target the status badge <span> specifically (not the timing <dt>)
     await expect(page.locator('span').filter({ hasText: /^Completed$/ })).toBeVisible();
-    await expect(page.getByText('10')).toBeVisible(); // token_cost
+    const tokenCostRow = page.getByText('Token cost', { exact: true }).locator('..');
+    await expect(tokenCostRow.getByText('10', { exact: true })).toBeVisible();
   });
 
   test('5. Not-found state for missing job', async ({ authenticatedPage: page }) => {
