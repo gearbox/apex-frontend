@@ -130,10 +130,40 @@ describe('Connected apps profile group', () => {
     expect(await screen.findByLabelText('MCP server address')).toBeTruthy();
     expect(screen.getByText('Connect an app')).toBeTruthy();
     expect(screen.getByText('Apps with access to your account')).toBeTruthy();
+    expect(document.querySelector('[aria-busy="true"]')).toBeTruthy();
     expect(screen.getAllByText(/Logging out of all devices/)).toHaveLength(1);
     await waitFor(() => expect(typeof finishRequest).toBe('function'));
     finishRequest();
     await screen.findByText('No apps are connected.');
+    expect(document.querySelector('[aria-busy="false"]')).toBeTruthy();
+  });
+
+  it('copy feedback while loading is outside the busy region', async () => {
+    let finishRequest!: () => void;
+    server.use(
+      http.get(`${BASE}/v1/mcp/connections`, async () => {
+        await new Promise<void>((resolve) => {
+          finishRequest = resolve;
+        });
+        return HttpResponse.json([]);
+      }),
+    );
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    mountSection();
+
+    expect(document.querySelector('[aria-busy="true"]')).toBeTruthy();
+    await fireEvent.click(await screen.findByRole('button', { name: 'Copy' }));
+    const status = await screen.findByRole('status');
+    expect(status.closest('[aria-busy="true"]')).toBeNull();
+
+    await waitFor(() => expect(typeof finishRequest).toBe('function'));
+    finishRequest();
+    await screen.findByText('No apps are connected.');
+    expect(document.querySelector('[aria-busy="false"]')).toBeTruthy();
   });
 
   it('hides the section when MCP is off', async () => {
@@ -280,6 +310,25 @@ describe('Connected apps profile group', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
     expect(screen.getByLabelText('MCP server address')).toBeTruthy();
     expect(screen.getByText('Connect another app')).toBeTruthy();
+    expect(screen.getAllByText(/Logging out of all devices/)).toHaveLength(1);
+  });
+
+  it('load error before any data still offers the address', async () => {
+    server.use(
+      http.get(`${BASE}/v1/mcp/connections`, () =>
+        HttpResponse.json(
+          { error: 'internal_error', message: 'failed', status_code: 500 },
+          { status: 500 },
+        ),
+      ),
+    );
+    mountSection();
+
+    expect(await screen.findByRole('alert', {}, { timeout: 3_000 })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(screen.getByLabelText('MCP server address')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy();
+    expect(screen.getByText('Connect an app')).toBeTruthy();
     expect(screen.getAllByText(/Logging out of all devices/)).toHaveLength(1);
   });
 });
