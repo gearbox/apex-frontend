@@ -1,16 +1,44 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { QueryClient } from '@tanstack/svelte-query';
 import type { Component } from 'svelte';
+import type { BeforeNavigate } from '@sveltejs/kit';
 import { http, HttpResponse } from 'msw';
 import QueryHarness from '../../../../tests/QueryHarness.svelte';
 import { server } from '../../../../mocks/server';
 import { MOCK_BASE_URL as BASE } from '../../../../mocks/config';
 import { makeTrackAudio, makeTrackDetail } from '../../../../mocks/factories/studio';
 import { appIsDirty } from '$lib/services/appDirty';
+import { clearToasts, toasts } from '$lib/stores/toasts';
+import { studioKeys } from '$lib/queries/studio';
 import type { TrackRelease } from '$lib/queries/studioReleases';
+
+const navigationMock = vi.hoisted(() => ({ beforeNavigate: vi.fn(), goto: vi.fn() }));
+vi.mock('$app/navigation', () => navigationMock);
+
 import ReleaseSheet from './ReleaseSheet.svelte';
+
+function navigate(overrides: Partial<BeforeNavigate> & Pick<BeforeNavigate, 'type'>) {
+  const target = {
+    url: new URL('https://example.test/previous'),
+    params: null,
+    route: { id: null },
+    scroll: null,
+  };
+  const navigation = {
+    from: target,
+    to: target,
+    willUnload: false,
+    complete: Promise.resolve(),
+    cancel: vi.fn(),
+    ...overrides,
+  } as unknown as BeforeNavigate;
+  const guard = navigationMock.beforeNavigate.mock.calls.at(-1)?.[0] as
+    ((navigation: BeforeNavigate) => void) | undefined;
+  guard?.(navigation);
+  return navigation;
+}
 
 function makeRelease(overrides: Partial<TrackRelease> = {}): TrackRelease {
   const now = '2026-06-14T12:00:00Z';
@@ -30,7 +58,10 @@ function makeRelease(overrides: Partial<TrackRelease> = {}): TrackRelease {
   };
 }
 
-function renderSheet(release: TrackRelease | null = null) {
+function renderSheet(
+  release: TrackRelease | null = null,
+  audioVersions?: ReturnType<typeof makeTrackAudio>[],
+) {
   const onclose = vi.fn();
   const currentAudio = makeTrackAudio({
     id: 'audio-current',
@@ -50,7 +81,7 @@ function renderSheet(release: TrackRelease | null = null) {
           current_audio: currentAudio,
           current_audio_version_id: currentAudio.id,
         }),
-        audioVersions: [currentAudio],
+        audioVersions: audioVersions ?? [currentAudio],
         release,
         onclose,
       },
@@ -62,6 +93,8 @@ function renderSheet(release: TrackRelease | null = null) {
 
 afterEach(() => {
   expect(get(appIsDirty)).toBe(false);
+  navigationMock.beforeNavigate.mockReset();
+  navigationMock.goto.mockReset();
 });
 
 describe('ReleaseSheet', () => {
@@ -279,5 +312,123 @@ describe('ReleaseSheet', () => {
     unmount();
     await waitFor(() => expect(get(appIsDirty)).toBe(false));
     client.clear();
+  });
+
+  it('Back with unsaved changes asks before leaving', async () => {
+    const historyGo = vi.spyOn(history, 'go').mockImplementation(() => {});
+    const { client, onclose, unmount } = renderSheet();
+    const date = screen.getByLabelText('Release date') as HTMLInputElement;
+    await fireEvent.input(date, { target: { value: '2026-06-10' } });
+
+    const firstBack = navigate({ type: 'popstate', delta: -1 });
+    expect(firstBack.cancel).toHaveBeenCalledOnce();
+    const firstDialog = await screen.findByRole('dialog', { name: 'Discard changes?' });
+    await fireEvent.click(within(firstDialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Discard changes?' })).toBeNull();
+    expect(date.value).toBe('2026-06-10');
+    expect(onclose).not.toHaveBeenCalled();
+
+    const secondBack = navigate({ type: 'popstate', delta: -1 });
+    expect(secondBack.cancel).toHaveBeenCalledOnce();
+    const discardDialog = await screen.findByRole('dialog', { name: 'Discard changes?' });
+    await fireEvent.click(within(discardDialog).getByRole('button', { name: 'Discard changes' }));
+    expect(historyGo).toHaveBeenCalledWith(-1);
+    expect(onclose).not.toHaveBeenCalled();
+
+    unmount();
+    await waitFor(() => expect(get(appIsDirty)).toBe(false));
+    historyGo.mockRestore();
+    client.clear();
+  });
+
+  it('reload with unsaved changes uses the browser prompt', async () => {
+    const { client, unmount } = renderSheet();
+    const cleanBack = navigate({ type: 'popstate', delta: -1 });
+    expect(cleanBack.cancel).not.toHaveBeenCalled();
+
+    await fireEvent.input(screen.getByLabelText('Label'), { target: { value: 'Draft' } });
+    const reload = navigate({ type: 'leave', to: null, willUnload: true });
+    expect(reload.cancel).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('dialog', { name: 'Discard changes?' })).toBeNull();
+
+    unmount();
+    client.clear();
+  });
+
+  it('late result after leaving the track', async () => {
+    let finishRequest!: () => void;
+    let requestStarted!: () => void;
+    const gate = new Promise<void>((resolve) => (finishRequest = resolve));
+    const started = new Promise<void>((resolve) => (requestStarted = resolve));
+    const saved = makeRelease({ id: 'release-late' });
+    server.use(
+      http.post(`${BASE}/v1/studio/tracks/track-a/releases`, async () => {
+        requestStarted();
+        await gate;
+        return HttpResponse.json(saved, { status: 201 });
+      }),
+    );
+    const previousToasts = get(toasts);
+    const { client, onclose, unmount } = renderSheet();
+    await fireEvent.input(screen.getByLabelText('Link'), {
+      target: { value: 'https://soundcloud.com/artist/late-result' },
+    });
+    const saving = fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await started;
+    unmount();
+    finishRequest();
+    await saving;
+
+    await waitFor(() => {
+      expect(
+        client.getQueryData<{ items: TrackRelease[] }>(studioKeys.releases('track-a'))?.items,
+      ).toContainEqual(saved);
+    });
+    expect(get(toasts)).toEqual(previousToasts);
+    expect(onclose).not.toHaveBeenCalled();
+    client.clear();
+  });
+
+  it('keeps the linked version selectable before audio loads', async () => {
+    let patchBody: unknown;
+    server.use(
+      http.patch(`${BASE}/v1/studio/releases/release-a`, async ({ request }) => {
+        patchBody = await request.json();
+        return HttpResponse.json(makeRelease({ audio: null }));
+      }),
+    );
+    const release = makeRelease({
+      audio: { id: 'audio-old', version_number: 1, label: 'Earlier take' },
+    });
+    const { client, unmount } = renderSheet(release, []);
+    const audio = screen.getByLabelText('Audio version') as HTMLSelectElement;
+    expect(audio.value).toBe('audio-old');
+    await fireEvent.change(audio, { target: { value: '' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(patchBody).toEqual({ audio_version_id: null }));
+    unmount();
+    client.clear();
+  });
+
+  it('create on a deleted track says the track is gone', async () => {
+    clearToasts();
+    server.use(
+      http.post(`${BASE}/v1/studio/tracks/track-a/releases`, () =>
+        HttpResponse.json(
+          { error: 'not_found', message: 'missing track', status_code: 404 },
+          { status: 404 },
+        ),
+      ),
+    );
+    const { client, onclose, unmount } = renderSheet();
+    await fireEvent.input(screen.getByLabelText('Link'), {
+      target: { value: 'https://soundcloud.com/artist/gone-track' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onclose).toHaveBeenCalledOnce());
+    expect(get(toasts).at(-1)?.message).toBe("This track isn't here any more.");
+    unmount();
+    client.clear();
+    clearToasts();
   });
 });

@@ -5,7 +5,7 @@ import type { components } from '$lib/api/types';
 import { studioKeys, studioScopes } from './studio';
 import { studioMutationKeys } from './studioTracks';
 import type { ReleaseForm, TrackRelease } from '$lib/studio/releases';
-import { compareReleases } from '$lib/studio/releases';
+import { compareReleases, normalizedRelease } from '$lib/studio/releases';
 
 export type { ReleaseDestination, TrackRelease } from '$lib/studio/releases';
 export type TrackReleaseList = components['schemas']['TrackReleaseList'];
@@ -52,19 +52,10 @@ export function removeRelease(
 export function reconcileReleases(qc: QueryClient, trackId: string): void {
   if (qc.isMutating({ mutationKey: studioMutationKeys.trackReleases(trackId) }) > 1) return;
   void qc.invalidateQueries({ queryKey: studioKeys.releases(trackId), exact: true });
-  // The audio panel's Released chips come from this list; refresh its versions too.
-  void qc.invalidateQueries({ queryKey: studioKeys.audio(trackId), exact: true });
 }
 
 export function releaseCreateBody(form: ReleaseForm): TrackReleaseCreate {
-  return {
-    destination: form.destination,
-    label: form.label.trim() || null,
-    url: form.destination === 'offline' ? null : form.url,
-    released_on: form.released_on || null,
-    audio_version_id: form.audio_version_id || null,
-    note: form.note.trim() || null,
-  };
+  return normalizedRelease(form);
 }
 
 export function createReleaseMutationOptions(qc: QueryClient, trackId: string) {

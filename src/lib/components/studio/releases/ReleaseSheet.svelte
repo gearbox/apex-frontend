@@ -15,12 +15,14 @@
   import { addToast } from '$lib/stores/toasts';
   import { locale } from '$lib/stores/locale';
   import { componentSession } from '$lib/utils/sessionTracker';
+  import { guardUnsavedChanges, type ResumeNavigation } from '$lib/utils/unsavedChangesGuard';
   import { setAppDirty } from '$lib/services/appDirty';
   import { codePointLength } from '$lib/studio/text';
   import { STUDIO_LIMITS } from '$lib/studio/limits';
   import { todayLocalIsoDate } from '$lib/studio/memoryDraft';
   import {
     DESTINATIONS,
+    destinationLabel,
     formatReleaseDate,
     releasePatchFromDiff,
     validateReleaseForm,
@@ -80,6 +82,7 @@
   let serverIssues = $state<Partial<Record<ReleaseErrorField, string>>>({});
   let formError = $state('');
   let discardOpen = $state(false);
+  let pendingLeave = $state<ResumeNavigation | null>(null);
   const qc = useQueryClient();
   const createRelease = createMutation(() => createReleaseMutationOptions(qc, openedTrackId));
   const patchMutation = createMutation(() => patchReleaseMutationOptions(qc, openedTrackId));
@@ -96,10 +99,22 @@
     DESTINATIONS.find((item) => item.value === form.destination) ?? DESTINATIONS[0]!,
   );
   let versions = $derived.by(() => {
-    const available = [...audioVersions, ...(track.current_audio ? [track.current_audio] : [])];
+    const available = [
+      ...audioVersions,
+      ...(track.current_audio ? [track.current_audio] : []),
+      ...(release?.audio ? [release.audio] : []),
+    ];
     return available
       .filter((audio, index) => available.findIndex((item) => item.id === audio.id) === index)
       .sort((a, b) => b.version_number - a.version_number);
+  });
+
+  guardUnsavedChanges({
+    isDirty: () => dirty,
+    onBlocked: (resume) => {
+      pendingLeave = resume;
+      discardOpen = true;
+    },
   });
 
   $effect(() => {
@@ -166,10 +181,17 @@
     session: ReturnType<typeof pageSession.capture>,
   ): boolean {
     const code = studioError(error)?.error;
-    if (code !== 'release_not_found' && code !== 'not_found') return false;
+    if (
+      openedReleaseId ? code !== 'release_not_found' && code !== 'not_found' : code !== 'not_found'
+    )
+      return false;
     if (!session.active) return true;
-    addToast({ type: 'error', message: m.studio_track_release_not_found() });
-    void qc.invalidateQueries({ queryKey: studioKeys.releases(openedTrackId), exact: true });
+    if (openedReleaseId) {
+      addToast({ type: 'error', message: m.studio_track_release_not_found() });
+      void qc.invalidateQueries({ queryKey: studioKeys.releases(openedTrackId), exact: true });
+    } else {
+      addToast({ type: 'error', message: m.studio_track_not_found() });
+    }
     onclose();
     return true;
   }
@@ -239,11 +261,7 @@
       >
         {#each DESTINATIONS as item (item.value)}
           <option value={item.value}>
-            {item.value === 'other'
-              ? m.studio_track_release_destination_other()
-              : item.value === 'offline'
-                ? m.studio_track_release_destination_offline()
-                : item.name}
+            {destinationLabel(item.value)}
           </option>
         {/each}
       </select>
@@ -456,9 +474,15 @@
     cancelLabel={m.common_cancel()}
     tone="danger"
     onconfirm={() => {
+      const resume = pendingLeave;
+      pendingLeave = null;
       discardOpen = false;
-      onclose();
+      if (resume) resume();
+      else onclose();
     }}
-    oncancel={() => (discardOpen = false)}
+    oncancel={() => {
+      pendingLeave = null;
+      discardOpen = false;
+    }}
   />
 {/if}

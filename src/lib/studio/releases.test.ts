@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type { TrackRelease } from '$lib/queries/studioReleases';
 import {
   compareReleases,
+  destinationLabel,
+  normalizedRelease,
   releaseHost,
   releasePatchFromDiff,
   validateReleaseForm,
   type ReleaseForm,
 } from './releases';
+import * as m from '$paraglide/messages';
 
 function release(overrides: Partial<TrackRelease> = {}): TrackRelease {
   return {
@@ -36,6 +39,27 @@ const form = (overrides: Partial<ReleaseForm> = {}): ReleaseForm => ({
 });
 
 describe('track release helpers', () => {
+  it('uses shared translated destination labels', () => {
+    expect(destinationLabel('other')).toBe(m.studio_track_release_destination_other());
+    expect(destinationLabel('offline')).toBe(m.studio_track_release_destination_offline());
+    expect(destinationLabel('soundcloud')).toBe('SoundCloud');
+  });
+
+  it('normalizes create fields for contract writes', () => {
+    expect(
+      normalizedRelease(
+        form({ destination: 'offline', label: '  Archive  ', url: 'ignored', note: '  note  ' }),
+      ),
+    ).toEqual({
+      destination: 'offline',
+      label: 'Archive',
+      url: null,
+      released_on: '2026-06-01',
+      audio_version_id: 'audio-a',
+      note: 'note',
+    });
+  });
+
   it('releaseHost never throws for empty or malformed URLs', () => {
     expect(releaseHost('https://soundcloud.com:8443/song')).toBe('soundcloud.com:8443');
     expect(releaseHost('not a url')).toBe('');

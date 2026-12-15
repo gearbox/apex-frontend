@@ -52,7 +52,7 @@ describe('studio release query mutations', () => {
     qc.clear();
   });
 
-  it('invalidates the release and audio queries only after the last release mutation', () => {
+  it('invalidates only releases after the last release mutation', () => {
     const qc = new QueryClient();
     const invalidate = vi.spyOn(qc, 'invalidateQueries').mockResolvedValue(undefined);
     vi.spyOn(qc, 'isMutating').mockReturnValue(2);
@@ -63,7 +63,6 @@ describe('studio release query mutations', () => {
     reconcileReleases(qc, 'track-a');
     expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
       studioKeys.releases('track-a'),
-      studioKeys.audio('track-a'),
     ]);
     qc.clear();
   });

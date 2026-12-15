@@ -1,9 +1,11 @@
 import type { components } from '$lib/api/types';
 import { STUDIO_LIMITS } from './limits';
 import { codePointLength } from './text';
+import * as m from '$paraglide/messages';
 
 export type TrackRelease = components['schemas']['TrackReleaseOut'];
 export type ReleaseDestination = components['schemas']['StudioReleaseDestination'];
+export type TrackReleaseCreate = components['schemas']['TrackReleaseCreate'];
 
 export const DESTINATIONS: readonly {
   value: ReleaseDestination;
@@ -21,6 +23,12 @@ export const DESTINATIONS: readonly {
   { value: 'other', name: 'Other', needsUrl: true, needsLabel: true },
   { value: 'offline', name: 'Offline', needsUrl: false, needsLabel: true },
 ];
+
+export function destinationLabel(destination: ReleaseDestination): string {
+  if (destination === 'other') return m.studio_track_release_destination_other();
+  if (destination === 'offline') return m.studio_track_release_destination_offline();
+  return DESTINATIONS.find((item) => item.value === destination)?.name ?? destination;
+}
 
 export type ReleaseForm = {
   destination: ReleaseDestination;
@@ -153,26 +161,16 @@ export function validateReleaseForm(form: ReleaseForm, today: string): FieldIssu
   return issues;
 }
 
-function nullableText(value: string): string | null {
-  const clean = value.trim();
-  return clean || null;
-}
-
-function patchValue(form: ReleaseForm, field: keyof ReleaseForm): string | null {
-  switch (field) {
-    case 'destination':
-      return form.destination;
-    case 'label':
-      return nullableText(form.label);
-    case 'url':
-      return form.destination === 'offline' ? null : form.url;
-    case 'released_on':
-      return form.released_on || null;
-    case 'audio_version_id':
-      return form.audio_version_id || null;
-    case 'note':
-      return nullableText(form.note);
-  }
+/** Normalize the form once for both create requests and edit diffs. */
+export function normalizedRelease(form: ReleaseForm): TrackReleaseCreate {
+  return {
+    destination: form.destination,
+    label: form.label.trim() || null,
+    url: form.destination === 'offline' ? null : form.url,
+    released_on: form.released_on || null,
+    audio_version_id: form.audio_version_id || null,
+    note: form.note.trim() || null,
+  };
 }
 
 /** Build a tri-state PATCH, preserving omitted fields and explicit null clears. */
@@ -180,8 +178,10 @@ export function releasePatchFromDiff(
   snapshot: ReleaseForm,
   form: ReleaseForm,
 ): components['schemas']['TrackReleasePatch'] {
+  const before = normalizedRelease(snapshot);
+  const after = normalizedRelease(form);
   const patch: components['schemas']['TrackReleasePatch'] = {};
-  const fields: (keyof ReleaseForm)[] = [
+  const fields: (keyof TrackReleaseCreate)[] = [
     'destination',
     'label',
     'url',
@@ -190,27 +190,25 @@ export function releasePatchFromDiff(
     'note',
   ];
   for (const field of fields) {
-    const before = patchValue(snapshot, field);
-    const after = patchValue(form, field);
-    if (before === after) continue;
+    if (before[field] === after[field]) continue;
     switch (field) {
       case 'destination':
-        patch.destination = form.destination;
+        patch.destination = after.destination;
         break;
       case 'label':
-        patch.label = after;
+        patch.label = after.label;
         break;
       case 'url':
-        patch.url = after;
+        patch.url = after.url;
         break;
       case 'released_on':
-        patch.released_on = after;
+        patch.released_on = after.released_on;
         break;
       case 'audio_version_id':
-        patch.audio_version_id = after;
+        patch.audio_version_id = after.audio_version_id;
         break;
       case 'note':
-        patch.note = after;
+        patch.note = after.note;
         break;
     }
   }

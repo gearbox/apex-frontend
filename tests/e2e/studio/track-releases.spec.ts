@@ -311,3 +311,40 @@ test('@cross-browser adds and edits releases, then unlinks and deletes released 
   await deleteReleaseDialog.getByRole('button', { name: 'Delete' }).click();
   await expect(offlineRow).toHaveCount(0);
 });
+
+test('unsaved release changes survive Back and reload', async ({ authenticatedPage: page }) => {
+  await stubStudio(page, true, true);
+  await installReleaseApi(page);
+  await createTrack(page);
+
+  const releasesSection = page.getByRole('region', { name: 'Releases' });
+  await releasesSection.getByRole('button', { name: 'Add release' }).click();
+  let sheet = page.getByRole('dialog', { name: 'Add release' });
+  await sheet.getByLabel('Link').fill('https://soundcloud.com/example/guarded-release');
+  await sheet.locator('input[type="date"]').fill('2026-12-10');
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(sheet).toHaveCount(0);
+
+  const row = releasesSection.locator('li').filter({ hasText: 'SoundCloud' });
+  await row.getByRole('button', { name: /Actions for .* release/ }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  sheet = page.getByRole('dialog', { name: 'Edit release' });
+  const date = sheet.locator('input[type="date"]');
+  await date.fill('2026-12-11');
+
+  const trackUrl = page.url();
+  const beforeUnloadPromise = page.waitForEvent('dialog');
+  void page.reload().catch(() => null);
+  const beforeUnload = await beforeUnloadPromise;
+  expect(beforeUnload.type()).toBe('beforeunload');
+  await beforeUnload.dismiss();
+  await expect(page).toHaveURL(trackUrl);
+  await expect(date).toHaveValue('2026-12-11');
+
+  const backPromise = page.goBack();
+  await expect(page.getByRole('dialog', { name: 'Discard changes?' })).toBeVisible();
+  await expect(page).toHaveURL(trackUrl);
+  await page.getByRole('button', { name: 'Discard changes' }).click();
+  await backPromise;
+  await expect(page).toHaveURL(/\/app\/studio\/p1$/);
+});

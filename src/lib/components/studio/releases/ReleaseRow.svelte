@@ -2,7 +2,7 @@
   import { Globe, HardDrive, MoreHorizontal } from '@lucide/svelte';
   import ContextMenu from '$lib/components/shared/ContextMenu.svelte';
   import type { TrackRelease } from '$lib/queries/studioReleases';
-  import { DESTINATIONS, formatReleaseDate, releaseHost } from '$lib/studio/releases';
+  import { destinationLabel, formatReleaseDate, releaseHost } from '$lib/studio/releases';
   import { locale } from '$lib/stores/locale';
   import * as m from '$paraglide/messages';
 
@@ -17,13 +17,7 @@
   } = $props();
 
   let host = $derived(releaseHost(release.url));
-  let destinationName = $derived.by(() => {
-    if (release.destination === 'other') return m.studio_track_release_destination_other();
-    if (release.destination === 'offline') return m.studio_track_release_destination_offline();
-    return (
-      DESTINATIONS.find((item) => item.value === release.destination)?.name ?? release.destination
-    );
-  });
+  let destinationName = $derived(destinationLabel(release.destination));
 
   function menuItems() {
     return [
