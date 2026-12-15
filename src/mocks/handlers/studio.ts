@@ -1,4 +1,4 @@
-import { http, HttpResponse } from 'msw';
+import { http, HttpResponse, type DefaultBodyType } from 'msw';
 import type { components } from '$lib/api/types';
 import {
   makeArtist,
@@ -26,6 +26,7 @@ import { makeAudioMediaObject } from '../factories/media';
 import { MOCK_BASE_URL as BASE } from '../config';
 import { sectionDisplayName } from '$lib/studio/sections';
 import { optionsFromPlan, toWirePlanOptions } from '$lib/studio/sunoOptions';
+import { compareReleases, type TrackRelease } from '$lib/studio/releases';
 import { getMockChat, getMockMemoryDraft } from './chat';
 
 type ArtistCreate = components['schemas']['ArtistCreate'];
@@ -68,6 +69,8 @@ let nextVersionId = 1;
 let nextSectionId = 1;
 let audioByTrack = new Map<string, components['schemas']['TrackAudioOut'][]>();
 let nextAudioId = 1;
+let releasesByTrack = new Map<string, TrackRelease[]>();
+let nextReleaseId = 1;
 const sunoAttempts = new Map<string, number>();
 let sunoGenerations = new Map<string, MockSunoGeneration[]>();
 let sunoIdempotency = new Map<
@@ -197,6 +200,8 @@ export function resetStudioMockStore(): void {
   nextSectionId = 1;
   audioByTrack = new Map();
   nextAudioId = 1;
+  releasesByTrack = new Map();
+  nextReleaseId = 1;
   sunoAttempts.clear();
   sunoGenerations = new Map();
   sunoIdempotency = new Map();
@@ -206,8 +211,11 @@ export function resetStudioMockStore(): void {
   nextAudioVersionByTrack = new Map();
 }
 
-function apiError(status: number, error: string, message: string) {
-  return HttpResponse.json({ error, message, status_code: status }, { status });
+function apiError(status: number, error: string, message: string, detail?: unknown) {
+  return HttpResponse.json(
+    { error, message, status_code: status, ...(detail === undefined ? {} : { detail }) },
+    { status },
+  );
 }
 
 function pagination(url: URL, defaultLimit = 30, maxLimit = 50) {
@@ -254,6 +262,182 @@ function versionSummary(version: MockVersion): MockVersionSummary {
     created_at: version.created_at,
     is_current: version.is_current,
   });
+}
+
+const releaseDestinations = [
+  'soundcloud',
+  'bandcamp',
+  'youtube',
+  'tiktok',
+  'suno',
+  'spotify',
+  'apple_music',
+  'other',
+  'offline',
+] as const;
+const releaseFields = [
+  'destination',
+  'label',
+  'url',
+  'released_on',
+  'audio_version_id',
+  'note',
+] as const;
+
+function releaseAudio(trackId: string, audioId: string | null) {
+  const audio = audioId
+    ? (audioByTrack.get(trackId) ?? []).find((item) => item.id === audioId)
+    : null;
+  return audio ? { id: audio.id, version_number: audio.version_number, label: audio.label } : null;
+}
+
+function releaseWithAudio(
+  release: TrackRelease,
+  trackId: string,
+  audioId: string | null,
+): TrackRelease {
+  return { ...release, audio: releaseAudio(trackId, audioId) };
+}
+
+type ReleaseValues = {
+  destination: components['schemas']['StudioReleaseDestination'];
+  label: string | null;
+  url: string | null;
+  released_on: string | null;
+  audio_version_id: string | null;
+  note: string | null;
+};
+
+function normalizeReleaseValues(
+  raw: unknown,
+  previous?: ReleaseValues,
+): ReleaseValues | HttpResponse<DefaultBodyType> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+    return apiError(400, 'invalid_request', 'Invalid request body.');
+  const body = raw as Record<string, unknown>;
+  if (
+    Object.keys(body).some((key) => !releaseFields.includes(key as (typeof releaseFields)[number]))
+  )
+    return apiError(400, 'invalid_request', 'Unknown release field.');
+
+  const value = (key: keyof ReleaseValues): unknown =>
+    Object.hasOwn(body, key) ? body[key] : previous?.[key];
+  const destination = value('destination');
+  if (!releaseDestinations.includes(destination as (typeof releaseDestinations)[number]))
+    return apiError(400, 'invalid_request', 'Invalid release destination.');
+
+  const labelRaw = value('label');
+  const urlRaw = value('url');
+  const releasedRaw = value('released_on');
+  const audioRaw = value('audio_version_id');
+  const noteRaw = value('note');
+  for (const [field, item, max] of [
+    ['label', labelRaw, 80],
+    ['url', urlRaw, 2048],
+    ['note', noteRaw, 1000],
+  ] as const) {
+    if (item !== undefined && item !== null && typeof item !== 'string')
+      return apiError(400, 'invalid_request', `Invalid ${field}.`);
+    if (typeof item === 'string' && [...item].length > max)
+      return apiError(400, 'invalid_request', `${field} is too long.`);
+  }
+  if (releasedRaw !== undefined && releasedRaw !== null) {
+    const parsed =
+      typeof releasedRaw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(releasedRaw)
+        ? new Date(`${releasedRaw}T00:00:00Z`)
+        : null;
+    if (
+      !parsed ||
+      Number.isNaN(parsed.getTime()) ||
+      parsed.toISOString().slice(0, 10) !== releasedRaw
+    )
+      return apiError(400, 'invalid_request', 'Invalid release date.');
+  }
+  if (audioRaw !== undefined && audioRaw !== null && typeof audioRaw !== 'string')
+    return apiError(400, 'invalid_request', 'Invalid audio version id.');
+
+  const label = typeof labelRaw === 'string' ? labelRaw.trim() || null : null;
+  const url = typeof urlRaw === 'string' ? urlRaw : null;
+  const note = typeof noteRaw === 'string' ? noteRaw.normalize('NFC').trim() || null : null;
+  const date = typeof releasedRaw === 'string' ? releasedRaw : null;
+  const audioId = typeof audioRaw === 'string' ? audioRaw : null;
+  const result: ReleaseValues = {
+    destination: destination as ReleaseValues['destination'],
+    label,
+    url,
+    released_on: date,
+    audio_version_id: audioId,
+    note,
+  };
+
+  if (labelRaw !== undefined && labelRaw !== null && label === null)
+    return apiError(422, 'release_invalid', 'The release label is invalid.', { field: 'label' });
+  if (label && [...label].length > 80)
+    return apiError(422, 'release_invalid', 'The release label is invalid.', { field: 'label' });
+  if ((destination === 'other' || destination === 'offline') && !label)
+    return apiError(422, 'release_invalid', 'A label is required for this destination.', {
+      field: 'label',
+    });
+  if (destination === 'offline' && url !== null)
+    return apiError(422, 'release_invalid', 'Offline releases cannot have a URL.', {
+      field: 'url',
+    });
+  if (destination !== 'offline' && url === null)
+    return apiError(422, 'release_invalid', 'A URL is required for this destination.', {
+      field: 'url',
+    });
+  if (url !== null) {
+    const blocked = [...url].some((character) => {
+      const codePoint = character.codePointAt(0) ?? 0;
+      return (
+        /\s/u.test(character) ||
+        codePoint <= 0x20 ||
+        codePoint === 0x7f ||
+        codePoint === 0x85 ||
+        codePoint === 0x200e ||
+        codePoint === 0x200f ||
+        (codePoint >= 0x202a && codePoint <= 0x202e) ||
+        (codePoint >= 0x2066 && codePoint <= 0x2069)
+      );
+    });
+    try {
+      const parsed = new URL(url);
+      const authority = url.slice(url.indexOf('://') + 3).split(/[/?#]/, 1)[0] ?? '';
+      if (
+        blocked ||
+        url.includes('#') ||
+        parsed.protocol !== 'https:' ||
+        !parsed.hostname ||
+        parsed.username ||
+        parsed.password ||
+        authority.includes('@')
+      )
+        return apiError(422, 'release_url_invalid', 'The release URL must be a valid HTTPS URL.');
+    } catch {
+      return apiError(422, 'release_url_invalid', 'The release URL must be a valid HTTPS URL.');
+    }
+  }
+  if (date !== null) {
+    const today = new Date().toISOString().slice(0, 10);
+    const maxDate = new Date(`${today}T00:00:00Z`);
+    maxDate.setUTCDate(maxDate.getUTCDate() + 366);
+    const max = maxDate.toISOString().slice(0, 10);
+    if (date < '1950-01-01' || date > max)
+      return apiError(422, 'release_invalid', 'The release date is out of range.', {
+        field: 'released_on',
+      });
+  }
+  return result;
+}
+
+function duplicateRelease(trackId: string, values: ReleaseValues, exceptId?: string): boolean {
+  return (releasesByTrack.get(trackId) ?? []).some(
+    (release) =>
+      release.id !== exceptId &&
+      release.destination === values.destination &&
+      release.url !== null &&
+      release.url === values.url,
+  );
 }
 
 function trackDetail(track: MockTrack) {
@@ -1071,6 +1255,142 @@ export const studioHandlers = [
     );
     return HttpResponse.json(cursorPage(items, new URL(request.url)));
   }),
+  http.get(`${BASE}/v1/studio/tracks/:track_id/releases`, ({ params }) => {
+    const trackId = String(params.track_id);
+    if (!tracks.some((track) => track.id === trackId))
+      return apiError(404, 'not_found', 'Track not found.');
+    const items = [...(releasesByTrack.get(trackId) ?? [])].sort(compareReleases);
+    return HttpResponse.json({ items });
+  }),
+  http.post(`${BASE}/v1/studio/tracks/:track_id/releases`, async ({ params, request }) => {
+    const trackId = String(params.track_id);
+    if (!tracks.some((track) => track.id === trackId))
+      return apiError(404, 'not_found', 'Track not found.');
+    let raw: unknown;
+    try {
+      raw = await request.json();
+    } catch {
+      return apiError(400, 'invalid_request', 'Invalid request body.');
+    }
+    const normalized = normalizeReleaseValues(raw);
+    if (normalized instanceof HttpResponse) return normalized;
+    const current = releasesByTrack.get(trackId) ?? [];
+    if (current.length >= 50)
+      return apiError(
+        409,
+        'release_limit_reached',
+        'The maximum number of releases for this track has been reached.',
+        { limit: 50 },
+      );
+    if (
+      normalized.audio_version_id &&
+      !(audioByTrack.get(trackId) ?? []).some((audio) => audio.id === normalized.audio_version_id)
+    )
+      return apiError(422, 'audio_version_not_on_track', 'The audio version is not on this track.');
+    if (duplicateRelease(trackId, normalized))
+      return apiError(
+        409,
+        'release_already_exists',
+        'A release with this destination and URL already exists for the track.',
+      );
+    const now = new Date().toISOString();
+    const releaseId = `release_mock_${String(nextReleaseId++).padStart(3, '0')}`;
+    const release = releaseWithAudio(
+      {
+        id: releaseId,
+        track_id: trackId,
+        destination: normalized.destination,
+        label: normalized.label,
+        url: normalized.url,
+        released_on: normalized.released_on,
+        audio: null,
+        external_id: null,
+        note: normalized.note,
+        created_at: now,
+        updated_at: now,
+      },
+      trackId,
+      normalized.audio_version_id,
+    );
+    releasesByTrack.set(trackId, [...current, release].sort(compareReleases));
+    return HttpResponse.json(release, { status: 201 });
+  }),
+  http.get(`${BASE}/v1/studio/releases/:release_id`, ({ params }) => {
+    const release = [...releasesByTrack.values()]
+      .flat()
+      .find((item) => item.id === params.release_id);
+    return release
+      ? HttpResponse.json(release)
+      : apiError(404, 'release_not_found', 'Track release not found.');
+  }),
+  http.patch(`${BASE}/v1/studio/releases/:release_id`, async ({ params, request }) => {
+    const releaseId = String(params.release_id);
+    const entry = [...releasesByTrack].find(([, items]) =>
+      items.some((item) => item.id === releaseId),
+    );
+    if (!entry) return apiError(404, 'release_not_found', 'Track release not found.');
+    const [trackId, current] = entry;
+    const previous = current.find((item) => item.id === releaseId)!;
+    let raw: unknown;
+    try {
+      raw = await request.json();
+    } catch {
+      return apiError(400, 'invalid_request', 'Invalid request body.');
+    }
+    const normalized = normalizeReleaseValues(raw, {
+      destination: previous.destination,
+      label: previous.label,
+      url: previous.url,
+      released_on: previous.released_on,
+      audio_version_id: previous.audio?.id ?? null,
+      note: previous.note,
+    });
+    if (normalized instanceof HttpResponse) return normalized;
+    if (
+      normalized.audio_version_id &&
+      !(audioByTrack.get(trackId) ?? []).some((audio) => audio.id === normalized.audio_version_id)
+    )
+      return apiError(422, 'audio_version_not_on_track', 'The audio version is not on this track.');
+    if (duplicateRelease(trackId, normalized, releaseId))
+      return apiError(
+        409,
+        'release_already_exists',
+        'A release with this destination and URL already exists for the track.',
+      );
+    const hasChanges = releaseFields.some((field) => Object.hasOwn(raw as object, field));
+    if (!hasChanges) return HttpResponse.json(previous);
+    const updated = releaseWithAudio(
+      {
+        ...previous,
+        destination: normalized.destination,
+        label: normalized.label,
+        url: normalized.url,
+        released_on: normalized.released_on,
+        note: normalized.note,
+        updated_at: new Date().toISOString(),
+      },
+      trackId,
+      normalized.audio_version_id,
+    );
+    releasesByTrack.set(
+      trackId,
+      current.map((item) => (item.id === releaseId ? updated : item)).sort(compareReleases),
+    );
+    return HttpResponse.json(updated);
+  }),
+  http.delete(`${BASE}/v1/studio/releases/:release_id`, ({ params }) => {
+    const releaseId = String(params.release_id);
+    const entry = [...releasesByTrack].find(([, items]) =>
+      items.some((item) => item.id === releaseId),
+    );
+    if (!entry) return apiError(404, 'release_not_found', 'Track release not found.');
+    const [trackId, current] = entry;
+    releasesByTrack.set(
+      trackId,
+      current.filter((item) => item.id !== releaseId),
+    );
+    return new HttpResponse(null, { status: 204 });
+  }),
   http.post(`${BASE}/v1/studio/tracks/:track_id/audio`, async ({ params, request }) => {
     const trackId = String(params.track_id);
     const track = tracks.find((item) => item.id === trackId);
@@ -1138,6 +1458,8 @@ export const studioHandlers = [
     if (!trackId) return apiError(404, 'audio_version_not_found', 'Audio version not found.');
     const items = audioByTrack.get(trackId)!;
     const audio = items.find((item) => item.id === audioId)!;
+    if ([...(releasesByTrack.get(trackId) ?? [])].some((release) => release.audio?.id === audioId))
+      return apiError(409, 'audio_version_is_released', 'Audio version is named by a release.');
     if (audio.is_current)
       return apiError(409, 'audio_version_is_current', 'Audio version is current.');
     audioByTrack.set(
@@ -1357,6 +1679,7 @@ export const studioHandlers = [
         'Suno is still making songs for this track.',
       );
     tracks = tracks.filter((track) => track.id !== params.track_id);
+    releasesByTrack.delete(String(params.track_id));
     if (item)
       profiles = profiles.map((profile) =>
         profile.library_project_id === item.library_project_id

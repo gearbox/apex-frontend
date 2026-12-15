@@ -21,6 +21,7 @@ import {
   versionDeleteError,
   setCurrentError,
   trackAudioError,
+  releaseError,
   audioActionError,
   importError,
   exportWarningMessage,
@@ -124,6 +125,10 @@ describe('track audio mutation errors', () => {
   it.each([
     ['audio_version_limit_reached', 'This track already has the maximum of 20 audio versions.'],
     ['audio_version_is_current', 'The current audio version cannot be deleted.'],
+    [
+      'audio_version_is_released',
+      'This version is linked to a release. Remove the link in Releases first.',
+    ],
     ['audio_version_not_found', 'Audio version not found. Refresh the track and try again.'],
     ['audio_has_timelines', "Delete this version's timelines before changing its song link."],
     ['plan_required', 'This audio version could not be linked to those song versions.'],
@@ -149,6 +154,43 @@ describe('track audio mutation errors', () => {
     expect(audioActionError(apiError('audio_version_is_current', 409))).toBe(
       'The current audio version cannot be deleted.',
     );
+  });
+});
+
+describe('track release mutation errors', () => {
+  it.each([
+    [
+      'release_url_invalid',
+      undefined,
+      'url',
+      'Enter a valid HTTPS link with a host, without a fragment or sign-in details.',
+    ],
+    [
+      'release_already_exists',
+      undefined,
+      'url',
+      'This link is already recorded for this destination.',
+    ],
+    ['release_invalid', { field: 'released_on' }, 'released_on', 'Check this value and try again.'],
+    ['audio_version_not_on_track', undefined, 'audio_version_id', 'Pick a version of this track.'],
+    ['release_limit_reached', { limit: 50 }, undefined, 'This track already has 50 releases.'],
+  ])('maps %s to a field or form error', (code, detail, field, message) => {
+    expect(
+      releaseError(apiError(code, code === 'release_limit_reached' ? 409 : 422, detail)),
+    ).toEqual({
+      ...(field ? { field } : {}),
+      message,
+    });
+  });
+
+  it('maps document_invalid issue paths onto release fields', () => {
+    expect(
+      releaseError(
+        apiError('document_invalid', 422, {
+          issues: [{ path: 'note', code: 'too_long_after_normalization' }],
+        }),
+      ),
+    ).toEqual({ field: 'note', message: 'Check this value and try again.' });
   });
 });
 

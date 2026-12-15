@@ -304,6 +304,8 @@ export function trackAudioError(error: unknown): string {
       return m.studio_audio_limit();
     case 'audio_version_is_current':
       return m.studio_audio_delete_current();
+    case 'audio_version_is_released':
+      return m.studio_track_release_audio_is_linked();
     case 'audio_version_not_found':
     case 'not_found':
       return m.studio_audio_not_found();
@@ -325,6 +327,61 @@ export function trackAudioError(error: unknown): string {
     default:
       return m.studio_versions_unknown_error({ code });
   }
+}
+
+export type ReleaseErrorField =
+  'url' | 'label' | 'released_on' | 'audio_version_id' | 'note' | 'destination';
+
+/** Map release API failures to a specific control or a form-level message. */
+export function releaseError(error: unknown): { field?: ReleaseErrorField; message: string } {
+  if (error == null || isHandledGlobally(error)) return { message: '' };
+  const apiError = studioError(error);
+  if (!apiError) return { message: m.studio_track_release_save_error() };
+  switch (apiError.error) {
+    case 'release_url_invalid':
+      return { field: 'url', message: m.studio_track_release_url_invalid() };
+    case 'release_already_exists':
+      return { field: 'url', message: m.studio_track_release_duplicate_url() };
+    case 'audio_version_not_on_track':
+      return { field: 'audio_version_id', message: m.studio_track_release_audio_not_on_track() };
+    case 'release_invalid': {
+      const detail = apiError.detail;
+      const field =
+        detail && typeof detail === 'object' && 'field' in detail
+          ? (detail as { field?: unknown }).field
+          : undefined;
+      return {
+        ...(isReleaseErrorField(field) ? { field } : {}),
+        message: m.studio_track_release_invalid_field(),
+      };
+    }
+    case 'document_invalid': {
+      const issue = validationIssues(error)[0];
+      const field = issue ? issueField(issue) : undefined;
+      return {
+        ...(isReleaseErrorField(field) ? { field } : {}),
+        message: m.studio_track_release_invalid_field(),
+      };
+    }
+    case 'release_limit_reached':
+      return { message: m.studio_track_release_limit_reached() };
+    case 'release_not_found':
+    case 'not_found':
+      return { message: m.studio_track_release_not_found() };
+    default:
+      return { message: m.studio_track_release_save_error() };
+  }
+}
+
+function isReleaseErrorField(value: unknown): value is ReleaseErrorField {
+  return (
+    value === 'url' ||
+    value === 'label' ||
+    value === 'released_on' ||
+    value === 'audio_version_id' ||
+    value === 'note' ||
+    value === 'destination'
+  );
 }
 
 /** Keep validation issues visible when an audio action is reported outside a field form. */

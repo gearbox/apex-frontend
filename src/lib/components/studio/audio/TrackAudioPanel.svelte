@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { createInfiniteQuery, createMutation, useQueryClient } from '@tanstack/svelte-query';
+  import {
+    createInfiniteQuery,
+    createMutation,
+    createQuery,
+    useQueryClient,
+  } from '@tanstack/svelte-query';
   import { AudioLines, MoreHorizontal, ExternalLink } from '@lucide/svelte';
   import { fetchSunoTimingMutationOptions, type SunoState } from '$lib/queries/sunoLink';
   import { sunoErrorMessage } from '$lib/integrations/sunoErrors';
@@ -16,6 +21,7 @@
     setCurrentAudioMutationOptions,
     type TrackAudio,
   } from '$lib/queries/studioTrackAudio';
+  import { trackReleasesQueryOptions } from '$lib/queries/studioReleases';
   import { addToast } from '$lib/stores/toasts';
   import { AUDIO_LABEL_MAX, audioLabelIssue, normalizeAudioLabel } from '$lib/studio/audioLabel';
   import {
@@ -48,6 +54,7 @@
 
   const qc = useQueryClient();
   const audioQuery = createInfiniteQuery(() => trackAudioInfiniteQueryOptions(trackId));
+  const releasesQuery = createQuery(() => trackReleasesQueryOptions(trackId));
   const timingMutation = createMutation(() => fetchSunoTimingMutationOptions(qc, trackId));
   const patchMutation = createMutation(() => patchAudioMutationOptions(qc, trackId));
   const deleteMutation = createMutation(() => deleteAudioMutationOptions(qc, trackId));
@@ -57,6 +64,13 @@
 
   const rows = $derived((audioQuery.data?.pages ?? []).flatMap((page) => page.items));
   const count = $derived(rows.length);
+  const releasedAudioIds = $derived(
+    new Set(
+      (releasesQuery.data?.items ?? []).flatMap((release) =>
+        release.audio ? [release.audio.id] : [],
+      ),
+    ),
+  );
   const atLimit = $derived(count >= 20);
   let expanded = $state(untrack(() => track.current_audio == null));
   let renameTarget = $state<TrackAudio | null>(null);
@@ -334,6 +348,10 @@
         <span class="rounded-full border border-border px-2 py-0.5 text-xs text-text-muted"
           >{originLabel(track.current_audio)}</span
         >
+        {#if releasedAudioIds.has(track.current_audio.id)}<span
+            class="rounded-full border border-accent/40 bg-accent/10 px-2 py-0.5 text-xs text-accent"
+            >{m.studio_track_release_released_chip()}</span
+          >{/if}
         {#if track.current_audio.timeline_count > 0 && track.current_audio.current_timeline_id === null}<span
             class="text-xs text-warning">{m.studio_audio_timing_draft()}</span
           >{/if}
@@ -422,6 +440,10 @@
                 <span class="rounded-full border border-border px-2 py-0.5 text-xs text-text-muted"
                   >{originLabel(audio)}</span
                 >
+                {#if releasedAudioIds.has(audio.id)}<span
+                    class="rounded-full border border-accent/40 bg-accent/10 px-2 py-0.5 text-xs text-accent"
+                    >{m.studio_track_release_released_chip()}</span
+                  >{/if}
                 {#if audio.timeline_count > 0 && audio.current_timeline_id === null}<span
                     class="text-xs text-warning">{m.studio_audio_timing_draft()}</span
                   >{/if}
