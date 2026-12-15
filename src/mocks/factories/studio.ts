@@ -73,6 +73,8 @@ export function makeProjectProfile(
   return {
     library_project_id: 'project_mock_001',
     name: 'First release',
+    description: null,
+    artwork: null,
     release_kind: 'single',
     artist_id: null,
     concept: null,
@@ -89,6 +91,9 @@ export function makeTrack(overrides: Partial<MockTrack> = {}): MockTrack {
     library_project_id: 'project_mock_001',
     position: 0,
     title: 'First track',
+    caption: null,
+    story: null,
+    artwork: null,
     current_plan_version_id: null,
     current_lyrics_version_id: null,
     current_audio_version_id: null,

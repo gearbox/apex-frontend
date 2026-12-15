@@ -34,4 +34,29 @@ describe('library held asset delete messages', () => {
       ),
     ).toBe(2);
   });
+
+  it('uses artwork-specific copy for track and project artwork holders', () => {
+    for (const kind of ['studio.track_artwork', 'studio.project_artwork', 'studio_track_artwork']) {
+      expect(
+        assetDeleteError(
+          new ApiRequestError({
+            error: 'asset_held',
+            message: 'held',
+            status_code: 409,
+            detail: { holders: [{ kind, count: 1 }] },
+          }),
+        ),
+      ).toBe(m.library_artwork_held());
+    }
+    expect(
+      assetDeleteError(
+        new ApiRequestError({
+          error: 'asset_held',
+          message: 'held',
+          status_code: 409,
+          detail: { holders: [{ kind: 'studio.track_audio', count: 1 }] },
+        }),
+      ),
+    ).toBe(m.library_asset_held({ count: '1' }));
+  });
 });

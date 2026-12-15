@@ -6,7 +6,7 @@ import { MOCK_BASE_URL as BASE } from '../../mocks/config';
 import {
   createStudioProjectMutationOptions,
   disableStudioProjectMutationOptions,
-  renameStudioProjectMutationOptions,
+  patchStudioLibraryProjectMutationOptions,
   StudioProjectSetupError,
   updateProjectProfileMutationOptions,
 } from './studioProjects';
@@ -100,7 +100,7 @@ describe('Studio projects', () => {
       }),
     );
     const qc = new QueryClient();
-    const options = renameStudioProjectMutationOptions(qc, 'p');
+    const options = patchStudioLibraryProjectMutationOptions(qc, 'p');
     expect(options.scope?.id).toBe('studio.project.p');
     expect(updateProjectProfileMutationOptions(qc, 'p').scope?.id).toBe('studio.project.p');
     expect(disableStudioProjectMutationOptions(qc, 'p').scope?.id).toBe('studio.project.p');
@@ -118,7 +118,7 @@ describe('Studio projects', () => {
 
   it('project mutation inputs cannot override the project id captured by each factory', () => {
     const qc = new QueryClient();
-    const rename = renameStudioProjectMutationOptions(qc, 'p');
+    const rename = patchStudioLibraryProjectMutationOptions(qc, 'p');
     const update = updateProjectProfileMutationOptions(qc, 'p');
     const disable = disableStudioProjectMutationOptions(qc, 'p');
 

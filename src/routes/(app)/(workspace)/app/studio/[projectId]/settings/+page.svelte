@@ -10,7 +10,7 @@
   import {
     projectQueryOptions,
     updateProjectProfileMutationOptions,
-    renameStudioProjectMutationOptions,
+    patchStudioLibraryProjectMutationOptions,
     disableStudioProjectMutationOptions,
   } from '$lib/queries/studioProjects';
   import { studioMutationKeys, tracksQueryOptions } from '$lib/queries/studioTracks';
@@ -44,13 +44,14 @@
     exact: true,
   });
   const artists = createQuery(artistsQueryOptions);
-  const rename = createMutation(() => renameStudioProjectMutationOptions(qc, id));
+  const libraryPatch = createMutation(() => patchStudioLibraryProjectMutationOptions(qc, id));
   const update = createMutation(() => updateProjectProfileMutationOptions(qc, id));
   const disable = createMutation(() => disableStudioProjectMutationOptions(qc, id));
   let name = $state('');
   let release = $state<'single' | 'ep' | 'album'>('single');
   let artist = $state('');
   let concept = $state('');
+  let description = $state('');
   let initialized = false;
   let error = $state('');
   let submitted = $state(false);
@@ -59,18 +60,22 @@
   let removing = $state(false);
   let confirmRemove = $state(false);
   let busy = $derived(saving || removing || trackWrites.current > 0);
-  let nameIssues = $derived(fieldIssues(validationIssues(rename.error), 'name'));
+  let nameIssues = $derived(fieldIssues(validationIssues(libraryPatch.error), 'name'));
   let conceptIssues = $derived(fieldIssues(validationIssues(update.error), 'concept'));
-  let nameConflict = $derived(studioError(rename.error)?.error === 'project_name_conflict');
+  let nameConflict = $derived(studioError(libraryPatch.error)?.error === 'project_name_conflict');
   let nameEmpty = $derived(submitted && !name.trim());
   let nameTooLong = $derived(submitted && codePointLength(name) > STUDIO_LIMITS.projectName);
   let conceptTooLong = $derived(submitted && codePointLength(concept) > STUDIO_LIMITS.concept);
+  let descriptionTooLong = $derived(
+    submitted && codePointLength(description) > STUDIO_LIMITS.projectDescription,
+  );
   $effect(() => {
     if (!initialized && project.data) {
       name = project.data.name;
       release = project.data.release_kind;
       artist = project.data.artist_id ?? '';
       concept = project.data.concept ?? '';
+      description = project.data.description ?? '';
       initialized = true;
     }
   });
@@ -80,6 +85,7 @@
     submitted = true;
     const snapshot = {
       name: name.trim(),
+      description: description.trim() ? description : null,
       profile: {
         release_kind: release,
         artist_id: artist || null,
@@ -89,7 +95,8 @@
     if (
       !snapshot.name ||
       codePointLength(snapshot.name) > STUDIO_LIMITS.projectName ||
-      codePointLength(snapshot.profile.concept ?? '') > STUDIO_LIMITS.concept
+      codePointLength(snapshot.profile.concept ?? '') > STUDIO_LIMITS.concept ||
+      codePointLength(snapshot.description ?? '') > STUDIO_LIMITS.projectDescription
     )
       return;
     saving = true;
@@ -97,9 +104,15 @@
     saved = false;
     try {
       let fullySaved = true;
-      if (snapshot.name !== project.data?.name) {
+      const libraryChanges = {
+        ...(snapshot.name !== project.data?.name ? { name: snapshot.name } : {}),
+        ...(snapshot.description !== (project.data?.description ?? null)
+          ? { description: snapshot.description }
+          : {}),
+      };
+      if (Object.keys(libraryChanges).length > 0) {
         try {
-          await rename.mutateAsync({ name: snapshot.name });
+          await libraryPatch.mutateAsync(libraryChanges);
         } catch (e) {
           fullySaved = false;
           error = [m.studio_partial_name(), projectSaveError(e)].filter(Boolean).join(' ');
@@ -118,6 +131,7 @@
   }
   function formMatches(snapshot: {
     name: string;
+    description: string | null;
     profile: {
       release_kind: 'single' | 'ep' | 'album';
       artist_id: string | null;
@@ -126,6 +140,7 @@
   }) {
     return (
       name.trim() === snapshot.name &&
+      (description.trim() ? description : null) === snapshot.description &&
       release === snapshot.profile.release_kind &&
       (artist || null) === snapshot.profile.artist_id &&
       (concept.trim() || null) === snapshot.profile.concept
@@ -159,7 +174,7 @@
         id="settings-project-name"
         bind:value={name}
         oninput={() => {
-          if (!rename.isPending) rename.reset();
+          if (!libraryPatch.isPending) libraryPatch.reset();
           saved = false;
         }}
         aria-invalid={nameEmpty || nameTooLong || nameConflict || nameIssues.length > 0}
@@ -188,6 +203,36 @@
       >
         {issueMessage(issue)}
       </p>{/each}
+    <label class="block"
+      >{m.studio_project_description()}<textarea
+        class="mt-2 w-full rounded-lg border border-border bg-surface p-3"
+        id="settings-project-description"
+        rows="5"
+        bind:value={description}
+        oninput={() => {
+          if (!libraryPatch.isPending) libraryPatch.reset();
+          saved = false;
+        }}
+        aria-invalid={descriptionTooLong}
+        aria-describedby={describedBy(
+          'settings-project-description',
+          [],
+          [
+            'settings-project-description-count',
+            ...(descriptionTooLong ? ['settings-project-description-long'] : []),
+          ],
+        )}></textarea><span
+        id="settings-project-description-count"
+        class="block text-sm text-text-muted"
+        >{m.studio_project_description_count({
+          count: String(codePointLength(description)),
+          max: String(STUDIO_LIMITS.projectDescription),
+        })}</span
+      ></label
+    >
+    {#if descriptionTooLong}<p id="settings-project-description-long" role="alert">
+        {m.studio_issue_too_long()}
+      </p>{/if}
     <fieldset>
       <legend>{m.studio_release()}</legend>
       <div class="flex gap-4">
@@ -246,7 +291,7 @@
     <div class="flex items-center gap-3">
       <button
         class="rounded-lg bg-accent px-4 py-2 text-bg"
-        disabled={saving || removing || rename.isPending || update.isPending}
+        disabled={saving || removing || libraryPatch.isPending || update.isPending}
         >{m.studio_save()}</button
       >
       {#if saved}<p class="text-sm text-success" role="status">{m.studio_saved()}</p>{/if}

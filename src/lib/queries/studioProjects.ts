@@ -9,6 +9,7 @@ type Profile = components['schemas']['ProjectProfileOut'];
 type ProfilePut = components['schemas']['ProjectProfilePut'];
 type Page = components['schemas']['CursorPage_src.api.schemas.studio.ProjectProfileOut_'];
 type LibraryProject = components['schemas']['LibraryProject'];
+type LibraryProjectPatch = components['schemas']['LibraryProjectPatch'];
 
 export class StudioProjectSetupError extends Error {
   constructor(
@@ -103,22 +104,27 @@ export function updateProjectProfileMutationOptions(qc: QueryClient, projectId: 
     },
   };
 }
-export function renameStudioProjectMutationOptions(qc: QueryClient, projectId: string) {
+export function patchStudioLibraryProjectMutationOptions(qc: QueryClient, projectId: string) {
   return {
     scope: { id: studioScopes.project(projectId) },
-    mutationFn: async ({ name }: { name: string }) => {
+    mutationFn: async (patch: LibraryProjectPatch) => {
       const { data, error, response } = await apiClient.PATCH('/v1/library/projects/{project_id}', {
         params: { path: { project_id: projectId } },
-        body: { name },
+        body: patch,
       });
       if (error) throw new ApiRequestError(parseApiError(error, response.status));
       return data as LibraryProject;
     },
-    onSuccess: (_data: LibraryProject, { name }: { name: string }) => {
+    onSuccess: (_data: LibraryProject, patch: LibraryProjectPatch) => {
       qc.setQueryData<Profile>(studioKeys.project(projectId), (old) =>
-        old ? { ...old, name } : old,
+        old
+          ? {
+              ...old,
+              ...(patch.name !== undefined ? { name: patch.name } : {}),
+              ...(patch.description !== undefined ? { description: patch.description } : {}),
+            }
+          : old,
       );
-      void qc.invalidateQueries({ queryKey: studioKeys.project(projectId) });
       void qc.invalidateQueries({ queryKey: studioKeys.projects() });
       void qc.invalidateQueries({ queryKey: projectKeys.all });
     },

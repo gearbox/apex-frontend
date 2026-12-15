@@ -10,11 +10,19 @@ import {
   makeLibraryGroupLineage,
 } from '../factories/library';
 import {
+  getMockLibraryAsset,
+  listMockUploadedAssets,
+  mockArtworkHolders,
+  registerMockLibraryAsset,
+  resetMockLibraryAssets,
+} from '../fixtures/libraryAssets';
+import {
   makeVideoMediaObject,
   makeStandardImageMedia,
   makeMediaObject,
   makeAudioMediaObject,
 } from '../factories/media';
+import { codePointLength } from '$lib/studio/text';
 
 const mockProjects = [
   {
@@ -90,6 +98,7 @@ let libraryProjects: MockLibraryProject[] = [];
 let nextProjectId = 1;
 const HELD_AUDIO_REF = 'upload:held_audio_mock_001';
 export function resetLibraryMockStore(): void {
+  resetMockLibraryAssets();
   libraryProjects = mockProjects.map((project) => ({ ...project }));
   nextProjectId = 1;
   for (const project of libraryProjects) setStudioMockLibraryName(project.id, project.name);
@@ -101,6 +110,7 @@ export const libraryHandlers = [
   http.get(`${BASE}/v1/library`, ({ request }) => {
     const url = new URL(request.url);
     const mediaType = url.searchParams.get('media_type');
+    const source = url.searchParams.get('source');
     const cursor = url.searchParams.get('cursor');
 
     if (cursor) {
@@ -139,8 +149,21 @@ export const libraryHandlers = [
         ),
       );
     }
+    const uploaded = listMockUploadedAssets().filter(
+      (item) => item.media.media_type === (mediaType ?? 'image'),
+    );
+    if (source === 'upload')
+      return HttpResponse.json({
+        items: uploaded,
+        limit: 30,
+        has_more: false,
+        next_cursor: null,
+      });
 
-    return HttpResponse.json(makeLibraryCursorPage(6, {}, true));
+    const generated = makeLibraryCursorPage(6, {}, true).items;
+    for (const item of generated) registerMockLibraryAsset(item);
+    const items = source === 'output' ? generated : [...generated, ...uploaded];
+    return HttpResponse.json({ items, limit: 30, has_more: true, next_cursor: 'mock-images-next' });
   }),
 
   // Tags
@@ -165,6 +188,11 @@ export const libraryHandlers = [
   http.post(`${BASE}/v1/library/projects`, async ({ request }) => {
     const body = (await request.json()) as { name: string; description?: string | null };
     const name = body.name.trim();
+    if (typeof body.description === 'string' && codePointLength(body.description) > 4000)
+      return HttpResponse.json(
+        { error: 'validation_error', message: 'Description is too long.', status_code: 422 },
+        { status: 422 },
+      );
     if (
       libraryProjects.some(
         (project) => project.name.toLocaleLowerCase() === name.toLocaleLowerCase(),
@@ -210,6 +238,11 @@ export const libraryHandlers = [
         { error: 'not_found', message: 'Project not found.', status_code: 404 },
         { status: 404 },
       );
+    if (typeof body.description === 'string' && codePointLength(body.description) > 4000)
+      return HttpResponse.json(
+        { error: 'validation_error', message: 'Description is too long.', status_code: 422 },
+        { status: 422 },
+      );
     const name = body.name?.trim() ?? libraryProjects[index].name;
     if (
       libraryProjects.some(
@@ -233,7 +266,7 @@ export const libraryHandlers = [
       updated_at: new Date().toISOString(),
     };
     libraryProjects[index] = updated;
-    setStudioMockLibraryName(updated.id, updated.name);
+    setStudioMockLibraryName(updated.id, updated.name, updated.description);
     return HttpResponse.json(updated);
   }),
   http.delete(`${BASE}/v1/library/projects/:project_id`, ({ params }) => {
@@ -264,7 +297,8 @@ export const libraryHandlers = [
   http.post(`${BASE}/v1/library/assets/bulk`, async ({ request }) => {
     const body = (await request.json()) as { type: string; asset_refs: string[] };
     const results = body.asset_refs.map((asset_ref) =>
-      body.type === 'delete' && asset_ref === HELD_AUDIO_REF
+      body.type === 'delete' &&
+      (asset_ref === HELD_AUDIO_REF || getMockLibraryAsset(asset_ref)?.held)
         ? { asset_ref, success: false, error: 'asset_held' }
         : { asset_ref, success: true },
     );
@@ -295,6 +329,8 @@ export const libraryHandlers = [
   // Asset detail
   http.get(`${BASE}/v1/library/assets/:asset_ref`, ({ params }) => {
     const assetRef = params.asset_ref as string;
+    const registered = getMockLibraryAsset(assetRef);
+    if (registered) return HttpResponse.json(makeLibraryAssetDetail(registered));
     if (assetRef === HELD_AUDIO_REF)
       return HttpResponse.json(
         makeLibraryAssetDetail({
@@ -411,17 +447,23 @@ export const libraryHandlers = [
   }),
 
   // Delete
-  http.delete(`${BASE}/v1/library/assets/:asset_ref`, ({ params }) =>
-    params.asset_ref === HELD_AUDIO_REF
-      ? HttpResponse.json(
-          {
-            error: 'asset_held',
-            message: 'This asset is in use by a studio track.',
-            status_code: 409,
-            detail: { holders: [{ kind: 'studio.track_audio', count: 1 }] },
+  http.delete(`${BASE}/v1/library/assets/:asset_ref`, ({ params }) => {
+    const assetRef = String(params.asset_ref);
+    const asset = getMockLibraryAsset(assetRef);
+    if (assetRef === HELD_AUDIO_REF || asset?.held) {
+      const holders = mockArtworkHolders(assetRef);
+      return HttpResponse.json(
+        {
+          error: 'asset_held',
+          message: 'This asset is in use by Studio.',
+          status_code: 409,
+          detail: {
+            holders: holders.length ? holders : [{ kind: 'studio.track_audio', count: 1 }],
           },
-          { status: 409 },
-        )
-      : new HttpResponse(null, { status: 204 }),
-  ),
+        },
+        { status: 409 },
+      );
+    }
+    return new HttpResponse(null, { status: 204 });
+  }),
 ];

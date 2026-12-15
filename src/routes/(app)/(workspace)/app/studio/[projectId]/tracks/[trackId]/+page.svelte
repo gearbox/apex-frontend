@@ -45,6 +45,7 @@
   import { setVisibleTrack, clearVisibleTrack } from '$lib/stores/visibleTrack';
   import TrackAudioSection from '$lib/components/studio/audio/TrackAudioSection.svelte';
   import TrackReleasesSection from '$lib/components/studio/releases/TrackReleasesSection.svelte';
+  import TrackReleaseKitSection from '$lib/components/studio/kit/TrackReleaseKitSection.svelte';
   type RunsState = 'off' | 'loading' | 'ready' | 'error';
   let id = $derived($page.params.trackId ?? '');
   let projectId = $derived($page.params.projectId ?? '');
@@ -517,6 +518,13 @@
             trackId={id}
             track={track.data}
             {userId}
+          />
+          <TrackReleaseKitSection
+            projectId={track.data.library_project_id}
+            track={track.data}
+            projectHasArtwork={project.data?.artwork != null}
+            refreshError={track.isRefetchError}
+            onretry={() => void track.refetch()}
           />
           <TrackReleasesSection trackId={id} track={track.data} />
         {/key}

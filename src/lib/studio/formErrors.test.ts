@@ -26,6 +26,8 @@ import {
   importError,
   exportWarningMessage,
   importWarningMessage,
+  artworkError,
+  releaseTextApiIssues,
 } from './formErrors';
 import { ApiRequestError } from '$lib/api/errors';
 import { StudioProjectSetupError } from '$lib/queries/studioProjects';
@@ -43,6 +45,37 @@ function apiError(error: string, status_code: number, detail?: unknown) {
 }
 
 const legalReacceptanceError = apiError('legal_acceptance_required', 428);
+
+describe('release kit errors', () => {
+  it.each([
+    ['not_square', true],
+    ['format_not_accepted', true],
+    ['too_small', false],
+    ['dimensions_unknown', false],
+  ])('maps artwork eligibility %s', (reason, canCrop) => {
+    expect(
+      artworkError(apiError('artwork_not_eligible', 422, { reason }), {
+        kind: 'track',
+        projectId: 'p',
+        trackId: 't',
+      }),
+    ).toMatchObject({ reason, canCrop });
+  });
+
+  it('routes document_invalid caption and story issues to their fields', () => {
+    const mapped = releaseTextApiIssues(
+      apiError('document_invalid', 422, {
+        issues: [
+          { path: 'caption', code: 'too_long_after_normalization' },
+          { path: 'story', code: 'invalid_character' },
+        ],
+      }),
+    );
+    expect(mapped.caption).toEqual([{ path: 'caption', code: 'too_long_after_normalization' }]);
+    expect(mapped.story).toEqual([{ path: 'story', code: 'invalid_character' }]);
+    expect(mapped.form).toBe('');
+  });
+});
 
 describe('studio validation issues', () => {
   it.each([

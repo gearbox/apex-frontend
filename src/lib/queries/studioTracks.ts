@@ -27,9 +27,19 @@ export function applyOrder(current: Track[], order: readonly string[]): Track[] 
   return [...ordered, ...current.filter((track) => !seen.has(track.id))];
 }
 
-function reconcileTracks(qc: QueryClient, projectId: string) {
+export function reconcileTracks(qc: QueryClient, projectId: string) {
   if (qc.isMutating({ mutationKey: studioMutationKeys.tracks(projectId) }) <= 1)
     void qc.invalidateQueries({ queryKey: studioKeys.tracks(projectId) });
+}
+
+/** Merge a TrackOut response into both list and detail caches without erasing detail-only fields. */
+export function mergeTrackOut(qc: QueryClient, projectId: string, track: Track): void {
+  qc.setQueryData<Track[]>(studioKeys.tracks(projectId), (current) =>
+    current?.map((item) => (item.id === track.id ? { ...item, ...track } : item)),
+  );
+  qc.setQueryData<TrackDetail>(studioKeys.track(track.id), (current) =>
+    current ? { ...current, ...track } : undefined,
+  );
 }
 
 export function tracksQueryOptions(projectId: string) {
@@ -95,12 +105,7 @@ export function renameTrackMutationOptions(qc: QueryClient, projectId: string) {
       return data;
     },
     onSuccess: (track: Track, { id }: { id: string; title: string }) => {
-      qc.setQueryData<Track[]>(studioKeys.tracks(projectId), (old) =>
-        old?.map((item) => (item.id === id ? { ...item, ...track } : item)),
-      );
-      qc.setQueryData<TrackDetail>(studioKeys.track(id), (old) =>
-        old ? { ...old, ...track } : undefined,
-      );
+      if (track.id === id) mergeTrackOut(qc, projectId, track);
     },
     onSettled: () => reconcileTracks(qc, projectId),
   };

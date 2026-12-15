@@ -1,6 +1,7 @@
 import { ApiRequestError } from '$lib/api/errors';
 import { StudioProjectSetupError } from '$lib/queries/studioProjects';
 import { STUDIO_LIMITS } from './limits';
+import type { ArtworkIneligibleReason, ArtworkOwner } from './artwork';
 import * as m from '$paraglide/messages';
 
 export interface StudioValidationIssue {
@@ -187,6 +188,98 @@ export function issueMessage(issue: StudioValidationIssue & { max?: number }): s
     default:
       return m.studio_issue_unknown({ code: issue.code });
   }
+}
+
+interface ArtworkErrorResult {
+  message: string;
+  reason?: ArtworkIneligibleReason;
+  canCrop: boolean;
+  close: boolean;
+}
+
+function detailObject(error: unknown): Record<string, unknown> {
+  const detail = studioError(error)?.detail;
+  return typeof detail === 'object' && detail !== null ? (detail as Record<string, unknown>) : {};
+}
+
+/** Map server artwork eligibility and ownership failures to actionable sheet copy. */
+export function artworkError(error: unknown, owner: ArtworkOwner): ArtworkErrorResult {
+  const apiError = studioError(error);
+  if (!apiError) return { message: m.studio_artwork_save_error(), canCrop: false, close: false };
+  if (apiError.error === 'artwork_not_eligible') {
+    const reason = detailObject(error).reason;
+    if (reason === 'format_not_accepted' || reason === 'not_square') {
+      return {
+        message:
+          reason === 'format_not_accepted'
+            ? m.studio_artwork_crop_format()
+            : m.studio_artwork_crop_square(),
+        reason,
+        canCrop: true,
+        close: false,
+      };
+    }
+    if (reason === 'too_small')
+      return { message: m.studio_artwork_too_small(), reason, canCrop: false, close: false };
+    return {
+      message: m.studio_artwork_dimensions_unknown(),
+      reason: 'dimensions_unknown',
+      canCrop: false,
+      close: false,
+    };
+  }
+  if (apiError.error === 'asset_not_found')
+    return { message: m.studio_artwork_asset_missing(), canCrop: false, close: false };
+  if (apiError.error === 'asset_not_eligible') {
+    const reason = detailObject(error).reason;
+    const message =
+      reason === 'derivative'
+        ? m.studio_artwork_library_derivative()
+        : reason === 'media_kind_not_accepted'
+          ? m.studio_artwork_library_media_kind()
+          : reason === 'job_not_available'
+            ? m.studio_artwork_library_job_unavailable()
+            : m.studio_artwork_library_ineligible();
+    return { message, canCrop: false, close: false };
+  }
+  if (apiError.error === 'not_found') {
+    return {
+      message: owner.kind === 'track' ? m.studio_track_not_found() : m.studio_not_found(),
+      canCrop: false,
+      close: true,
+    };
+  }
+  return { message: m.studio_artwork_save_error(), canCrop: false, close: false };
+}
+
+interface ReleaseTextApiIssues {
+  caption: StudioValidationIssue[];
+  story: StudioValidationIssue[];
+  form: string;
+}
+
+/** Route server-side release kit validation to its field while preserving unrecognized issues. */
+export function releaseTextApiIssues(error: unknown): ReleaseTextApiIssues {
+  if (error == null || isHandledGlobally(error)) return { caption: [], story: [], form: '' };
+  const issues = validationIssues(error);
+  if (studioError(error)?.error !== 'document_invalid' || issues.length === 0) {
+    return {
+      caption: [],
+      story: [],
+      form:
+        studioError(error)?.error === 'not_found'
+          ? m.studio_track_not_found()
+          : m.studio_save_error(),
+    };
+  }
+  const caption = issues.filter((issue) => issueField(issue) === 'caption');
+  const story = issues.filter((issue) => issueField(issue) === 'story');
+  const other = issues.filter((issue) => !['caption', 'story'].includes(issueField(issue)));
+  return {
+    caption,
+    story,
+    form: other.length ? other.map(issueMessage).join(' ') : '',
+  };
 }
 
 export function projectCreateError(error: unknown): string {

@@ -13,8 +13,25 @@ function heldCount(detail: unknown): number {
   return total || 1;
 }
 
+function isArtworkHeld(detail: unknown): boolean {
+  if (typeof detail !== 'object' || detail === null) return false;
+  const holders = (detail as Record<string, unknown>).holders;
+  if (!Array.isArray(holders)) return false;
+  return holders.some((holder) => {
+    if (typeof holder !== 'object' || holder === null) return false;
+    const kind = (holder as Record<string, unknown>).kind;
+    return (
+      kind === 'studio.track_artwork' ||
+      kind === 'studio.project_artwork' ||
+      kind === 'studio_track_artwork' ||
+      kind === 'studio_project_artwork'
+    );
+  });
+}
+
 export function assetDeleteError(error: unknown, fallback = m.library_delete_error()): string {
   if (error instanceof ApiRequestError && error.error === 'asset_held') {
+    if (isArtworkHeld(error.detail)) return m.library_artwork_held();
     return m.library_asset_held({ count: String(heldCount(error.detail)) });
   }
   return fallback;

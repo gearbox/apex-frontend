@@ -1,0 +1,326 @@
+import { Buffer } from 'node:buffer';
+import AxeBuilder from '@axe-core/playwright';
+import type { Page, Route } from '@playwright/test';
+import { test, expect } from '../fixtures/auth.fixture';
+import { jsonRoute } from '../helpers/api';
+import { stubStudio } from './studio-fixture';
+
+const now = '2026-12-15T00:00:00.000Z';
+const albumAssetId = '10000000-0000-4000-8000-000000000001';
+const trackAssetId = '10000000-0000-4000-8000-000000000002';
+const albumAssetRef = `upload:${albumAssetId}`;
+const trackAssetRef = `upload:${trackAssetId}`;
+const jpeg = Buffer.from(
+  '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIQAxAAAAF//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABBQJ//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAwEBPwF//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAgEBPwF//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQAGPwJ//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPyF//9oADAMBAAIAAwAAABAf/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAwEBPxB//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAgEBPxB//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxB//9k=',
+  'base64',
+);
+
+function artwork(assetId: string, assetRef: string, source: 'track' | 'project') {
+  return {
+    source,
+    distribution_ready: false,
+    asset: {
+      media_type: 'image',
+      asset_ref: assetRef,
+      original: {
+        url: `/v1/content/uploads/${assetId}`,
+        width: 1000,
+        height: 1000,
+        content_type: 'image/jpeg',
+        size_bytes: jpeg.byteLength,
+      },
+      variants: [],
+    },
+  };
+}
+
+function libraryItem() {
+  return {
+    asset_ref: albumAssetRef,
+    source: 'upload',
+    media: artwork(albumAssetId, albumAssetRef, 'project').asset,
+    created_at: now,
+    expires_at: null,
+    display_title: null,
+    original_filename: 'album-cover.jpg',
+    display_filename: 'album-cover.jpg',
+    is_favorite: false,
+    duration_ms: null,
+    job_id: null,
+    output_count: null,
+    model: null,
+    generation_type: null,
+    available_actions: ['download', 'favorite', 'delete'],
+  };
+}
+
+async function installReleaseKitApi(page: Page) {
+  const profile = {
+    library_project_id: 'p1',
+    name: 'Track releases',
+    description: null as string | null,
+    artwork: null as ReturnType<typeof artwork> | null,
+    release_kind: 'single' as string,
+    artist_id: null as string | null,
+    concept: null as string | null,
+    track_count: 1,
+    created_at: now,
+    updated_at: now,
+  };
+  const track = {
+    id: 't1',
+    library_project_id: 'p1',
+    position: 0,
+    title: 'Release track',
+    caption: null as string | null,
+    story: null as string | null,
+    artwork: null as ReturnType<typeof artwork> | null,
+    current_plan_version_id: null,
+    current_lyrics_version_id: null,
+    current_audio_version_id: null,
+    created_at: now,
+    updated_at: now,
+  };
+  let uploads = 0;
+
+  const resolvedTrack = () => ({
+    ...track,
+    artwork: track.artwork ?? (profile.artwork ? { ...profile.artwork, source: 'project' } : null),
+  });
+  const detail = () => ({
+    ...resolvedTrack(),
+    current_plan: null,
+    current_lyrics: null,
+    current_audio: null,
+  });
+
+  await page.route(
+    (url) => url.pathname === '/v1/studio/projects/p1',
+    (route: Route) => {
+      if (route.request().method() === 'GET') return jsonRoute(profile)(route);
+      if (route.request().method() === 'PUT') {
+        const body = route.request().postDataJSON() as Record<string, unknown>;
+        profile.release_kind = String(body.release_kind);
+        profile.artist_id = (body.artist_id as string | null) ?? null;
+        profile.concept = (body.concept as string | null) ?? null;
+        profile.updated_at = new Date().toISOString();
+        return jsonRoute(profile)(route);
+      }
+      return route.fallback();
+    },
+  );
+
+  await page.route(
+    (url) => url.pathname === '/v1/studio/projects',
+    (route: Route) =>
+      jsonRoute({ items: [profile], limit: 30, has_more: false, next_cursor: null })(route),
+  );
+  await page.route(
+    (url) => url.pathname === '/v1/studio/projects/p1/tracks',
+    (route: Route) => jsonRoute([resolvedTrack()])(route),
+  );
+  await page.route(
+    (url) => url.pathname === '/v1/studio/tracks/t1',
+    (route: Route) => {
+      if (route.request().method() === 'GET') return jsonRoute(detail())(route);
+      if (route.request().method() === 'PATCH') {
+        const body = route.request().postDataJSON() as {
+          caption?: string | null;
+          story?: string | null;
+        };
+        if ('caption' in body) track.caption = body.caption ?? null;
+        if ('story' in body) track.story = body.story ?? null;
+        track.updated_at = new Date().toISOString();
+        return jsonRoute(resolvedTrack())(route);
+      }
+      return route.fallback();
+    },
+  );
+  await page.route(
+    (url) => url.pathname === '/v1/studio/projects/p1/artwork',
+    (route: Route) => {
+      if (route.request().method() === 'PUT') {
+        const body = route.request().postDataJSON() as { asset: string };
+        profile.artwork = artwork(albumAssetId, body.asset, 'project');
+        profile.updated_at = new Date().toISOString();
+        return jsonRoute(profile)(route);
+      }
+      if (route.request().method() === 'DELETE') {
+        profile.artwork = null;
+        profile.updated_at = new Date().toISOString();
+        return jsonRoute(profile)(route);
+      }
+      return route.fallback();
+    },
+  );
+  await page.route(
+    (url) => url.pathname === '/v1/studio/tracks/t1/artwork',
+    (route: Route) => {
+      if (route.request().method() === 'PUT') {
+        const body = route.request().postDataJSON() as { asset: string };
+        track.artwork = artwork(trackAssetId, body.asset, 'track');
+        track.updated_at = new Date().toISOString();
+        return jsonRoute(track)(route);
+      }
+      if (route.request().method() === 'DELETE') {
+        track.artwork = null;
+        track.updated_at = new Date().toISOString();
+        return jsonRoute(resolvedTrack())(route);
+      }
+      return route.fallback();
+    },
+  );
+  await page.route(
+    (url) => url.pathname === '/v1/library/projects/p1',
+    (route: Route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      const body = route.request().postDataJSON() as { name?: string; description?: string | null };
+      if (body.name !== undefined) profile.name = body.name;
+      if (body.description !== undefined) profile.description = body.description;
+      profile.updated_at = new Date().toISOString();
+      return jsonRoute({ id: 'p1', name: profile.name, description: profile.description })(route);
+    },
+  );
+  await page.route(
+    (url) => url.pathname === '/v1/library',
+    (route: Route) =>
+      jsonRoute({ items: [libraryItem()], limit: 30, has_more: false, next_cursor: null })(route),
+  );
+  await page.route(
+    (url) => url.pathname === '/v1/storage/upload',
+    async (route: Route) => {
+      uploads++;
+      const media = artwork(trackAssetId, trackAssetRef, 'track').asset;
+      return jsonRoute(
+        {
+          id: trackAssetId,
+          filename: 'artwork-1000x1000.jpg',
+          created_at: now,
+          expires_at: null,
+          media,
+        },
+        201,
+      )(route);
+    },
+  );
+  await page.route('**/v1/content/uploads/**', (route: Route) =>
+    route.fulfill({ status: 200, contentType: 'image/jpeg', body: jpeg }),
+  );
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async () => undefined },
+    });
+  });
+
+  return {
+    get uploads() {
+      return uploads;
+    },
+  };
+}
+
+async function expectNoSeriousAxeViolations(page: Page) {
+  const result = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+  expect(
+    result.violations.filter((violation) =>
+      ['serious', 'critical'].includes(violation.impact ?? ''),
+    ),
+  ).toEqual([]);
+}
+
+test('@cross-browser prepares album and track release kits', async ({
+  authenticatedPage: page,
+}, testInfo) => {
+  await stubStudio(page, true, true);
+  await page.goto('/app/studio/new');
+  await page.getByLabel('Project name').fill('Track releases');
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await expect(page).toHaveURL(/\/app\/studio\/p1$/);
+  const addTrack = page.locator('#new-track-desktop, #new-track-mobile').filter({ visible: true });
+  await addTrack.fill('Release track');
+  await addTrack.press('Enter');
+  await page
+    .getByRole('link', { name: /Release track/ })
+    .filter({ visible: true })
+    .click();
+  await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1$/);
+
+  const fixture = await installReleaseKitApi(page);
+  await page.goto('/app/studio/p1');
+  await expect(page.getByRole('heading', { name: 'Album art' })).toBeVisible();
+  await page.getByRole('button', { name: 'Set artwork' }).click();
+  let sheet = page.getByRole('dialog', { name: 'Artwork' });
+  await expect(sheet.getByRole('button', { name: 'Use' })).toBeVisible();
+  await expectNoSeriousAxeViolations(page);
+  await sheet.getByRole('button', { name: 'Use' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByRole('img', { name: 'Album art for Track releases' })).toBeVisible();
+
+  await page.goto('/app/studio/p1/tracks/t1');
+  await expect(page.getByRole('region', { name: 'Release kit' })).toContainText('Album art');
+  await page.getByRole('button', { name: 'Change' }).click();
+  sheet = page.getByRole('dialog', { name: 'Artwork' });
+  await sheet.getByRole('button', { name: 'Device' }).click();
+  const pngDataUrl = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1200;
+    canvas.height = 1000;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = '#d9485f';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png');
+  });
+  const pngBytes = Buffer.from(pngDataUrl.split(',')[1]!, 'base64');
+  await sheet.getByLabel('Choose an image').setInputFiles({
+    name: 'portrait.png',
+    mimeType: 'image/png',
+    buffer: pngBytes,
+  });
+  const cropper = page.getByRole('application', { name: /Arrow keys pan/ });
+  await expect(cropper).toBeVisible();
+  await expectNoSeriousAxeViolations(page);
+  await cropper.focus();
+  await page.keyboard.press('+');
+  await sheet.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  expect(fixture.uploads).toBe(1);
+  const trackKit = page.getByRole('region', { name: 'Release kit' });
+  await expect(trackKit.getByRole('img', { name: 'Track art for Release track' })).toBeVisible();
+  await trackKit.getByRole('button', { name: 'Remove track art' }).click();
+  await expect(trackKit).toContainText('Album art');
+
+  await trackKit.getByRole('button', { name: 'Edit texts' }).click();
+  const textSheet = page.getByRole('dialog', { name: 'Edit release texts' });
+  await textSheet.getByLabel('Caption').fill('A caption for release');
+  await textSheet.getByLabel('Story').fill('The story behind this track.');
+  await textSheet.getByRole('button', { name: 'Save' }).click();
+  await expect(textSheet).toHaveCount(0);
+  await expect(trackKit).toContainText('The story behind this track.');
+  await trackKit.getByRole('button', { name: 'Copy caption' }).click();
+  await expect(trackKit.getByRole('status')).toContainText('Copied');
+
+  const downloadMenu = trackKit
+    .locator('details')
+    .filter({ has: page.getByText('Download', { exact: true }) });
+  await downloadMenu.locator('summary').click();
+  await downloadMenu.getByRole('button', { name: 'SoundCloud JPEG' }).click();
+  const saveButton = downloadMenu.getByRole('button', { name: 'Save SoundCloud JPEG' });
+  await expect(saveButton).toBeVisible();
+  if (testInfo.project.name === 'desktop-chrome') {
+    const downloadEvent = page.waitForEvent('download');
+    await saveButton.click();
+    await downloadEvent;
+  } else {
+    await saveButton.click();
+  }
+
+  await page.goto('/app/studio/p1/settings');
+  await page.getByLabel('Description').fill('The album story.');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('Saved');
+  await page.goto('/app/studio/p1');
+  await expect(page.getByText('The album story.')).toBeVisible();
+});
