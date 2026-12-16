@@ -15,6 +15,13 @@ export class ArtworkEncodingError extends Error {
   }
 }
 
+export class ArtworkTooLargeError extends Error {
+  constructor() {
+    super('artwork_too_large');
+    this.name = 'ArtworkTooLargeError';
+  }
+}
+
 export type ArtworkBitmap = ImageBitmap;
 
 export async function decodeImage(blob: Blob): Promise<ArtworkBitmap> {

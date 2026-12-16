@@ -20,11 +20,6 @@
     preparedFile?.originalUrl === media.original.url ? preparedFile.file : null,
   );
 
-  $effect(() => {
-    const originalUrl = media.original.url;
-    if (preparedFile && preparedFile.originalUrl !== originalUrl) preparedFile = null;
-  });
-
   function slug(value: string): string {
     const normalized = value
       .normalize('NFKD')

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { QueryClient } from '@tanstack/svelte-query';
+import type { BeforeNavigate } from '@sveltejs/kit';
 import type { Component } from 'svelte';
 import { http, HttpResponse } from 'msw';
 import type { components } from '$lib/api/types';
@@ -13,8 +14,10 @@ import { makeStandardImageMedia } from '../../../../mocks/factories/media';
 import { makeTrack } from '../../../../mocks/factories/studio';
 import { clearToasts, toasts } from '$lib/stores/toasts';
 const mocks = vi.hoisted(() => ({ uploadMedia: vi.fn(), fetchOriginalBlob: vi.fn() }));
+const navigation = vi.hoisted(() => ({ beforeNavigate: vi.fn(), goto: vi.fn() }));
 vi.mock('$lib/api/upload', () => ({ uploadMedia: mocks.uploadMedia }));
 vi.mock('$lib/media/save/fetchOriginal', () => ({ fetchOriginalBlob: mocks.fetchOriginalBlob }));
+vi.mock('$app/navigation', () => navigation);
 import ArtworkSheet from './ArtworkSheet.svelte';
 
 type LibraryAsset = components['schemas']['LibraryAssetItem'];
@@ -96,6 +99,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
   mocks.uploadMedia.mockReset();
   mocks.fetchOriginalBlob.mockReset();
+  navigation.beforeNavigate.mockReset();
+  navigation.goto.mockReset();
   observerCallback = undefined;
   clearToasts();
 });
@@ -105,6 +110,240 @@ beforeEach(() => {
 });
 
 describe('ArtworkSheet', () => {
+  it('a superseded device decode is closed and never shown', async () => {
+    const bitmapA = { width: 1200, height: 1200, close: vi.fn() };
+    const bitmapB = { width: 1000, height: 1000, close: vi.fn() };
+    let resolveA!: (value: typeof bitmapA) => void;
+    let resolveB!: (value: typeof bitmapB) => void;
+    const decodeA = new Promise<typeof bitmapA>((resolve) => (resolveA = resolve));
+    const decodeB = new Promise<typeof bitmapB>((resolve) => (resolveB = resolve));
+    const decode = vi.fn((file: File) => (file.name === 'a.jpg' ? decodeA : decodeB));
+    const drawImage = stubCanvas();
+    vi.stubGlobal('createImageBitmap', decode);
+    const fileA = new File(['a'], 'a.jpg', { type: 'image/jpeg' });
+    const fileB = new File(['b'], 'b.jpg', { type: 'image/jpeg' });
+    mocks.uploadMedia.mockResolvedValue({ media: { asset_ref: 'upload:b' } });
+    let requestBody: unknown;
+    server.use(
+      http.get(`${BASE}/v1/library`, () =>
+        HttpResponse.json({ items: [], limit: 30, has_more: false, next_cursor: null }),
+      ),
+      http.put(`${BASE}/v1/studio/tracks/t1/artwork`, async ({ request }) => {
+        requestBody = await request.json();
+        return HttpResponse.json(makeTrack({ id: 't1', library_project_id: 'p' }));
+      }),
+    );
+    const { client, onclose } = renderSheet();
+    await fireEvent.click(screen.getByRole('button', { name: 'Device' }));
+    const input = screen.getByLabelText('Choose an image');
+    await fireEvent.change(input, { target: { files: [fileA] } });
+    await fireEvent.change(input, { target: { files: [fileB] } });
+    expect(input.hasAttribute('disabled')).toBe(false);
+    expect(screen.getByRole('status').textContent).toContain('Opening image');
+
+    resolveB(bitmapB);
+    await screen.findByRole('application');
+    await waitFor(() => expect(drawImage).toHaveBeenCalled());
+    resolveA(bitmapA);
+    await waitFor(() => expect(bitmapA.close).toHaveBeenCalledOnce());
+    expect(drawImage.mock.calls.at(-1)?.[0]).toMatchObject({ width: bitmapB.width });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onclose).toHaveBeenCalledOnce());
+    expect(mocks.uploadMedia.mock.calls[0]?.[0]).toBe(fileB);
+    expect(requestBody).toEqual({ asset: 'upload:b' });
+    client.clear();
+  });
+
+  it('a superseded decode error does not clear the newer selection', async () => {
+    const bitmapB = { width: 1000, height: 1000, close: vi.fn() };
+    let rejectA!: (error: Error) => void;
+    let resolveB!: (value: typeof bitmapB) => void;
+    const decodeA = new Promise<never>((_resolve, reject) => (rejectA = reject));
+    const decodeB = new Promise<typeof bitmapB>((resolve) => (resolveB = resolve));
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn((file: File) => (file.name === 'a.jpg' ? decodeA : decodeB)),
+    );
+    mocks.uploadMedia.mockResolvedValue({ media: { asset_ref: 'upload:b' } });
+    server.use(
+      http.get(`${BASE}/v1/library`, () =>
+        HttpResponse.json({ items: [], limit: 30, has_more: false, next_cursor: null }),
+      ),
+      http.put(`${BASE}/v1/studio/tracks/t1/artwork`, () =>
+        HttpResponse.json(makeTrack({ id: 't1', library_project_id: 'p' })),
+      ),
+    );
+    const { client, onclose } = renderSheet();
+    await fireEvent.click(screen.getByRole('button', { name: 'Device' }));
+    const input = screen.getByLabelText('Choose an image');
+    await fireEvent.change(input, {
+      target: { files: [new File(['a'], 'a.jpg', { type: 'image/jpeg' })] },
+    });
+    await fireEvent.change(input, {
+      target: { files: [new File(['b'], 'b.jpg', { type: 'image/jpeg' })] },
+    });
+    resolveB(bitmapB);
+    await screen.findByRole('application');
+    rejectA(new Error('old decode failed'));
+
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(screen.getByRole('application')).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onclose).toHaveBeenCalledOnce());
+    expect(mocks.uploadMedia.mock.calls[0]?.[0].name).toBe('b.jpg');
+    client.clear();
+  });
+
+  it('a device choice supersedes a pending library crop, and the reverse', async () => {
+    let resolveLibraryFetch!: (value: Blob) => void;
+    const libraryFetch = new Promise<Blob>((resolve) => (resolveLibraryFetch = resolve));
+    const deviceBitmap = { width: 1000, height: 1000, close: vi.fn() };
+    const drawImage = stubCanvas();
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue(deviceBitmap));
+    mocks.fetchOriginalBlob.mockReturnValue(libraryFetch);
+    server.use(
+      http.get(`${BASE}/v1/library`, () =>
+        HttpResponse.json({
+          items: [image('upload:race-wide', 1200, 1000)],
+          limit: 30,
+          has_more: false,
+          next_cursor: null,
+        }),
+      ),
+    );
+    const first = renderSheet();
+    await fireEvent.click(await screen.findByRole('button', { name: 'Crop upload:race-wide.jpg' }));
+    await waitFor(() => expect(mocks.fetchOriginalBlob).toHaveBeenCalledOnce());
+    const librarySignal = mocks.fetchOriginalBlob.mock.calls[0]?.[1] as AbortSignal;
+    await fireEvent.click(screen.getByRole('button', { name: 'Device' }));
+    await fireEvent.change(screen.getByLabelText('Choose an image'), {
+      target: { files: [new File(['device'], 'device.jpg', { type: 'image/jpeg' })] },
+    });
+    await screen.findByRole('application');
+    expect(librarySignal.aborted).toBe(true);
+    resolveLibraryFetch(new Blob(['library'], { type: 'image/jpeg' }));
+    await waitFor(() =>
+      expect(drawImage.mock.calls.at(-1)?.[0]).toMatchObject({ width: deviceBitmap.width }),
+    );
+    first.client.clear();
+    first.unmount();
+
+    cleanup();
+    type TestBitmap = { width: number; height: number; close: ReturnType<typeof vi.fn> };
+    const libraryBitmap: TestBitmap = { width: 1200, height: 1000, close: vi.fn() };
+    let resolveDevice!: (value: TestBitmap) => void;
+    const pendingDevice = new Promise<TestBitmap>((resolve) => (resolveDevice = resolve));
+    const currentDraw = stubCanvas();
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn((source: Blob) =>
+        source instanceof File ? pendingDevice : Promise.resolve(libraryBitmap),
+      ),
+    );
+    mocks.fetchOriginalBlob.mockResolvedValue(new Blob(['library'], { type: 'image/jpeg' }));
+    const second = renderSheet();
+    await fireEvent.click(screen.getByRole('button', { name: 'Device' }));
+    await fireEvent.change(screen.getByLabelText('Choose an image'), {
+      target: { files: [new File(['device'], 'device.jpg', { type: 'image/jpeg' })] },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Library' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Crop upload:race-wide.jpg' }));
+    await screen.findByRole('application');
+    const staleDeviceBitmap: TestBitmap = { width: 1000, height: 1000, close: vi.fn() };
+    resolveDevice(staleDeviceBitmap);
+    await waitFor(() => expect(staleDeviceBitmap.close).toHaveBeenCalledOnce());
+    expect(currentDraw.mock.calls.at(-1)?.[0]).toMatchObject({ width: libraryBitmap.width });
+    second.client.clear();
+  });
+
+  it('replacing an image closes the previous bitmap', async () => {
+    const firstBitmap = { width: 1000, height: 1000, close: vi.fn() };
+    const secondBitmap = { width: 1000, height: 1000, close: vi.fn() };
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn().mockResolvedValueOnce(firstBitmap).mockResolvedValueOnce(secondBitmap),
+    );
+    server.use(
+      http.get(`${BASE}/v1/library`, () =>
+        HttpResponse.json({ items: [], limit: 30, has_more: false, next_cursor: null }),
+      ),
+    );
+    const { client, unmount } = renderSheet();
+    await fireEvent.click(screen.getByRole('button', { name: 'Device' }));
+    await fireEvent.change(screen.getByLabelText('Choose an image'), {
+      target: { files: [new File(['first'], 'first.jpg', { type: 'image/jpeg' })] },
+    });
+    await screen.findByRole('application');
+    await fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await fireEvent.change(screen.getByLabelText('Choose an image'), {
+      target: { files: [new File(['second'], 'second.jpg', { type: 'image/jpeg' })] },
+    });
+    await screen.findByRole('application');
+
+    expect(firstBitmap.close).toHaveBeenCalledOnce();
+    unmount();
+    expect(secondBitmap.close).toHaveBeenCalledOnce();
+    client.clear();
+  });
+
+  it('Save is disabled while encoding, and Discard during encoding uploads nothing', async () => {
+    let finishEncode!: BlobCallback;
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      fillStyle: '',
+      fillRect: vi.fn(),
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) => {
+      finishEncode = callback;
+    });
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn().mockResolvedValue({ width: 1200, height: 1000, close: vi.fn() }),
+    );
+    let putCount = 0;
+    mocks.uploadMedia.mockResolvedValue({ media: { asset_ref: 'upload:device' } });
+    server.use(
+      http.get(`${BASE}/v1/library`, () =>
+        HttpResponse.json({ items: [], limit: 30, has_more: false, next_cursor: null }),
+      ),
+      http.put(`${BASE}/v1/studio/tracks/t1/artwork`, () => {
+        putCount++;
+        return HttpResponse.json(makeTrack({ id: 't1', library_project_id: 'p' }));
+      }),
+    );
+    const { client, unmount } = renderSheet();
+    await fireEvent.click(screen.getByRole('button', { name: 'Device' }));
+    await fireEvent.change(screen.getByLabelText('Choose an image'), {
+      target: { files: [new File(['source'], 'wide.jpg', { type: 'image/jpeg' })] },
+    });
+    await screen.findByRole('application');
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(finishEncode).toBeTypeOf('function'));
+    expect(screen.getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(true);
+
+    const request = {
+      from: { url: new URL('https://example.test/current') },
+      to: { url: new URL('https://example.test/previous') },
+      type: 'popstate',
+      delta: -1,
+      willUnload: false,
+      complete: Promise.resolve(),
+      cancel: vi.fn(),
+    } as unknown as BeforeNavigate;
+    const guard = navigation.beforeNavigate.mock.calls.at(-1)?.[0] as
+      ((value: BeforeNavigate) => void) | undefined;
+    guard?.(request);
+    const dialog = await screen.findByRole('dialog', { name: 'Discard artwork changes?' });
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Discard changes' }));
+    unmount();
+    finishEncode(new Blob(['jpeg'], { type: 'image/jpeg' }));
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(mocks.uploadMedia).not.toHaveBeenCalled();
+    expect(putCount).toBe(0);
+    client.clear();
+  });
+
   it('uses eligible library images directly and disables too-small or unknown tiles', async () => {
     const items = [
       image('upload:good', 1000, 1000),

@@ -25,4 +25,36 @@ describe('session tracker', () => {
     view.unmount();
     expect(session?.active).toBe(false);
   });
+
+  it('a capture after destroy is inactive', () => {
+    let tracker: SessionTracker | undefined;
+    const view = render(Harness, {
+      props: {
+        capture: () => undefined,
+        onTracker: (value: SessionTracker) => {
+          tracker = value;
+        },
+      },
+    });
+
+    view.unmount();
+
+    expect(tracker?.capture().active).toBe(false);
+  });
+
+  it('captures before destroy become inactive', () => {
+    let session: Session | undefined;
+    const view = render(Harness, {
+      props: {
+        capture: (value: Session) => {
+          session = value;
+        },
+      },
+    });
+
+    expect(session?.active).toBe(true);
+    view.unmount();
+
+    expect(session?.active).toBe(false);
+  });
 });

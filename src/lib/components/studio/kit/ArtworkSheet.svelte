@@ -18,6 +18,7 @@
     encodeArtwork,
     artworkFilename,
     ArtworkEncodingError,
+    ArtworkTooLargeError,
   } from '$lib/studio/artworkEncode';
   import { initialCrop, isFullSquare, toSourceRect, type SquareCrop } from '$lib/studio/cropMath';
   import { fetchOriginalBlob } from '$lib/media/save/fetchOriginal';
@@ -27,6 +28,7 @@
   import { ACCEPTED_IMAGE_TYPES, MAX_UPLOAD_BYTES_BY_KIND } from '$lib/utils/constants';
   import { guardUnsavedChanges, type ResumeNavigation } from '$lib/utils/unsavedChangesGuard';
   import { componentSession } from '$lib/utils/sessionTracker';
+  import { createArtworkSelection, type SelectionToken } from '$lib/studio/artworkSelection';
   import { setAppDirty } from '$lib/services/appDirty';
   import { addToast } from '$lib/stores/toasts';
   import SquareCropper from './SquareCropper.svelte';
@@ -41,6 +43,7 @@
     $props();
   const qc = useQueryClient();
   const session = componentSession();
+  const imageSelection = createArtworkSelection(session);
   function closeSheet(): void {
     onclose();
   }
@@ -75,21 +78,30 @@
     enabled: tab === 'library',
   }));
   let items = $derived(libraryQuery.data?.pages.flatMap((page) => page.items) ?? []);
-  let selectedDeviceFile = $state<File | null>(null);
-  let bitmap = $state<import('$lib/studio/artworkEncode').ArtworkBitmap | null>(null);
+  let selection = $state<{
+    bitmap: import('$lib/studio/artworkEncode').ArtworkBitmap;
+    file: File | null;
+    fit: ArtworkFit | null;
+  } | null>(null);
+  let activeSelectionToken: SelectionToken | null = null;
+  let bitmap = $derived(selection?.bitmap ?? null);
   let crop = $state<SquareCrop | null>(null);
-  let deviceFit = $state<ArtworkFit | null>(null);
+  let loadingImage = $state(false);
   let preparationError = $state('');
   let discardOpen = $state(false);
   let pendingLeave: ResumeNavigation | null = null;
-  let originalController: AbortController | null = null;
   let dirty = $derived(
-    bitmap !== null ||
+    selection !== null ||
+      loadingImage ||
+      flow.state.step === 'preparing' ||
       flow.state.step === 'uploading' ||
-      flow.state.step === 'saving' ||
-      selectedDeviceFile !== null,
+      flow.state.step === 'saving',
   );
-  let busy = $derived(flow.state.step === 'uploading' || flow.state.step === 'saving');
+  let busy = $derived(
+    flow.state.step === 'preparing' ||
+      flow.state.step === 'uploading' ||
+      flow.state.step === 'saving',
+  );
 
   $effect(() => {
     const release = setAppDirty('artwork-sheet', dirty);
@@ -104,8 +116,8 @@
   });
 
   onDestroy(() => {
-    originalController?.abort();
-    bitmap?.close();
+    imageSelection.cancel();
+    selection?.bitmap.close();
   });
 
   function requestClose(): void {
@@ -116,7 +128,7 @@
 
   function confirmDiscard(): void {
     discardOpen = false;
-    originalController?.abort();
+    cancelImageSelection();
     if (pendingLeave) {
       const resume = pendingLeave;
       pendingLeave = null;
@@ -140,15 +152,40 @@
     return '';
   }
 
-  async function openLibraryCrop(item: LibraryAssetItem): Promise<void> {
-    originalController?.abort();
-    const controller = new AbortController();
-    originalController = controller;
-    const loadSession = session.capture();
-    selectedDeviceFile = null;
+  function releaseSelectedBitmap(): void {
+    const current = selection;
+    selection = null;
+    current?.bitmap.close();
+  }
+
+  function cancelImageSelection(): void {
+    imageSelection.cancel();
+    activeSelectionToken = null;
+    loadingImage = false;
+    crop = null;
+    releaseSelectedBitmap();
+  }
+
+  function beginImageSelection(): SelectionToken {
+    const token = imageSelection.begin();
+    releaseSelectedBitmap();
+    crop = null;
     preparationError = '';
-    bitmap?.close();
-    bitmap = null;
+    loadingImage = true;
+    activeSelectionToken = token;
+    return token;
+  }
+
+  function switchTab(next: Tab): void {
+    if (next === tab) return;
+    cancelImageSelection();
+    flow.backToPick();
+    preparationError = '';
+    tab = next;
+  }
+
+  async function openLibraryCrop(item: LibraryAssetItem): Promise<void> {
+    const token = beginImageSelection();
     try {
       const key = protectedOriginalCacheKey(item.media);
       if (!key) throw new Error('missing_original');
@@ -156,28 +193,32 @@
         key,
         (signal) => fetchOriginalBlob(item.media, signal),
         () => Date.now(),
-        { signal: controller.signal },
+        { signal: token.signal },
       );
+      if (!token.current) return;
       const decoded = await decodeImage(blob);
-      if (controller.signal.aborted || !loadSession.active) {
+      if (!token.current) {
         decoded.close();
         return;
       }
-      bitmap = decoded;
+      selection = { bitmap: decoded, file: null, fit: null };
       crop = initialCrop(decoded.width, decoded.height);
       flow.showCrop();
     } catch (error) {
-      if (controller.signal.aborted) return;
+      if (!token.current) return;
       preparationError =
         error instanceof ArtworkEncodingError && error.reason === 'canvas_too_large'
           ? m.studio_artwork_canvas_too_large()
           : error instanceof ArtworkEncodingError && error.reason === 'decode_failed'
             ? m.studio_artwork_decode_failed()
             : m.studio_artwork_save_error();
+    } finally {
+      if (token.current) loadingImage = false;
     }
   }
 
   async function useLibrary(item: LibraryAssetItem): Promise<void> {
+    cancelImageSelection();
     preparationError = '';
     try {
       await flow.useExisting(item.asset_ref);
@@ -204,14 +245,10 @@
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
-    const decodeSession = session.capture();
-    preparationError = '';
-    selectedDeviceFile = file;
-    bitmap?.close();
-    bitmap = null;
+    const token = beginImageSelection();
     try {
       const decoded = await decodeImage(file);
-      if (!decodeSession.active) {
+      if (!token.current) {
         decoded.close();
         return;
       }
@@ -220,59 +257,48 @@
         height: decoded.height,
         content_type: typeFromFile(file),
       });
-      deviceFit = fit;
       if (fit === 'too_small' || fit === 'unknown') {
         decoded.close();
-        bitmap = null;
-        selectedDeviceFile = null;
         preparationError = fitMessage(fit);
         return;
       }
-      bitmap = decoded;
+      selection = { bitmap: decoded, file, fit };
       crop = initialCrop(decoded.width, decoded.height);
       flow.showCrop();
     } catch (error) {
-      if (!decodeSession.active) return;
-      selectedDeviceFile = null;
+      if (!token.current) return;
       preparationError =
         error instanceof ArtworkEncodingError && error.reason === 'canvas_too_large'
           ? m.studio_artwork_canvas_too_large()
           : m.studio_artwork_decode_failed();
+    } finally {
+      if (token.current) loadingImage = false;
     }
   }
 
   async function saveCrop(): Promise<void> {
-    if (!bitmap || !crop || busy) return;
-    const currentBitmap = bitmap;
+    if (!selection || !crop || !activeSelectionToken || busy) return;
+    const currentSelection = selection;
+    const token = activeSelectionToken;
     const currentCrop = { ...crop };
     const currentRect = toSourceRect(currentCrop);
-    const deviceFile = selectedDeviceFile;
+    const deviceFile = currentSelection.file;
     const fullOriginal =
       deviceFile !== null &&
-      deviceFit === 'ok' &&
+      currentSelection.fit === 'ok' &&
       deviceFile.size <= MAX_UPLOAD_BYTES_BY_KIND.image &&
-      isFullSquare(currentCrop, currentBitmap.width, currentBitmap.height);
-    let uploadFile: File;
-    if (fullOriginal) {
-      uploadFile = deviceFile;
-    } else {
-      try {
-        const encoded = await encodeArtwork(currentBitmap, currentRect);
-        uploadFile = artworkFilename(encoded, Math.min(currentRect.width, 3000));
-      } catch (error) {
-        preparationError =
-          error instanceof ArtworkEncodingError && error.reason === 'canvas_too_large'
-            ? m.studio_artwork_canvas_too_large()
-            : m.studio_artwork_save_error();
-        return;
-      }
-    }
-    if (uploadFile.size > MAX_UPLOAD_BYTES_BY_KIND.image) {
-      preparationError = m.library_upload_too_large();
-      return;
-    }
+      isFullSquare(currentCrop, currentSelection.bitmap.width, currentSelection.bitmap.height);
     try {
-      await flow.save(uploadFile);
+      await flow.save(async () => {
+        const uploadFile = fullOriginal
+          ? deviceFile
+          : artworkFilename(
+              await encodeArtwork(currentSelection.bitmap, currentRect),
+              Math.min(currentRect.width, 3000),
+            );
+        if (uploadFile.size > MAX_UPLOAD_BYTES_BY_KIND.image) throw new ArtworkTooLargeError();
+        return uploadFile;
+      }, token);
     } catch (error) {
       const mapped = artworkError(error, owner);
       if (mapped.close) onclose();
@@ -285,6 +311,7 @@
         return m.studio_artwork_canvas_too_large();
       if (flow.state.error.reason === 'decode_failed') return m.studio_artwork_decode_failed();
     }
+    if (flow.state.error instanceof ArtworkTooLargeError) return m.library_upload_too_large();
     const apiMessage = artworkError(flow.state.error, owner).message;
     return flow.state.lastAttempt?.uploaded
       ? `${m.studio_artwork_saved_to_library()} ${apiMessage}`
@@ -330,9 +357,7 @@
           type="button"
           disabled={busy}
           onclick={() => {
-            bitmap?.close();
-            bitmap = null;
-            selectedDeviceFile = null;
+            cancelImageSelection();
             flow.backToPick();
           }}>{m.common_back()}</button
         >
@@ -360,7 +385,7 @@
             : 'text-text-muted'}"
           type="button"
           aria-pressed={tab === 'library'}
-          onclick={() => (tab = 'library')}>{m.studio_artwork_library()}</button
+          onclick={() => switchTab('library')}>{m.studio_artwork_library()}</button
         >
         <button
           class="min-h-11 px-3 text-sm font-semibold {tab === 'device'
@@ -368,9 +393,12 @@
             : 'text-text-muted'}"
           type="button"
           aria-pressed={tab === 'device'}
-          onclick={() => (tab = 'device')}>{m.studio_artwork_device()}</button
+          onclick={() => switchTab('device')}>{m.studio_artwork_device()}</button
         >
       </div>
+      {#if loadingImage}<p role="status" class="text-sm text-text-muted">
+          {m.studio_artwork_opening()}
+        </p>{/if}
       {#if tab === 'library'}
         <div class="flex gap-2">
           <button
@@ -469,7 +497,7 @@
     confirmLabel={m.studio_artwork_discard_confirm()}
     cancelLabel={m.common_cancel()}
     tone="danger"
-    isPending={busy}
+    isPending={flow.state.step === 'uploading' || flow.state.step === 'saving'}
     onconfirm={confirmDiscard}
     oncancel={() => {
       discardOpen = false;

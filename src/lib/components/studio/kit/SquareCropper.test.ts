@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import type { ArtworkBitmap } from '$lib/studio/artworkEncode';
+import { initialCrop } from '$lib/studio/cropMath';
 import SquareCropper from './SquareCropper.svelte';
 
 afterEach(() => {
@@ -17,7 +18,9 @@ describe('SquareCropper keyboard controls', () => {
     } as unknown as CanvasRenderingContext2D);
     const bitmap = { width: 2000, height: 2000, close: vi.fn() } as unknown as ArtworkBitmap;
     const oncrop = vi.fn();
-    render(SquareCropper, { props: { bitmap, alt: 'Track art for Song', oncrop } });
+    render(SquareCropper, {
+      props: { bitmap, alt: 'Track art for Song', crop: initialCrop(2000, 2000), oncrop },
+    });
     const region = screen.getByRole('application', { name: /Arrow keys pan/ });
     expect(screen.getByLabelText('Zoom')).toBeTruthy();
     await fireEvent.keyDown(region, { key: '+' });

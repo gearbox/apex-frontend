@@ -28,6 +28,13 @@ export function createSessionTracker(): SessionTracker {
 
 export function componentSession(): SessionTracker {
   const tracker = createSessionTracker();
-  onDestroy(tracker.invalidate);
-  return tracker;
+  let destroyed = false;
+  onDestroy(() => {
+    destroyed = true;
+    tracker.invalidate();
+  });
+  return {
+    capture: () => (destroyed ? { active: false } : tracker.capture()),
+    invalidate: tracker.invalidate,
+  };
 }

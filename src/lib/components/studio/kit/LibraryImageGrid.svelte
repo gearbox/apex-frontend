@@ -47,7 +47,7 @@
           <button
             class="min-h-11 w-full rounded-lg bg-accent px-2 text-sm font-semibold text-bg"
             type="button"
-            aria-label={`${m.studio_artwork_use()} ${filename}`}
+            aria-label={m.studio_artwork_use_named({ name: filename })}
             disabled={busy}
             onclick={() => onuse(item)}>{m.studio_artwork_use()}</button
           >
@@ -55,7 +55,7 @@
           <button
             class="min-h-11 w-full rounded-lg border border-border px-2 text-sm"
             type="button"
-            aria-label={`${m.studio_artwork_crop()} ${filename}`}
+            aria-label={m.studio_artwork_crop_named({ name: filename })}
             disabled={busy}
             onclick={() => oncrop(item)}>{m.studio_artwork_crop()}</button
           >

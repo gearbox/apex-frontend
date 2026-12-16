@@ -1,11 +1,5 @@
 <script lang="ts">
-  import {
-    initialCrop,
-    panCrop,
-    zoomCrop,
-    type Point,
-    type SquareCrop,
-  } from '$lib/studio/cropMath';
+  import { panCrop, zoomCrop, type Point, type SquareCrop } from '$lib/studio/cropMath';
   import type { ArtworkBitmap } from '$lib/studio/artworkEncode';
   import { SvelteMap } from 'svelte/reactivity';
   import * as m from '$paraglide/messages';
@@ -13,12 +7,12 @@
   let {
     bitmap,
     alt,
-    crop = $bindable(initialCrop(bitmap.width, bitmap.height)),
+    crop,
     oncrop,
   }: {
     bitmap: ArtworkBitmap;
     alt: string;
-    crop?: SquareCrop;
+    crop: SquareCrop;
     oncrop: (crop: SquareCrop) => void;
   } = $props();
 

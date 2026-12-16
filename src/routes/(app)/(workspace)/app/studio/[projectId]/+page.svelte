@@ -12,12 +12,11 @@
   import { artworkError } from '$lib/studio/formErrors';
   import type { ArtworkOwner } from '$lib/studio/artwork';
   import { addToast } from '$lib/stores/toasts';
-  import { componentSession } from '$lib/utils/sessionTracker';
+  import { studioProjectSettings } from '$lib/studio/paths';
   import * as m from '$paraglide/messages';
 
   let id = $derived($page.params.projectId ?? '');
   const qc = useQueryClient();
-  const session = componentSession();
   const project = createQuery(() => projectQueryOptions(id));
   const clearArtwork = createMutation(() => clearProjectArtworkMutationOptions(qc, id));
   const artists = createQuery(artistsQueryOptions);
@@ -36,13 +35,11 @@
   });
 
   async function removeArtwork(): Promise<void> {
-    const captured = session.capture();
     try {
       await clearArtwork.mutateAsync(undefined);
     } catch (error) {
       const message = artworkError(error, owner).message;
       addToast({ type: 'error', message });
-      if (!captured.active) return;
     } finally {
       confirmRemoveArtwork = false;
     }
@@ -110,7 +107,7 @@
       {:else}
         <p class="rounded-xl border border-border p-4 text-sm text-text-muted">
           {m.studio_project_no_description()}
-          <a class="text-accent underline" href={`/app/studio/${id}/settings`}>
+          <a class="text-accent underline" href={studioProjectSettings(id)}>
             {m.studio_project_add_description()}
           </a>
         </p>

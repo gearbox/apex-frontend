@@ -1,7 +1,8 @@
 import type { ArtworkOwner } from './artwork';
+import type { SelectionToken } from './artworkSelection';
 import type { SessionTracker } from '$lib/utils/sessionTracker';
 
-type ArtworkFlowStep = 'pick' | 'crop' | 'uploading' | 'saving' | 'done' | 'error';
+type ArtworkFlowStep = 'pick' | 'crop' | 'preparing' | 'uploading' | 'saving' | 'done' | 'error';
 
 interface ArtworkUploadResult {
   asset_ref?: string | null;
@@ -34,7 +35,7 @@ function snapshotOwner(owner: ArtworkOwner): ArtworkOwner {
   return { ...owner };
 }
 
-/** Owns one sheet's upload → artwork PUT, keeping a successful upload for PUT-only retries. */
+/** Owns preparation, upload → artwork PUT, and PUT-only retries for one sheet. */
 export function createArtworkFlow(options: ArtworkFlowOptions) {
   const owner = snapshotOwner(options.owner);
   const state = $state<ArtworkFlowState>({
@@ -45,14 +46,37 @@ export function createArtworkFlow(options: ArtworkFlowOptions) {
     uploadCount: 0,
   });
 
-  async function save(file: File): Promise<void> {
-    if (state.step === 'uploading' || state.step === 'saving') return;
+  async function save(
+    prepare: (signal: AbortSignal) => Promise<File>,
+    selection: SelectionToken,
+  ): Promise<void> {
+    if (state.step === 'preparing' || state.step === 'uploading' || state.step === 'saving') return;
     const session = options.session.capture();
     state.error = null;
     state.origin =
       state.step === 'crop' || (state.step === 'error' && state.origin === 'crop')
         ? 'crop'
         : 'pick';
+    state.step = 'preparing';
+    let file: File;
+    try {
+      file = await prepare(selection.signal);
+    } catch (error) {
+      if (!selection.current || !session.active) {
+        state.error = null;
+        state.step = 'crop';
+        return;
+      }
+      state.error = error;
+      state.step = 'error';
+      throw error;
+    }
+    if (!selection.current || !session.active) {
+      state.error = null;
+      state.step = 'crop';
+      return;
+    }
+
     state.lastAttempt = null;
     try {
       state.step = 'uploading';
@@ -94,7 +118,7 @@ export function createArtworkFlow(options: ArtworkFlowOptions) {
   }
 
   async function useExisting(assetRef: string): Promise<void> {
-    if (state.step === 'uploading' || state.step === 'saving') return;
+    if (state.step === 'preparing' || state.step === 'uploading' || state.step === 'saving') return;
     const session = options.session.capture();
     state.error = null;
     state.origin = 'pick';
@@ -114,7 +138,7 @@ export function createArtworkFlow(options: ArtworkFlowOptions) {
   }
 
   function showCrop(): void {
-    if (state.step !== 'uploading' && state.step !== 'saving') {
+    if (state.step !== 'preparing' && state.step !== 'uploading' && state.step !== 'saving') {
       state.step = 'crop';
       state.origin = 'crop';
       state.error = null;
@@ -128,7 +152,7 @@ export function createArtworkFlow(options: ArtworkFlowOptions) {
   }
 
   function backToPick(): void {
-    if (state.step !== 'uploading' && state.step !== 'saving') {
+    if (state.step !== 'preparing' && state.step !== 'uploading' && state.step !== 'saving') {
       state.step = 'pick';
       state.error = null;
       state.origin = 'pick';
