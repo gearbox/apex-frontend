@@ -21,7 +21,7 @@ describe('artwork upload flow', () => {
     const flow = createArtworkFlow({
       owner,
       session,
-      mutations: { upload, setArtwork },
+      mutations: { upload, setArtwork, importSunoCover: vi.fn() },
     });
     flow.showCrop();
     await flow.save(async () => source, token(session));
@@ -42,7 +42,7 @@ describe('artwork upload flow', () => {
     const flow = createArtworkFlow({
       owner,
       session,
-      mutations: { upload, setArtwork },
+      mutations: { upload, setArtwork, importSunoCover: vi.fn() },
     });
     await expect(flow.save(async () => file(), token(session))).rejects.toThrow('put failed');
     expect(flow.state).toMatchObject({
@@ -69,7 +69,7 @@ describe('artwork upload flow', () => {
     const flow = createArtworkFlow({
       owner,
       session,
-      mutations: { upload, setArtwork },
+      mutations: { upload, setArtwork, importSunoCover: vi.fn() },
     });
 
     await expect(flow.save(async () => file(), token(session))).rejects.toThrow('A failed');
@@ -92,7 +92,7 @@ describe('artwork upload flow', () => {
     const flow = createArtworkFlow({
       owner,
       session,
-      mutations: { upload, setArtwork },
+      mutations: { upload, setArtwork, importSunoCover: vi.fn() },
     });
 
     await flow.save(async () => file(), token(session));
@@ -118,7 +118,7 @@ describe('artwork upload flow', () => {
     const flow = createArtworkFlow({
       owner,
       session: sessions,
-      mutations: { upload, setArtwork: vi.fn().mockResolvedValue({}) },
+      mutations: { upload, setArtwork: vi.fn().mockResolvedValue({}), importSunoCover: vi.fn() },
       onDone,
       onLateDone,
     });
@@ -146,7 +146,7 @@ describe('artwork upload flow', () => {
     const flow = createArtworkFlow({
       owner,
       session,
-      mutations: { upload, setArtwork: vi.fn().mockResolvedValue({}) },
+      mutations: { upload, setArtwork: vi.fn().mockResolvedValue({}), importSunoCover: vi.fn() },
       onDone,
       onLateDone,
     });
@@ -171,7 +171,7 @@ describe('artwork upload flow', () => {
     const flow = createArtworkFlow({
       owner,
       session,
-      mutations: { upload, setArtwork: vi.fn().mockResolvedValue({}) },
+      mutations: { upload, setArtwork: vi.fn().mockResolvedValue({}), importSunoCover: vi.fn() },
     });
     const staticSelection = {
       signal: new AbortController().signal,
@@ -195,7 +195,7 @@ describe('artwork upload flow', () => {
     const flow = createArtworkFlow({
       owner,
       session,
-      mutations: { upload, setArtwork: vi.fn().mockResolvedValue({}) },
+      mutations: { upload, setArtwork: vi.fn().mockResolvedValue({}), importSunoCover: vi.fn() },
     });
     const prepare = vi.fn(() => preparation);
 
@@ -222,7 +222,7 @@ describe('artwork upload flow', () => {
     const flow = createArtworkFlow({
       owner,
       session,
-      mutations: { upload, setArtwork },
+      mutations: { upload, setArtwork, importSunoCover: vi.fn() },
     });
 
     const saving = flow.save(async () => file(), token(session));
@@ -236,5 +236,99 @@ describe('artwork upload flow', () => {
     finishPut();
     await saving;
     expect(flow.state.step).toBe('done');
+  });
+
+  it('suno import is single-flight and labels only the pending version', async () => {
+    let finishImport!: () => void;
+    let started!: () => void;
+    const pending = new Promise<void>((resolve) => (finishImport = resolve));
+    const importStarted = new Promise<void>((resolve) => (started = resolve));
+    const importSunoCover = vi.fn(async () => {
+      started();
+      await pending;
+    });
+    const session = createSessionTracker();
+    const flow = createArtworkFlow({
+      owner,
+      session,
+      mutations: { upload: vi.fn(), setArtwork: vi.fn(), importSunoCover },
+    });
+
+    const importing = flow.importFromSuno('audio-v4');
+    await importStarted;
+    expect(flow.busy).toBe(true);
+    expect(flow.state).toMatchObject({ step: 'importing', importingAudioId: 'audio-v4' });
+    await flow.importFromSuno('audio-v3');
+    expect(importSunoCover).toHaveBeenCalledOnce();
+    finishImport();
+    await importing;
+    expect(flow.busy).toBe(false);
+    expect(flow.state).toMatchObject({ step: 'done', importingAudioId: null, lastAttempt: null });
+  });
+
+  it('does not offer a PUT retry after a cover refusal', async () => {
+    const refusal = new Error('cover refused');
+    const importSunoCover = vi.fn().mockRejectedValue(refusal);
+    const setArtwork = vi.fn();
+    const flow = createArtworkFlow({
+      owner,
+      session: createSessionTracker(),
+      mutations: { upload: vi.fn(), setArtwork, importSunoCover },
+    });
+
+    await expect(flow.importFromSuno('audio-v2')).rejects.toBe(refusal);
+    expect(flow.state).toMatchObject({ step: 'error', origin: 'suno', lastAttempt: null });
+    flow.showCrop();
+    expect(flow.state).toMatchObject({ step: 'crop', origin: 'crop', error: null });
+    await flow.retry();
+    expect(importSunoCover).toHaveBeenCalledOnce();
+    expect(setArtwork).not.toHaveBeenCalled();
+  });
+
+  it('rejects a project owner', async () => {
+    const importSunoCover = vi.fn();
+    const flow = createArtworkFlow({
+      owner: { kind: 'project', projectId: 'project-a' },
+      session: createSessionTracker(),
+      mutations: { upload: vi.fn(), setArtwork: vi.fn(), importSunoCover },
+    });
+
+    await expect(flow.importFromSuno('audio-v1')).rejects.toThrow(
+      'suno_cover_requires_track_owner',
+    );
+    expect(importSunoCover).not.toHaveBeenCalled();
+  });
+
+  it('late suno result only reports through late callbacks', async () => {
+    let rejectImport!: (error: Error) => void;
+    let started!: () => void;
+    const pending = new Promise<never>((_resolve, reject) => (rejectImport = reject));
+    const importStarted = new Promise<void>((resolve) => (started = resolve));
+    const onLateDone = vi.fn();
+    const onLateError = vi.fn();
+    const session = createSessionTracker();
+    const flow = createArtworkFlow({
+      owner,
+      session,
+      mutations: {
+        upload: vi.fn(),
+        setArtwork: vi.fn(),
+        importSunoCover: vi.fn(async () => {
+          started();
+          await pending;
+        }),
+      },
+      onLateDone,
+      onLateError,
+    });
+
+    const importing = flow.importFromSuno('audio-v5');
+    await importStarted;
+    session.invalidate();
+    const refusal = new Error('late refusal');
+    rejectImport(refusal);
+    await expect(importing).rejects.toBe(refusal);
+    expect(onLateDone).not.toHaveBeenCalled();
+    expect(onLateError).toHaveBeenCalledWith(refusal, owner, 'suno');
   });
 });

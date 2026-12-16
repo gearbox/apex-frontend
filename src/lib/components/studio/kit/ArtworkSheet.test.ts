@@ -9,10 +9,13 @@ import type { components } from '$lib/api/types';
 import QueryHarness from '../../../../tests/QueryHarness.svelte';
 import { server } from '../../../../mocks/server';
 import { MOCK_BASE_URL as BASE } from '../../../../mocks/config';
-import { makeLibraryAssetItem } from '../../../../mocks/factories/library';
+import { makeLibraryAssetDetail, makeLibraryAssetItem } from '../../../../mocks/factories/library';
 import { makeStandardImageMedia } from '../../../../mocks/factories/media';
-import { makeTrack } from '../../../../mocks/factories/studio';
+import { makeSunoConnection, makeTrack, makeTrackAudio } from '../../../../mocks/factories/studio';
 import { libraryKeys } from '$lib/queries/library';
+import { studioKeys } from '$lib/queries/studio';
+import { sunoKeys } from '$lib/queries/sunoLink';
+import type { ArtworkOwner } from '$lib/studio/artwork';
 import { clearToasts, toasts } from '$lib/stores/toasts';
 const mocks = vi.hoisted(() => ({ uploadMedia: vi.fn(), fetchOriginalBlob: vi.fn() }));
 const navigation = vi.hoisted(() => ({ beforeNavigate: vi.fn(), goto: vi.fn() }));
@@ -22,6 +25,7 @@ vi.mock('$app/navigation', () => navigation);
 import ArtworkSheet from './ArtworkSheet.svelte';
 
 type LibraryAsset = components['schemas']['LibraryAssetItem'];
+type TrackAudio = components['schemas']['TrackAudioOut'];
 let observerCallback: IntersectionObserverCallback | undefined;
 let sentinelVisible = false;
 class TestIntersectionObserver {
@@ -74,7 +78,9 @@ function image(
   });
 }
 
-function renderSheet(onclose = vi.fn()) {
+const defaultOwner: ArtworkOwner = { kind: 'track', projectId: 'p', trackId: 't1' };
+
+function renderSheet(onclose = vi.fn(), owner: ArtworkOwner = defaultOwner) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -82,7 +88,7 @@ function renderSheet(onclose = vi.fn()) {
     props: {
       component: ArtworkSheet as Component<object>,
       componentProps: {
-        owner: { kind: 'track', projectId: 'p', trackId: 't1' },
+        owner,
         title: 'Song',
         onclose,
       },
@@ -90,6 +96,64 @@ function renderSheet(onclose = vi.fn()) {
     },
   });
   return { ...view, client, onclose };
+}
+
+function sunoAudio(overrides: Partial<TrackAudio> = {}): TrackAudio {
+  return makeTrackAudio({
+    id: 'audio-suno-1',
+    track_id: 't1',
+    version_number: 1,
+    origin: 'suno',
+    external: { provider: 'suno', ref: 'cover-square' },
+    ...overrides,
+  });
+}
+
+function installSunoAudioApi(
+  state: 'active' | 'not_connected' | 'reauth' | 'off' | 'error',
+  audios: TrackAudio[],
+  audioError = false,
+) {
+  let connectionRequests = 0;
+  let audioRequests = 0;
+  server.use(
+    http.get(`${BASE}/v1/integrations/suno`, () => {
+      connectionRequests++;
+      if (state === 'off')
+        return HttpResponse.json(
+          { error: 'not_found', message: 'Not found', status_code: 404 },
+          { status: 404 },
+        );
+      if (state === 'error')
+        return HttpResponse.json(
+          { error: 'service_unavailable', message: 'Failed', status_code: 503 },
+          { status: 503 },
+        );
+      return HttpResponse.json(
+        makeSunoConnection({
+          connected: state !== 'not_connected',
+          status: state === 'reauth' ? 'reauth_required' : state === 'active' ? 'active' : null,
+        }),
+      );
+    }),
+    http.get(`${BASE}/v1/studio/tracks/t1/audio`, () => {
+      audioRequests++;
+      if (audioError)
+        return HttpResponse.json(
+          { error: 'server_error', message: 'Failed', status_code: 500 },
+          { status: 500 },
+        );
+      return HttpResponse.json({ items: audios, limit: 30, has_more: false, next_cursor: null });
+    }),
+  );
+  return {
+    get connectionRequests() {
+      return connectionRequests;
+    },
+    get audioRequests() {
+      return audioRequests;
+    },
+  };
 }
 
 function stubCanvas() {
@@ -882,6 +946,276 @@ describe('ArtworkSheet', () => {
         expect.objectContaining({ type: 'success', message: 'Artwork saved.' }),
       ),
     );
+    expect(onclose).not.toHaveBeenCalled();
+    client.clear();
+  });
+
+  it.each([
+    ['active connection', 'active', [sunoAudio()], false, true],
+    ['not connected', 'not_connected', [sunoAudio()], false, true],
+    ['reauth required', 'reauth', [sunoAudio()], false, true],
+    ['connection off', 'off', [sunoAudio()], false, false],
+    ['connection error', 'error', [sunoAudio()], false, false],
+    ['no Suno audio', 'active', [makeTrackAudio({ id: 'audio-upload' })], false, false],
+    ['audio first-load error', 'active', [sunoAudio()], true, false],
+  ] as const)('suno tab visibility: %s', async (_name, state, audios, audioError, visible) => {
+    const api = installSunoAudioApi(state, [...audios], audioError);
+    const { client } = renderSheet();
+    await waitFor(() => expect(api.connectionRequests).toBeGreaterThan(0));
+    await waitFor(() => expect(api.audioRequests).toBeGreaterThan(0));
+    await waitFor(
+      () => {
+        expect(client.getQueryState(sunoKeys.connection())?.fetchStatus).toBe('idle');
+        expect(client.getQueryState(studioKeys.audio('t1'))?.fetchStatus).toBe('idle');
+      },
+      { timeout: 3000 },
+    );
+    if (visible) await screen.findByRole('button', { name: 'Suno' });
+    else expect(screen.queryByRole('button', { name: 'Suno' })).toBeNull();
+    client.clear();
+  });
+
+  it('never shows the Suno tab for project artwork', async () => {
+    const api = installSunoAudioApi('active', [sunoAudio()]);
+    const { client } = renderSheet(vi.fn(), { kind: 'project', projectId: 'p' });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Library' })).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'Suno' })).toBeNull();
+    expect(api.connectionRequests).toBe(0);
+    expect(api.audioRequests).toBe(0);
+    client.clear();
+  });
+
+  it("uses the tapped version's cover", async () => {
+    const audio = sunoAudio({
+      id: 'audio-suno-3',
+      version_number: 3,
+      label: 'Cover choice',
+      is_current: true,
+    });
+    installSunoAudioApi('active', [audio]);
+    let body: unknown;
+    server.use(
+      http.post(
+        `${BASE}/v1/studio/audio/audio-suno-3/artwork/imports/suno`,
+        async ({ request }) => {
+          body = await request.json();
+          const track = makeTrack({ id: 't1', library_project_id: 'p' });
+          return HttpResponse.json({
+            ...track,
+            artwork: {
+              source: 'track',
+              distribution_ready: false,
+              asset: { ...image('upload:suno-art', 1024, 1024).media, asset_ref: null },
+            },
+          });
+        },
+      ),
+    );
+    const { client, onclose } = renderSheet();
+    await fireEvent.click(await screen.findByRole('button', { name: 'Suno' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Use cover for version 3' }));
+    await waitFor(() => expect(body).toEqual({}));
+    expect(onclose).toHaveBeenCalledOnce();
+    client.clear();
+  });
+
+  it('crops a refused cover and saves the cropped JPEG as track art', async () => {
+    stubCanvas();
+    const bitmap = { width: 1600, height: 1200, close: vi.fn() };
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue(bitmap));
+    mocks.fetchOriginalBlob.mockResolvedValue(new Blob(['cover'], { type: 'image/jpeg' }));
+    mocks.uploadMedia.mockResolvedValue({ media: { asset_ref: 'upload:suno-cropped' } });
+    const audio = sunoAudio({
+      id: 'audio-suno-wide',
+      external: { provider: 'suno', ref: 'cover-wide' },
+    });
+    installSunoAudioApi('active', [audio]);
+    const refusedAsset = image('upload:suno-wide-cover', 1600, 1200);
+    let putBody: unknown;
+    server.use(
+      http.post(`${BASE}/v1/studio/audio/audio-suno-wide/artwork/imports/suno`, () =>
+        HttpResponse.json(
+          {
+            error: 'artwork_not_eligible',
+            message: 'Cover must be square.',
+            status_code: 422,
+            detail: {
+              reason: 'not_square',
+              width: 1600,
+              height: 1200,
+              content_type: 'image/jpeg',
+              asset: 'upload:suno-wide-cover',
+            },
+          },
+          { status: 422 },
+        ),
+      ),
+      http.get(`${BASE}/v1/library/assets/:asset_ref`, () =>
+        HttpResponse.json(makeLibraryAssetDetail({ ...refusedAsset })),
+      ),
+      http.put(`${BASE}/v1/studio/tracks/t1/artwork`, async ({ request }) => {
+        putBody = await request.json();
+        return HttpResponse.json(makeTrack({ id: 't1', library_project_id: 'p' }));
+      }),
+    );
+    const { client, onclose } = renderSheet();
+    await fireEvent.click(await screen.findByRole('button', { name: 'Suno' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Use cover for version 1' }));
+    await screen.findByRole('application', { name: 'Track art for Song' });
+    expect(screen.getByRole('status').textContent).toContain('crop it to use it');
+    expect(mocks.fetchOriginalBlob).toHaveBeenCalledWith(
+      expect.objectContaining({ asset_ref: 'upload:suno-wide-cover' }),
+      expect.any(AbortSignal),
+    );
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onclose).toHaveBeenCalledOnce());
+    expect(mocks.uploadMedia).toHaveBeenCalledOnce();
+    expect(mocks.uploadMedia.mock.calls[0]?.[0].type).toBe('image/jpeg');
+    expect(putBody).toEqual({ asset: 'upload:suno-cropped' });
+    client.clear();
+  });
+
+  it('does not crop a refused cover that stays too small', async () => {
+    const audio = sunoAudio({ id: 'audio-suno-short' });
+    installSunoAudioApi('active', [audio]);
+    server.use(
+      http.post(`${BASE}/v1/studio/audio/audio-suno-short/artwork/imports/suno`, () =>
+        HttpResponse.json(
+          {
+            error: 'artwork_not_eligible',
+            message: 'Cover must be square.',
+            status_code: 422,
+            detail: {
+              reason: 'not_square',
+              width: 1024,
+              height: 640,
+              content_type: 'image/jpeg',
+              asset: 'upload:suno-short-cover',
+            },
+          },
+          { status: 422 },
+        ),
+      ),
+      http.get(`${BASE}/v1/library/assets/:asset_ref`, () =>
+        HttpResponse.json(
+          makeLibraryAssetDetail({ ...image('upload:suno-short-cover', 1024, 640) }),
+        ),
+      ),
+    );
+    const { client } = renderSheet();
+    await fireEvent.click(await screen.findByRole('button', { name: 'Suno' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Use cover for version 1' }));
+    const alert = await screen.findByText(/smaller than 800 pixels/);
+    expect(alert.textContent).toContain('smaller than 800 pixels');
+    expect(alert.textContent).toContain('saved to your library');
+    expect(screen.queryByRole('application')).toBeNull();
+    expect(mocks.fetchOriginalBlob).not.toHaveBeenCalled();
+    client.clear();
+  });
+
+  it('falls back to Library when Suno versions disappear', async () => {
+    let audioRows = [sunoAudio()];
+    installSunoAudioApi('active', audioRows);
+    server.use(
+      http.get(`${BASE}/v1/studio/tracks/t1/audio`, () =>
+        HttpResponse.json({ items: audioRows, limit: 30, has_more: false, next_cursor: null }),
+      ),
+    );
+    const { client } = renderSheet();
+    await fireEvent.click(await screen.findByRole('button', { name: 'Suno' }));
+    audioRows = [];
+    await client.invalidateQueries({ queryKey: studioKeys.audio('t1'), exact: true });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Suno' })).toBeNull());
+    expect(screen.getByRole('button', { name: 'Library' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    client.clear();
+  });
+
+  it('close and Escape are ignored while a Suno import is pending', async () => {
+    let finishImport!: () => void;
+    let started!: () => void;
+    const gate = new Promise<void>((resolve) => (finishImport = resolve));
+    const startedImport = new Promise<void>((resolve) => (started = resolve));
+    const audio = sunoAudio({ id: 'audio-suno-pending' });
+    installSunoAudioApi('active', [audio]);
+    server.use(
+      http.post(`${BASE}/v1/studio/audio/audio-suno-pending/artwork/imports/suno`, async () => {
+        started();
+        await gate;
+        return HttpResponse.json(makeTrack({ id: 't1', library_project_id: 'p' }));
+      }),
+    );
+    const { client, onclose } = renderSheet();
+    await fireEvent.click(await screen.findByRole('button', { name: 'Suno' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Use cover for version 1' }));
+    await startedImport;
+    const sheet = screen.getByRole('dialog', { name: 'Artwork' });
+    const pending = screen.getByRole('button', { name: 'Use cover for version 1' });
+    expect(pending.getAttribute('aria-busy')).toBe('true');
+    expect(pending.textContent).toContain('Getting the cover…');
+    for (const tabName of ['Library', 'Device', 'Suno'])
+      expect(screen.getByRole('button', { name: tabName }).hasAttribute('disabled')).toBe(true);
+    await fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await fireEvent.keyDown(sheet, { key: 'Escape' });
+    expect(onclose).not.toHaveBeenCalled();
+    finishImport();
+    await waitFor(() => expect(onclose).toHaveBeenCalledOnce());
+    client.clear();
+  });
+
+  it('late refusal after close only toasts', async () => {
+    let finishImport!: () => void;
+    let started!: () => void;
+    const gate = new Promise<void>((resolve) => (finishImport = resolve));
+    const startedImport = new Promise<void>((resolve) => (started = resolve));
+    const audio = sunoAudio({ id: 'audio-suno-late' });
+    installSunoAudioApi('active', [audio]);
+    let assetRequests = 0;
+    server.use(
+      http.post(`${BASE}/v1/studio/audio/audio-suno-late/artwork/imports/suno`, async () => {
+        started();
+        await gate;
+        return HttpResponse.json(
+          {
+            error: 'artwork_not_eligible',
+            message: 'Cover must be square.',
+            status_code: 422,
+            detail: {
+              reason: 'not_square',
+              width: 1200,
+              height: 800,
+              content_type: 'image/jpeg',
+              asset: 'upload:late-cover',
+            },
+          },
+          { status: 422 },
+        );
+      }),
+      http.get(`${BASE}/v1/library/assets/:asset_ref`, () => {
+        assetRequests++;
+        return HttpResponse.json(
+          makeLibraryAssetDetail({ ...image('upload:late-cover', 1200, 800) }),
+        );
+      }),
+    );
+    const { client, onclose, unmount } = renderSheet();
+    await fireEvent.click(await screen.findByRole('button', { name: 'Suno' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'Use cover for version 1' }));
+    await startedImport;
+    unmount();
+    finishImport();
+    await waitFor(() =>
+      expect(get(toasts)).toContainEqual(
+        expect.objectContaining({
+          type: 'error',
+          message:
+            "Suno's cover isn't a square JPEG or PNG. It was saved to your library; open Artwork to crop it.",
+        }),
+      ),
+    );
+    expect(assetRequests).toBe(0);
+    expect(mocks.fetchOriginalBlob).not.toHaveBeenCalled();
     expect(onclose).not.toHaveBeenCalled();
     client.clear();
   });
