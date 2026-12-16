@@ -147,6 +147,7 @@ export function createArtworkFlow(options: ArtworkFlowOptions) {
   }
 
   function clearAttempt(): void {
+    if (state.step === 'preparing' || state.step === 'uploading' || state.step === 'saving') return;
     state.lastAttempt = null;
     state.error = null;
   }

@@ -60,6 +60,14 @@ afterEach(() => {
 });
 
 describe('ReleaseTextSheet', () => {
+  it('renders the initial fields on the first render', () => {
+    const { client } = show();
+    expect((screen.getByLabelText('Caption') as HTMLInputElement).value).toBe('Old');
+    expect((screen.getByLabelText('Story') as HTMLTextAreaElement).value).toBe('Old story');
+    expect(screen.getByLabelText('Caption').getAttribute('maxlength')).toBe('560');
+    client.clear();
+  });
+
   it('submits the values from the moment of saving and leaves later typing as a draft', async () => {
     let releaseFirst!: () => void;
     let startFirst!: () => void;

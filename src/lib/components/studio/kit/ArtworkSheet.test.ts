@@ -12,6 +12,7 @@ import { MOCK_BASE_URL as BASE } from '../../../../mocks/config';
 import { makeLibraryAssetItem } from '../../../../mocks/factories/library';
 import { makeStandardImageMedia } from '../../../../mocks/factories/media';
 import { makeTrack } from '../../../../mocks/factories/studio';
+import { libraryKeys } from '$lib/queries/library';
 import { clearToasts, toasts } from '$lib/stores/toasts';
 const mocks = vi.hoisted(() => ({ uploadMedia: vi.fn(), fetchOriginalBlob: vi.fn() }));
 const navigation = vi.hoisted(() => ({ beforeNavigate: vi.fn(), goto: vi.fn() }));
@@ -356,6 +357,55 @@ describe('ArtworkSheet', () => {
     client.clear();
   });
 
+  it('the crop is frozen while saving', async () => {
+    const drawImage = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      fillStyle: '',
+      fillRect: vi.fn(),
+      drawImage,
+    } as unknown as CanvasRenderingContext2D);
+    let finishEncode!: BlobCallback;
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) => {
+      finishEncode = callback;
+    });
+    const bitmap = { width: 1200, height: 1000, close: vi.fn() };
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue(bitmap));
+    mocks.uploadMedia.mockResolvedValue({ media: { asset_ref: 'upload:device' } });
+    server.use(
+      http.get(`${BASE}/v1/library`, () =>
+        HttpResponse.json({ items: [], limit: 30, has_more: false, next_cursor: null }),
+      ),
+      http.put(`${BASE}/v1/studio/tracks/t1/artwork`, () =>
+        HttpResponse.json(makeTrack({ id: 't1', library_project_id: 'p' })),
+      ),
+    );
+    const { client, onclose } = renderSheet();
+    await fireEvent.click(screen.getByRole('button', { name: 'Device' }));
+    await fireEvent.change(screen.getByLabelText('Choose an image'), {
+      target: { files: [new File(['source'], 'cover.png', { type: 'image/png' })] },
+    });
+    const region = await screen.findByRole('application');
+    await fireEvent.keyDown(region, { key: 'ArrowRight', shiftKey: true });
+    await waitFor(() => expect(drawImage.mock.calls.at(-1)?.[1]).toBe(200));
+    const displayedSourceRect = drawImage.mock.calls.at(-1)?.slice(1, 5);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(finishEncode).toBeTypeOf('function'));
+    expect((screen.getByLabelText('Zoom') as HTMLInputElement).disabled).toBe(true);
+    expect(region.getAttribute('aria-disabled')).toBe('true');
+    const callCount = drawImage.mock.calls.length;
+    await fireEvent.keyDown(region, { key: 'ArrowRight', shiftKey: true });
+    expect(drawImage).toHaveBeenCalledTimes(callCount);
+    expect(drawImage.mock.calls.at(-1)?.slice(1, 5)).toEqual(displayedSourceRect);
+
+    finishEncode(new Blob(['jpeg'], { type: 'image/jpeg' }));
+    await waitFor(() => expect(onclose).toHaveBeenCalledOnce());
+    expect(mocks.uploadMedia).toHaveBeenCalledOnce();
+    expect(mocks.uploadMedia.mock.calls[0]?.[0].name).toBe('artwork-1000x1000.jpg');
+    expect(drawImage.mock.calls.at(-1)?.slice(1, 5)).toEqual(displayedSourceRect);
+    client.clear();
+  });
+
   it('uses eligible library images directly and disables too-small or unknown tiles', async () => {
     const items = [
       image('upload:good', 1000, 1000),
@@ -592,7 +642,7 @@ describe('ArtworkSheet', () => {
     client.clear();
   });
 
-  it('a failed PUT after a crop offers Try again without a second upload', async () => {
+  it('an edit attempt during the PUT keeps Try again without a second upload', async () => {
     stubCanvas();
     vi.stubGlobal(
       'createImageBitmap',
@@ -600,18 +650,25 @@ describe('ArtworkSheet', () => {
     );
     mocks.uploadMedia.mockResolvedValue({ media: { asset_ref: 'upload:device' } });
     let putCount = 0;
+    let startFirstPut!: () => void;
+    let finishFirstPut!: () => void;
+    const firstPutStarted = new Promise<void>((resolve) => (startFirstPut = resolve));
+    const firstPut = new Promise<void>((resolve) => (finishFirstPut = resolve));
     server.use(
       http.get(`${BASE}/v1/library`, () =>
         HttpResponse.json({ items: [], limit: 30, has_more: false, next_cursor: null }),
       ),
-      http.put(`${BASE}/v1/studio/tracks/t1/artwork`, () => {
+      http.put(`${BASE}/v1/studio/tracks/t1/artwork`, async () => {
         putCount++;
-        return putCount === 1
-          ? HttpResponse.json(
-              { error: 'server_error', message: 'failed', status_code: 500 },
-              { status: 500 },
-            )
-          : HttpResponse.json(makeTrack({ id: 't1', library_project_id: 'p' }));
+        if (putCount === 1) {
+          startFirstPut();
+          await firstPut;
+          return HttpResponse.json(
+            { error: 'server_error', message: 'failed', status_code: 500 },
+            { status: 500 },
+          );
+        }
+        return HttpResponse.json(makeTrack({ id: 't1', library_project_id: 'p' }));
       }),
     );
     const { client, onclose } = renderSheet();
@@ -621,6 +678,13 @@ describe('ArtworkSheet', () => {
     });
     await screen.findByRole('application');
     await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await firstPutStarted;
+    await fireEvent.keyDown(screen.getByRole('application'), {
+      key: 'ArrowRight',
+      shiftKey: true,
+    });
+    expect(screen.getByRole('application').getAttribute('aria-disabled')).toBe('true');
+    finishFirstPut();
     await fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(onclose).toHaveBeenCalledOnce());
     expect(mocks.uploadMedia).toHaveBeenCalledOnce();
@@ -692,6 +756,59 @@ describe('ArtworkSheet', () => {
       expect.objectContaining({ asset_ref: 'upload:square' }),
       expect.any(AbortSignal),
     );
+    client.clear();
+  });
+
+  it('a server format reason on a too-small image shows the size message instead of cropping', async () => {
+    let startPut!: () => void;
+    let finishPut!: () => void;
+    const putStarted = new Promise<void>((resolve) => (startPut = resolve));
+    const pendingPut = new Promise<void>((resolve) => (finishPut = resolve));
+    server.use(
+      http.get(`${BASE}/v1/library`, () =>
+        HttpResponse.json({
+          items: [image('upload:stale-small', 1000, 1000)],
+          limit: 30,
+          has_more: false,
+          next_cursor: null,
+        }),
+      ),
+      http.put(`${BASE}/v1/studio/tracks/t1/artwork`, async () => {
+        startPut();
+        await pendingPut;
+        return HttpResponse.json(
+          {
+            error: 'artwork_not_eligible',
+            message: 'format not accepted',
+            status_code: 422,
+            detail: { reason: 'format_not_accepted' },
+          },
+          { status: 422 },
+        );
+      }),
+    );
+    const { client } = renderSheet();
+    await fireEvent.click(
+      await screen.findByRole('button', { name: 'Use upload:stale-small.jpg' }),
+    );
+    await putStarted;
+
+    const cache = client.getQueryData(
+      libraryKeys.list({ source: 'upload', media_type: 'image' }),
+    ) as { pages: Array<{ items: LibraryAsset[] }> };
+    Object.assign(cache.pages[0]!.items[0]!.media.original, {
+      width: 700,
+      height: 700,
+      content_type: 'image/webp',
+    });
+    finishPut();
+
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain(
+      'This image is smaller than 800 pixels on an edge.',
+    );
+    expect(screen.queryByRole('application')).toBeNull();
+    expect(mocks.fetchOriginalBlob).not.toHaveBeenCalled();
     client.clear();
   });
 

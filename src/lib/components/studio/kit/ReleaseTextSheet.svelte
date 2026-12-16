@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { createMutation, useQueryClient } from '@tanstack/svelte-query';
   import Sheet from '$lib/components/shared/Sheet.svelte';
   import SheetActions from '$lib/components/shared/SheetActions.svelte';
@@ -32,13 +33,11 @@
   const qc = useQueryClient();
   const patch = createMutation(() => patchTrackTextsMutationOptions(qc, projectId));
   const session = componentSession();
-  let caption = $state('');
-  let story = $state('');
-  let baseline = $state<{ caption: string | null; story: string | null }>({
-    caption: null,
-    story: null,
-  });
-  let initialized = false;
+  let caption = $state(untrack(() => initialCaption ?? ''));
+  let story = $state(untrack(() => initialStory ?? ''));
+  let baseline = $state<{ caption: string | null; story: string | null }>(
+    untrack(() => ({ caption: initialCaption, story: initialStory })),
+  );
   let discardOpen = $state(false);
   let pendingLeave: ResumeNavigation | null = null;
   let patchBody = $derived(releaseTextPatch(baseline, { caption, story }));
@@ -56,14 +55,6 @@
   let invalid = $derived(
     localIssues.length > 0 || captionIssues.length > 0 || storyIssues.length > 0,
   );
-
-  $effect(() => {
-    if (initialized) return;
-    caption = initialCaption ?? '';
-    story = initialStory ?? '';
-    baseline = { caption: initialCaption, story: initialStory };
-    initialized = true;
-  });
 
   $effect(() => {
     const release = setAppDirty('release-text-sheet', dirty);
@@ -149,7 +140,7 @@
         id="release-caption"
         class="min-h-11 w-full rounded-lg border border-border bg-surface px-3 py-2"
         bind:value={caption}
-        maxlength="1000"
+        maxlength={STUDIO_LIMITS.trackCaption * 4}
         aria-invalid={captionIssues.length > 0}
         aria-describedby={describedBy('release-caption', captionIssues, ['release-caption-count'])}
         oninput={handleInput}

@@ -25,7 +25,7 @@
       .normalize('NFKD')
       .replace(/[\u0300-\u036f]/gu, '')
       .toLocaleLowerCase()
-      .replace(/[^a-z0-9]+/gu, '-')
+      .replace(/[^\p{L}\p{N}]+/gu, '-')
       .replace(/^-|-$/gu, '');
     return normalized || 'artwork';
   }

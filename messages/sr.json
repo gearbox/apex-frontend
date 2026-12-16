@@ -2081,8 +2081,7 @@
   "studio_copy_caption": "Kopiraj natpis",
   "studio_copy_story": "Kopiraj priču",
   "studio_copy_description": "Kopiraj opis",
-  "studio_show_description": "Prikaži više",
-  "library_artwork_held": "Ova slika se koristi kao omot numere ili albuma u Studio. Prvo promenite omot tamo.",
+  "library_artwork_held": "Ova slika se koristi kao omot numere ili albuma u aplikaciji Studio. Prvo promenite omot tamo.",
   "studio_project_no_description": "Još nema opisa",
   "studio_project_add_description": "Dodajte opis u podešavanjima",
   "common_back": "Nazad"

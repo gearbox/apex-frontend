@@ -81,6 +81,19 @@ describe('ArtworkDownloadMenu', () => {
     expect(mocks.downloadBlob).toHaveBeenCalledWith(expect.any(File), 'song-title-soundcloud.jpg');
   });
 
+  it('keeps Cyrillic titles in the file name', async () => {
+    mocks.protectedOriginalCacheKey.mockReturnValue('key');
+    mocks.getOrFetchBlob.mockResolvedValue(new Blob(['png'], { type: 'image/png' }));
+    mocks.soundcloudJpeg.mockResolvedValue(new Blob(['jpeg'], { type: 'image/jpeg' }));
+    mocks.resolveSaveCapabilities.mockReturnValue(['download']);
+    render(ArtworkDownloadMenu, { props: { media, title: 'Змија' } });
+    await fireEvent.click(screen.getByText('Download'));
+    await fireEvent.click(screen.getByRole('button', { name: 'SoundCloud JPEG' }));
+    const save = await screen.findByRole('button', { name: 'Save SoundCloud JPEG' });
+    await fireEvent.click(save);
+    expect(mocks.downloadBlob).toHaveBeenCalledWith(expect.any(File), 'змија-soundcloud.jpg');
+  });
+
   it('prewarms Original on pointer down and delegates the save to saveMedia', async () => {
     mocks.resolveSaveCapabilities.mockReturnValue(['download']);
     render(ArtworkDownloadMenu, { props: { media, title: 'Song title' } });

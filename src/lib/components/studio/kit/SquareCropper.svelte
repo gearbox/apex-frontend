@@ -1,6 +1,7 @@
 <script lang="ts">
   import { panCrop, zoomCrop, type Point, type SquareCrop } from '$lib/studio/cropMath';
   import type { ArtworkBitmap } from '$lib/studio/artworkEncode';
+  import { ARTWORK_MIN_EDGE } from '$lib/studio/artwork';
   import { SvelteMap } from 'svelte/reactivity';
   import * as m from '$paraglide/messages';
 
@@ -8,23 +9,27 @@
     bitmap,
     alt,
     crop,
+    disabled = false,
     oncrop,
   }: {
     bitmap: ArtworkBitmap;
     alt: string;
     crop: SquareCrop;
+    disabled?: boolean;
     oncrop: (crop: SquareCrop) => void;
   } = $props();
 
+  const helpId = $props.id();
   let preview: HTMLCanvasElement | undefined = $state();
   let frameSize = $state(1);
+  let previewEdge = $state(600);
   let pointers = new SvelteMap<number, Point>();
   let pinchStartDistance = 0;
   let pinchStartCrop: SquareCrop | null = null;
   let pinchFocus: Point | null = null;
   let pinchCenter: Point | null = null;
   let maxSize = $derived(Math.min(bitmap.width, bitmap.height));
-  let minSize = $derived(Math.min(800, maxSize));
+  let minSize = $derived(Math.min(ARTWORK_MIN_EDGE, maxSize));
   let zoomValue = $derived(
     maxSize === minSize ? 0 : Math.round(((maxSize - crop.size) / (maxSize - minSize)) * 100),
   );
@@ -33,7 +38,7 @@
     const canvas = preview;
     const current = crop;
     if (!canvas) return;
-    const edge = 600;
+    const edge = previewEdge;
     canvas.width = edge;
     canvas.height = edge;
     const context = canvas.getContext('2d');
@@ -43,10 +48,37 @@
     context.drawImage(bitmap, current.x, current.y, current.size, current.size, 0, 0, edge, edge);
   }
 
+  function clearGesture(): void {
+    pointers.clear();
+    pinchStartDistance = 0;
+    pinchStartCrop = null;
+    pinchFocus = null;
+    pinchCenter = null;
+  }
+
+  $effect(() => {
+    const canvas = preview;
+    if (!canvas || typeof ResizeObserver === 'undefined') return;
+    const updateSize = () => {
+      const cssEdge = canvas.clientWidth;
+      const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
+      previewEdge = Math.max(1, Math.min(1200, Math.round((cssEdge || 600) * dpr)));
+    };
+    const observer = new ResizeObserver(updateSize);
+    observer.observe(canvas);
+    updateSize();
+    return () => observer.disconnect();
+  });
+
+  $effect(() => {
+    if (disabled) clearGesture();
+  });
+
   $effect(() => {
     void crop.x;
     void crop.y;
     void crop.size;
+    void previewEdge;
     redraw();
   });
 
@@ -73,6 +105,7 @@
   }
 
   function startPointer(event: PointerEvent): void {
+    if (disabled) return;
     event.preventDefault();
     preview?.setPointerCapture(event.pointerId);
     const point = localPoint(event);
@@ -87,6 +120,7 @@
   }
 
   function movePointer(event: PointerEvent): void {
+    if (disabled) return;
     if (!pointers.has(event.pointerId)) return;
     event.preventDefault();
     const point = localPoint(event);
@@ -147,11 +181,13 @@
   }
 
   function onWheel(event: WheelEvent): void {
+    if (disabled) return;
     event.preventDefault();
     zoomAt(event.deltaY < 0 ? 1.08 : 1 / 1.08);
   }
 
   function onKeydown(event: KeyboardEvent): void {
+    if (disabled) return;
     if (event.key === '+' || event.key === '=') {
       event.preventDefault();
       zoomAt(1.1);
@@ -174,6 +210,7 @@
   }
 
   function onZoomInput(event: Event): void {
+    if (disabled) return;
     const value = Number((event.currentTarget as HTMLInputElement).value);
     const targetSize = maxSize - (value / 100) * (maxSize - minSize);
     oncrop(
@@ -192,10 +229,13 @@
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div
-    class="aspect-square w-full touch-none rounded-xl bg-black"
+    class="aspect-square w-full touch-none rounded-xl bg-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
     role="application"
-    aria-label={`${alt}. ${m.studio_artwork_pan_help()}`}
+    aria-label={alt}
+    aria-describedby={helpId}
+    aria-disabled={disabled}
     tabindex="0"
+    class:opacity-60={disabled}
     onkeydown={onKeydown}
   >
     <canvas
@@ -209,6 +249,7 @@
       onwheel={onWheel}
     ></canvas>
   </div>
+  <p id={helpId} class="sr-only">{m.studio_artwork_pan_help()}</p>
   <label class="block text-sm font-medium" for="artwork-zoom">{m.studio_artwork_zoom()}</label>
   <input
     id="artwork-zoom"
@@ -219,6 +260,7 @@
     step="1"
     value={zoomValue}
     aria-label={m.studio_artwork_zoom()}
+    {disabled}
     oninput={onZoomInput}
   />
 </div>

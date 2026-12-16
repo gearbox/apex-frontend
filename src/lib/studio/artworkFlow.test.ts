@@ -207,4 +207,34 @@ describe('artwork upload flow', () => {
     expect(prepare).toHaveBeenCalledOnce();
     expect(upload).toHaveBeenCalledOnce();
   });
+
+  it('clearAttempt is ignored while busy', async () => {
+    let finishPut!: () => void;
+    let startPut!: () => void;
+    const putStarted = new Promise<void>((resolve) => (startPut = resolve));
+    const pendingPut = new Promise<void>((resolve) => (finishPut = resolve));
+    const session = createSessionTracker();
+    const upload = vi.fn().mockResolvedValue({ media: { asset_ref: 'asset-a' } });
+    const setArtwork = vi.fn(async () => {
+      startPut();
+      await pendingPut;
+    });
+    const flow = createArtworkFlow({
+      owner,
+      session,
+      mutations: { upload, setArtwork },
+    });
+
+    const saving = flow.save(async () => file(), token(session));
+    await putStarted;
+    expect(flow.state).toMatchObject({
+      step: 'saving',
+      lastAttempt: { assetRef: 'asset-a', uploaded: true },
+    });
+    flow.clearAttempt();
+    expect(flow.state.lastAttempt).toEqual({ assetRef: 'asset-a', uploaded: true });
+    finishPut();
+    await saving;
+    expect(flow.state.step).toBe('done');
+  });
 });

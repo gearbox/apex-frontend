@@ -314,11 +314,12 @@ function artworkAssetError(assetRef: string) {
       reason: 'job_not_available',
     });
   const { width, height, content_type } = item.media.original;
-  if (width == null || height == null) return artworkError('dimensions_unknown', item);
-  if (Math.min(width, height) < 800) return artworkError('too_small', item);
+  // Keep this order aligned with src/studio/services/artwork_reader.py::artwork_issue.
   if (content_type !== 'image/jpeg' && content_type !== 'image/png')
     return artworkError('format_not_accepted', item);
+  if (width == null || height == null) return artworkError('dimensions_unknown', item);
   if (width !== height) return artworkError('not_square', item);
+  if (width < 800) return artworkError('too_small', item);
   return null;
 }
 

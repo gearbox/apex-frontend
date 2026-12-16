@@ -279,7 +279,7 @@ test('@cross-browser prepares album and track release kits', async ({
     mimeType: 'image/png',
     buffer: pngBytes,
   });
-  const cropper = page.getByRole('application', { name: /Arrow keys pan/ });
+  const cropper = page.getByRole('application', { name: 'Track art for Release track' });
   await expect(cropper).toBeVisible();
   await expectNoSeriousAxeViolations(page);
   await cropper.focus();
@@ -384,7 +384,7 @@ test('@cross-browser the picker fetches the next page only after scrolling', asy
   await expect.poll(() => libraryRequests).toBe(2);
 });
 
-test('@cross-browser a failed next page is not retried automatically', async ({
+test('@cross-browser a failed next page uses the default retry then waits for Try again', async ({
   authenticatedPage: page,
 }) => {
   await stubStudio(page, true, true);
@@ -423,7 +423,7 @@ test('@cross-browser a failed next page is not retried automatically', async ({
       }
 
       cursorRequests++;
-      if (cursorRequests === 1) {
+      if (cursorRequests <= 2) {
         return route.fulfill({
           status: 500,
           contentType: 'application/json',
@@ -450,10 +450,11 @@ test('@cross-browser a failed next page is not retried automatically', async ({
     element.scrollTop = element.scrollHeight;
   });
   await expect(sheet.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await expect.poll(() => cursorRequests).toBe(2);
   await page.waitForTimeout(1000);
-  expect(cursorRequests).toBe(1);
+  expect(cursorRequests).toBe(2);
 
   await sheet.getByRole('button', { name: 'Try again' }).click();
-  await expect.poll(() => cursorRequests).toBe(2);
+  await expect.poll(() => cursorRequests).toBe(3);
   await expect(sheet.getByRole('button', { name: 'Use retry-2-0.jpg' })).toBeVisible();
 });

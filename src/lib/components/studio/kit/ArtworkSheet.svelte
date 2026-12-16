@@ -76,7 +76,6 @@
       media_type: 'image',
     }),
     enabled: tab === 'library',
-    retry: false,
   }));
   let items = $derived(libraryQuery.data?.pages.flatMap((page) => page.items) ?? []);
   let selection = $state<{
@@ -226,7 +225,15 @@
     } catch (error) {
       const mapped = artworkError(error, owner);
       if (mapped.close) onclose();
-      else if (mapped.canCrop) await openLibraryCrop(item);
+      else if (mapped.canCrop) {
+        const fit = fitFor(item);
+        if (fit === 'too_small' || fit === 'unknown') {
+          flow.backToPick();
+          preparationError = fitMessage(fit);
+        } else {
+          await openLibraryCrop(item);
+        }
+      }
     }
   }
 
@@ -320,6 +327,7 @@
   }
 
   function updateZoomCrop(value: SquareCrop): void {
+    if (busy) return;
     crop = value;
     flow.clearAttempt();
   }
@@ -348,9 +356,9 @@
           ? m.studio_artwork_track_alt({ title })
           : m.studio_artwork_album_alt({ name: title })}
         {crop}
+        disabled={busy}
         oncrop={updateZoomCrop}
       />
-      <p class="sr-only">{m.studio_artwork_pan_help()}</p>
       {#if preparationError}<p role="alert" class="text-sm text-danger">{preparationError}</p>{/if}
       <div class="flex flex-wrap justify-between gap-2">
         <button
@@ -425,6 +433,7 @@
           <p role="alert" class="text-sm text-danger">{m.library_load_error()}</p>
           <button
             class="min-h-11 rounded-lg border border-border px-4"
+            type="button"
             onclick={() => void libraryQuery.refetch().catch(() => undefined)}
             >{m.studio_retry()}</button
           >
@@ -446,6 +455,7 @@
                 </p>
                 <button
                   class="col-span-full min-h-11 rounded-lg border border-border px-4"
+                  type="button"
                   onclick={() => void libraryQuery.fetchNextPage().catch(() => undefined)}
                   >{m.studio_retry()}</button
                 >

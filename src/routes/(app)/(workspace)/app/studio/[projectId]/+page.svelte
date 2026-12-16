@@ -101,7 +101,7 @@
             class="min-h-11 text-sm text-accent md:hidden"
             aria-expanded={descriptionExpanded}
             onclick={() => (descriptionExpanded = !descriptionExpanded)}
-            >{descriptionExpanded ? m.studio_show_less() : m.studio_show_description()}</button
+            >{descriptionExpanded ? m.studio_show_less() : m.studio_show_more()}</button
           >
         </article>
       {:else}

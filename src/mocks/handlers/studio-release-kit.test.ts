@@ -100,25 +100,43 @@ describe('Studio release kit mock API', () => {
     expect((await remove()).data?.artwork?.source).toBe('project');
   });
 
-  it('checks dimensions before format and square, and reports artwork holders on delete', async () => {
+  it('eligibility follows the backend order and reports artwork holders on delete', async () => {
     const trackId = await createTrack();
-    registerImage('upload:small-webp', 799, 1200, 'image/webp');
-    registerImage('upload:wide-webp', 1200, 1000, 'image/webp');
-    const small = await apiClient.PUT('/v1/studio/tracks/{track_id}/artwork', {
+    registerImage('upload:small-webp', 700, 700, 'image/webp');
+    registerImage('upload:wide-png', 1000, 999, 'image/png');
+    registerImage('upload:small-png', 799, 799, 'image/png');
+    registerImage('upload:unknown-png', null, null, 'image/png');
+    const format = await apiClient.PUT('/v1/studio/tracks/{track_id}/artwork', {
       params: { path: { track_id: trackId } },
       body: { asset: 'upload:small-webp' },
+    });
+    expect(format.error).toMatchObject({
+      error: 'artwork_not_eligible',
+      detail: { reason: 'format_not_accepted' },
+    });
+    const nonsquare = await apiClient.PUT('/v1/studio/tracks/{track_id}/artwork', {
+      params: { path: { track_id: trackId } },
+      body: { asset: 'upload:wide-png' },
+    });
+    expect(nonsquare.error).toMatchObject({
+      error: 'artwork_not_eligible',
+      detail: { reason: 'not_square' },
+    });
+    const small = await apiClient.PUT('/v1/studio/tracks/{track_id}/artwork', {
+      params: { path: { track_id: trackId } },
+      body: { asset: 'upload:small-png' },
     });
     expect(small.error).toMatchObject({
       error: 'artwork_not_eligible',
       detail: { reason: 'too_small' },
     });
-    const wide = await apiClient.PUT('/v1/studio/tracks/{track_id}/artwork', {
+    const unknown = await apiClient.PUT('/v1/studio/tracks/{track_id}/artwork', {
       params: { path: { track_id: trackId } },
-      body: { asset: 'upload:wide-webp' },
+      body: { asset: 'upload:unknown-png' },
     });
-    expect(wide.error).toMatchObject({
+    expect(unknown.error).toMatchObject({
       error: 'artwork_not_eligible',
-      detail: { reason: 'format_not_accepted' },
+      detail: { reason: 'dimensions_unknown' },
     });
 
     registerImage('upload:held-art', 1000, 1000);
