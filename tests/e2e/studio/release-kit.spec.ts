@@ -383,3 +383,77 @@ test('@cross-browser the picker fetches the next page only after scrolling', asy
   });
   await expect.poll(() => libraryRequests).toBe(2);
 });
+
+test('@cross-browser a failed next page is not retried automatically', async ({
+  authenticatedPage: page,
+}) => {
+  await stubStudio(page, true, true);
+  await page.goto('/app/studio/new');
+  await page.getByLabel('Project name').fill('Picker retry');
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await expect(page).toHaveURL(/\/app\/studio\/p1$/);
+  await installReleaseKitApi(page);
+
+  function pickerPage(pageNumber: number) {
+    return Array.from({ length: 30 }, (_, index) => {
+      const assetId = `retry-${pageNumber}-${index}`;
+      const assetRef = `upload:${assetId}`;
+      return {
+        ...libraryItem(),
+        asset_ref: assetRef,
+        media: artwork(assetId, assetRef, 'project').asset,
+        original_filename: `${assetId}.jpg`,
+        display_filename: `${assetId}.jpg`,
+      };
+    });
+  }
+
+  let cursorRequests = 0;
+  await page.route(
+    (url) => url.pathname === '/v1/library',
+    (route) => {
+      const cursor = new URL(route.request().url()).searchParams.get('cursor');
+      if (!cursor) {
+        return jsonRoute({
+          items: pickerPage(1),
+          limit: 30,
+          has_more: true,
+          next_cursor: 'page-2',
+        })(route);
+      }
+
+      cursorRequests++;
+      if (cursorRequests === 1) {
+        return route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: 'server_error', message: 'failed', status_code: 500 }),
+        });
+      }
+
+      return jsonRoute({
+        items: pickerPage(2),
+        limit: 30,
+        has_more: false,
+        next_cursor: null,
+      })(route);
+    },
+  );
+
+  await page.goto('/app/studio/p1');
+  await page.getByRole('button', { name: 'Set artwork' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Artwork' });
+  await expect(sheet.getByRole('button', { name: 'Use retry-1-0.jpg' })).toBeVisible();
+
+  const grid = sheet.getByTestId('library-image-grid');
+  await grid.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect(sheet.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await page.waitForTimeout(1000);
+  expect(cursorRequests).toBe(1);
+
+  await sheet.getByRole('button', { name: 'Try again' }).click();
+  await expect.poll(() => cursorRequests).toBe(2);
+  await expect(sheet.getByRole('button', { name: 'Use retry-2-0.jpg' })).toBeVisible();
+});

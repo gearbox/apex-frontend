@@ -22,11 +22,22 @@ import ArtworkSheet from './ArtworkSheet.svelte';
 
 type LibraryAsset = components['schemas']['LibraryAssetItem'];
 let observerCallback: IntersectionObserverCallback | undefined;
+let sentinelVisible = false;
 class TestIntersectionObserver {
+  private callback: IntersectionObserverCallback;
+
   constructor(callback: IntersectionObserverCallback) {
+    this.callback = callback;
     observerCallback = callback;
   }
-  observe() {}
+  observe(target: Element) {
+    if (sentinelVisible) {
+      this.callback(
+        [{ isIntersecting: true, target } as IntersectionObserverEntry],
+        this as unknown as IntersectionObserver,
+      );
+    }
+  }
   unobserve() {}
   disconnect() {}
   takeRecords(): IntersectionObserverEntry[] {
@@ -97,6 +108,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  sentinelVisible = false;
   mocks.uploadMedia.mockReset();
   mocks.fetchOriginalBlob.mockReset();
   navigation.beforeNavigate.mockReset();
@@ -467,6 +479,60 @@ describe('ArtworkSheet', () => {
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(screen.getByText('upload:one.jpg')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    client.clear();
+  });
+
+  it('a failed next page waits for Try again', async () => {
+    sentinelVisible = true;
+    let pageTwoRequests = 0;
+    let pageThreeRequests = 0;
+    server.use(
+      http.get(`${BASE}/v1/library`, ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get('cursor');
+        if (!cursor) {
+          return HttpResponse.json({
+            items: [image('upload:one', 1000, 1000)],
+            limit: 1,
+            has_more: true,
+            next_cursor: 'page-2',
+          });
+        }
+        if (cursor === 'page-2') {
+          pageTwoRequests++;
+          if (pageTwoRequests === 1) {
+            return HttpResponse.json(
+              { error: 'server_error', message: 'failed', status_code: 500 },
+              { status: 500 },
+            );
+          }
+          return HttpResponse.json({
+            items: [image('upload:two', 1000, 1000)],
+            limit: 1,
+            has_more: true,
+            next_cursor: 'page-3',
+          });
+        }
+        pageThreeRequests++;
+        return HttpResponse.json({
+          items: [image('upload:three', 1000, 1000)],
+          limit: 1,
+          has_more: false,
+          next_cursor: null,
+        });
+      }),
+    );
+
+    const { client } = renderSheet();
+    expect(await screen.findByText('upload:one.jpg')).toBeTruthy();
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(pageTwoRequests).toBe(1);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(pageTwoRequests).toBe(2));
+    expect(await screen.findByText('upload:two.jpg')).toBeTruthy();
+    expect(await screen.findByText('upload:three.jpg')).toBeTruthy();
+    expect(pageThreeRequests).toBe(1);
     client.clear();
   });
 

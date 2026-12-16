@@ -76,6 +76,7 @@
       media_type: 'image',
     }),
     enabled: tab === 'library',
+    retry: false,
   }));
   let items = $derived(libraryQuery.data?.pages.flatMap((page) => page.items) ?? []);
   let selection = $state<{
@@ -452,7 +453,9 @@
               <div class="col-span-full">
                 <InfiniteScrollSentinel
                   onVisible={() => void libraryQuery.fetchNextPage()}
-                  disabled={!libraryQuery.hasNextPage || libraryQuery.isFetchingNextPage}
+                  disabled={!libraryQuery.hasNextPage ||
+                    libraryQuery.isFetchingNextPage ||
+                    libraryQuery.isFetchNextPageError}
                 />
               </div>
             {/snippet}
