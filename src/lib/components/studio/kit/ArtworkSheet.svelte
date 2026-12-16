@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { createInfiniteQuery, createMutation, useQueryClient } from '@tanstack/svelte-query';
   import type { components } from '$lib/api/types';
   import Sheet from '$lib/components/shared/Sheet.svelte';
@@ -29,7 +29,6 @@
   import { componentSession } from '$lib/utils/sessionTracker';
   import { setAppDirty } from '$lib/services/appDirty';
   import { addToast } from '$lib/stores/toasts';
-  import { toastSaveError } from '$lib/media/save/toastSaveError';
   import SquareCropper from './SquareCropper.svelte';
   import LibraryImageGrid from './LibraryImageGrid.svelte';
   import * as m from '$paraglide/messages';
@@ -42,39 +41,30 @@
     $props();
   const qc = useQueryClient();
   const session = componentSession();
-  function getOwner(): ArtworkOwner {
-    return owner;
-  }
   function closeSheet(): void {
     onclose();
   }
-  const trackSet = createMutation(() =>
-    setTrackArtworkMutationOptions(qc, owner.kind === 'track' ? owner.projectId : owner.projectId),
-  );
+  const trackSet = createMutation(() => setTrackArtworkMutationOptions(qc, owner.projectId));
   const projectSet = createMutation(() => setProjectArtworkMutationOptions(qc, owner.projectId));
-  function makeFlow() {
-    const initialOwner = getOwner();
-    const ownerSnapshot = initialOwner.kind === 'track' ? { ...initialOwner } : { ...initialOwner };
-    return createArtworkFlow({
-      owner: ownerSnapshot,
-      session,
-      mutations: {
-        upload: async (file) => {
-          const uploaded = await uploadMedia(file);
-          invalidateAfterUpload(qc);
-          return uploaded;
-        },
-        setArtwork: (target, assetRef) =>
-          target.kind === 'track'
-            ? trackSet.mutateAsync({ trackId: target.trackId, assetRef })
-            : projectSet.mutateAsync({ assetRef }),
+  const flow = createArtworkFlow({
+    owner: untrack(() => owner),
+    session,
+    mutations: {
+      upload: async (file) => {
+        const uploaded = await uploadMedia(file);
+        invalidateAfterUpload(qc);
+        return uploaded;
       },
-      onDone: closeSheet,
-      onLateDone: () => addToast({ type: 'success', message: m.studio_artwork_saved_toast() }),
-      onLateError: toastSaveError,
-    });
-  }
-  const flow = makeFlow();
+      setArtwork: (target, assetRef) =>
+        target.kind === 'track'
+          ? trackSet.mutateAsync({ trackId: target.trackId, assetRef })
+          : projectSet.mutateAsync({ assetRef }),
+    },
+    onDone: closeSheet,
+    onLateDone: () => addToast({ type: 'success', message: m.studio_artwork_saved_toast() }),
+    onLateError: (error, attemptOwner) =>
+      addToast({ type: 'error', message: artworkError(error, attemptOwner).message }),
+  });
   let tab = $state<Tab>('library');
   let librarySource = $state<LibrarySourceTab>('uploads');
   let libraryQuery = createInfiniteQuery(() => ({
@@ -85,7 +75,6 @@
     enabled: tab === 'library',
   }));
   let items = $derived(libraryQuery.data?.pages.flatMap((page) => page.items) ?? []);
-  let selectedItem = $state<LibraryAssetItem | null>(null);
   let selectedDeviceFile = $state<File | null>(null);
   let bitmap = $state<import('$lib/studio/artworkEncode').ArtworkBitmap | null>(null);
   let crop = $state<SquareCrop | null>(null);
@@ -95,7 +84,7 @@
   let pendingLeave: ResumeNavigation | null = null;
   let originalController: AbortController | null = null;
   let dirty = $derived(
-    flow.state.step === 'crop' ||
+    bitmap !== null ||
       flow.state.step === 'uploading' ||
       flow.state.step === 'saving' ||
       selectedDeviceFile !== null,
@@ -156,7 +145,6 @@
     const controller = new AbortController();
     originalController = controller;
     const loadSession = session.capture();
-    selectedItem = item;
     selectedDeviceFile = null;
     preparationError = '';
     bitmap?.close();
@@ -190,7 +178,6 @@
   }
 
   async function useLibrary(item: LibraryAssetItem): Promise<void> {
-    selectedItem = item;
     preparationError = '';
     try {
       await flow.useExisting(item.asset_ref);
@@ -219,7 +206,6 @@
     if (!file) return;
     const decodeSession = session.capture();
     preparationError = '';
-    selectedItem = null;
     selectedDeviceFile = file;
     bitmap?.close();
     bitmap = null;
@@ -290,8 +276,6 @@
     } catch (error) {
       const mapped = artworkError(error, owner);
       if (mapped.close) onclose();
-      else if (mapped.canCrop && selectedItem && !bitmap) await openLibraryCrop(selectedItem);
-      else if (mapped.canCrop && bitmap) flow.showCrop();
     }
   }
 
@@ -302,13 +286,14 @@
       if (flow.state.error.reason === 'decode_failed') return m.studio_artwork_decode_failed();
     }
     const apiMessage = artworkError(flow.state.error, owner).message;
-    return flow.state.uploadedRef
+    return flow.state.lastAttempt?.uploaded
       ? `${m.studio_artwork_saved_to_library()} ${apiMessage}`
       : apiMessage;
   }
 
   function updateZoomCrop(value: SquareCrop): void {
     crop = value;
+    flow.clearAttempt();
   }
 </script>
 
@@ -316,7 +301,7 @@
   <div class="space-y-5">
     <div class="flex items-center justify-between gap-3">
       <h2 class="font-display text-xl font-semibold">
-        {flow.state.step === 'crop'
+        {flow.state.step === 'crop' || flow.state.origin === 'crop'
           ? m.studio_artwork_crop_title()
           : m.studio_artwork_sheet_title()}
       </h2>
@@ -328,13 +313,13 @@
       >
     </div>
 
-    {#if flow.state.step === 'crop' && bitmap && crop}
+    {#if (flow.state.step === 'crop' || (flow.state.origin === 'crop' && (flow.state.step === 'error' || busy))) && bitmap && crop}
       <SquareCropper
         {bitmap}
         alt={owner.kind === 'track'
           ? m.studio_artwork_track_alt({ title })
           : m.studio_artwork_album_alt({ name: title })}
-        bind:crop
+        {crop}
         oncrop={updateZoomCrop}
       />
       <p class="sr-only">{m.studio_artwork_pan_help()}</p>
@@ -351,11 +336,20 @@
             flow.backToPick();
           }}>{m.common_back()}</button
         >
+        {#if flow.state.step === 'error' && flow.state.error}
+          <p role="alert" class="w-full text-sm text-danger">{mutationErrorMessage()}</p>
+        {/if}
         <button
           class="min-h-11 rounded-lg bg-accent px-4 font-semibold text-bg disabled:opacity-50"
           type="button"
           disabled={busy}
-          onclick={() => void saveCrop()}>{m.common_save()}</button
+          onclick={() =>
+            flow.state.step === 'error' && flow.state.lastAttempt
+              ? void flow.retry().catch(() => undefined)
+              : void saveCrop()}
+          >{flow.state.step === 'error' && flow.state.lastAttempt
+            ? m.studio_artwork_retry()
+            : m.common_save()}</button
         >
       </div>
     {:else}
@@ -415,19 +409,26 @@
             {busy}
             onuse={(item) => void useLibrary(item)}
             oncrop={(item) => void openLibraryCrop(item)}
-          />
-          {#if libraryQuery.isFetchNextPageError}<p class="text-sm text-danger" role="alert">
-              {m.library_load_error()}
-            </p>
-            <button
-              class="min-h-11 rounded-lg border border-border px-4"
-              onclick={() => void libraryQuery.fetchNextPage().catch(() => undefined)}
-              >{m.studio_retry()}</button
-            >{/if}
-          <InfiniteScrollSentinel
-            onVisible={() => void libraryQuery.fetchNextPage()}
-            disabled={!libraryQuery.hasNextPage || libraryQuery.isFetchingNextPage}
-          />
+          >
+            {#snippet footer()}
+              {#if libraryQuery.isFetchNextPageError}
+                <p class="col-span-full text-sm text-danger" role="alert">
+                  {m.library_load_error()}
+                </p>
+                <button
+                  class="col-span-full min-h-11 rounded-lg border border-border px-4"
+                  onclick={() => void libraryQuery.fetchNextPage().catch(() => undefined)}
+                  >{m.studio_retry()}</button
+                >
+              {/if}
+              <div class="col-span-full">
+                <InfiniteScrollSentinel
+                  onVisible={() => void libraryQuery.fetchNextPage()}
+                  disabled={!libraryQuery.hasNextPage || libraryQuery.isFetchingNextPage}
+                />
+              </div>
+            {/snippet}
+          </LibraryImageGrid>
         {/if}
       {:else}
         <label
@@ -448,7 +449,7 @@
       {#if preparationError}<p role="alert" class="text-sm text-danger">{preparationError}</p>{/if}
       {#if flow.state.step === 'error' && flow.state.error}
         <p role="alert" class="text-sm text-danger">{mutationErrorMessage()}</p>
-        {#if flow.state.uploadedRef}
+        {#if flow.state.lastAttempt}
           <button
             class="min-h-11 rounded-lg border border-border px-4"
             type="button"

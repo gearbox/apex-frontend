@@ -21,7 +21,7 @@ export const mcpKeys = {
   connections: () => [...mcpKeys.all, 'connections'] as const,
 };
 
-export const mcpMutationScopes = {
+const mcpMutationScopes = {
   decision: (id: string) => ({ id: `mcp-decision:${id}` }),
   connections: () => ({ id: 'mcp-connections' }),
 };

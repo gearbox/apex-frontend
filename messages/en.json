@@ -341,8 +341,8 @@
   "library_filter_audio": "Audio",
   "library_held_badge": "In use by Studio",
   "library_held_no_expiry": "No expiry while in use",
-  "library_asset_held": "This asset is used by Studio audio, cast references, or storyboard picks ({count}).",
-  "library_bulk_held": "Some selected assets are used by Studio audio, cast references, or storyboard picks ({count}).",
+  "library_asset_held": "This asset is in use in Studio ({count}). Remove it there first.",
+  "library_bulk_held": "Some selected assets are in use in Studio ({count}).",
   "library_filter_all_models": "All models",
   "library_badge_uploaded": "Uploaded",
   "library_badge_generated": "Generated",
@@ -2029,6 +2029,8 @@
   "studio_artwork_change": "Change",
   "studio_artwork_remove": "Remove",
   "studio_artwork_remove_track": "Remove track art",
+  "studio_album_art_remove_title": "Remove album art?",
+  "studio_album_art_remove_message": "Tracks without their own art will have none.",
   "studio_artwork_empty": "No artwork yet",
   "studio_artwork_ready": "Ready for stores",
   "studio_artwork_needs_3000": "SoundCloud size · stores need 3000 px",
@@ -2079,5 +2081,6 @@
   "studio_show_description": "Show more",
   "library_artwork_held": "This image is track or album art in Studio. Change the artwork there first.",
   "studio_project_no_description": "No description yet",
+  "studio_project_add_description": "Add one in Settings",
   "common_back": "Back"
 }

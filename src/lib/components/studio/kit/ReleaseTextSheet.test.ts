@@ -68,7 +68,7 @@ describe('ReleaseTextSheet', () => {
     const bodies: unknown[] = [];
     server.use(
       http.patch(`${BASE}/v1/studio/tracks/t1`, async ({ request }) => {
-        const body = await request.json();
+        const body = (await request.json()) as { caption: string | null; story: string | null };
         bodies.push(body);
         if (bodies.length === 1) {
           startFirst();
@@ -78,8 +78,8 @@ describe('ReleaseTextSheet', () => {
           makeTrack({
             id: 't1',
             library_project_id: 'p',
-            caption: 'First line second',
-            story: 'New story',
+            caption: bodies.length === 1 ? 'Canonical caption' : body.caption,
+            story: bodies.length === 1 ? 'Canonical story' : body.story,
           }),
         );
       }),
@@ -131,6 +131,60 @@ describe('ReleaseTextSheet', () => {
     unmount();
     await waitFor(() => expect(get(appIsDirty)).toBe(false));
     historyGo.mockRestore();
+    client.clear();
+  });
+
+  it('Save is disabled with no change', async () => {
+    const { client } = show();
+    await waitFor(() =>
+      expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(
+        true,
+      ),
+    );
+    client.clear();
+  });
+
+  it('server issues on caption and story render under their fields', async () => {
+    server.use(
+      http.patch(`${BASE}/v1/studio/tracks/t1`, () =>
+        HttpResponse.json(
+          {
+            error: 'document_invalid',
+            message: 'invalid texts',
+            status_code: 422,
+            detail: {
+              issues: [
+                { path: 'caption', code: 'too_long_after_normalization' },
+                { path: 'story', code: 'invalid_character' },
+              ],
+            },
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    const { client } = show();
+    await fireEvent.input(screen.getByLabelText('Caption'), { target: { value: 'New caption' } });
+    await fireEvent.input(screen.getByLabelText('Story'), { target: { value: 'New story' } });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('This value is longer than allowed.')).toBeTruthy();
+    expect(await screen.findByText('Remove unsupported control characters.')).toBeTruthy();
+    expect(screen.getByLabelText('Caption').getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByLabelText('Story').getAttribute('aria-invalid')).toBe('true');
+    client.clear();
+  });
+
+  it('Esc with changes asks to discard', async () => {
+    const { client, unmount } = show();
+    await fireEvent.input(screen.getByLabelText('Caption'), { target: { value: 'Draft' } });
+    await fireEvent.keyDown(screen.getByRole('dialog', { name: 'Edit release texts' }), {
+      key: 'Escape',
+    });
+    expect(
+      await screen.findByRole('dialog', { name: 'Discard release text changes?' }),
+    ).toBeTruthy();
+    unmount();
     client.clear();
   });
 });

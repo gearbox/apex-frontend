@@ -16,7 +16,8 @@ interface ArtworkFlowMutations {
 interface ArtworkFlowState {
   step: ArtworkFlowStep;
   error: unknown;
-  uploadedRef: string | null;
+  origin: 'crop' | 'pick';
+  lastAttempt: { assetRef: string; uploaded: boolean } | null;
   uploadCount: number;
 }
 
@@ -26,11 +27,11 @@ interface ArtworkFlowOptions {
   session: SessionTracker;
   onDone?: (owner: ArtworkOwner) => void;
   onLateDone?: (owner: ArtworkOwner) => void;
-  onLateError?: (error: unknown) => void;
+  onLateError?: (error: unknown, owner: ArtworkOwner) => void;
 }
 
 function snapshotOwner(owner: ArtworkOwner): ArtworkOwner {
-  return owner.kind === 'track' ? { ...owner } : { ...owner };
+  return { ...owner };
 }
 
 /** Owns one sheet's upload → artwork PUT, keeping a successful upload for PUT-only retries. */
@@ -39,7 +40,8 @@ export function createArtworkFlow(options: ArtworkFlowOptions) {
   const state = $state<ArtworkFlowState>({
     step: 'pick',
     error: null,
-    uploadedRef: null,
+    origin: 'pick',
+    lastAttempt: null,
     uploadCount: 0,
   });
 
@@ -47,14 +49,18 @@ export function createArtworkFlow(options: ArtworkFlowOptions) {
     if (state.step === 'uploading' || state.step === 'saving') return;
     const session = options.session.capture();
     state.error = null;
-    state.uploadedRef = null;
+    state.origin =
+      state.step === 'crop' || (state.step === 'error' && state.origin === 'crop')
+        ? 'crop'
+        : 'pick';
+    state.lastAttempt = null;
     try {
       state.step = 'uploading';
       const result = await options.mutations.upload(file);
       state.uploadCount += 1;
       const ref = result.media.asset_ref ?? result.asset_ref;
       if (!ref) throw new Error('upload_missing_asset_ref');
-      state.uploadedRef = ref;
+      state.lastAttempt = { assetRef: ref, uploaded: true };
       state.step = 'saving';
       await options.mutations.setArtwork(owner, ref);
       state.step = 'done';
@@ -63,14 +69,14 @@ export function createArtworkFlow(options: ArtworkFlowOptions) {
     } catch (error) {
       state.error = error;
       state.step = 'error';
-      if (!session.active) options.onLateError?.(error);
+      if (!session.active) options.onLateError?.(error, owner);
       throw error;
     }
   }
 
   async function retry(): Promise<void> {
-    if (!state.uploadedRef || state.step === 'uploading' || state.step === 'saving') return;
-    const ref = state.uploadedRef;
+    if (state.step !== 'error' || !state.lastAttempt) return;
+    const ref = state.lastAttempt.assetRef;
     const session = options.session.capture();
     state.error = null;
     state.step = 'saving';
@@ -82,7 +88,7 @@ export function createArtworkFlow(options: ArtworkFlowOptions) {
     } catch (error) {
       state.error = error;
       state.step = 'error';
-      if (!session.active) options.onLateError?.(error);
+      if (!session.active) options.onLateError?.(error, owner);
       throw error;
     }
   }
@@ -91,6 +97,8 @@ export function createArtworkFlow(options: ArtworkFlowOptions) {
     if (state.step === 'uploading' || state.step === 'saving') return;
     const session = options.session.capture();
     state.error = null;
+    state.origin = 'pick';
+    state.lastAttempt = { assetRef, uploaded: false };
     state.step = 'saving';
     try {
       await options.mutations.setArtwork(owner, assetRef);
@@ -100,21 +108,33 @@ export function createArtworkFlow(options: ArtworkFlowOptions) {
     } catch (error) {
       state.error = error;
       state.step = 'error';
-      if (!session.active) options.onLateError?.(error);
+      if (!session.active) options.onLateError?.(error, owner);
       throw error;
     }
   }
 
   function showCrop(): void {
-    if (state.step !== 'uploading' && state.step !== 'saving') state.step = 'crop';
+    if (state.step !== 'uploading' && state.step !== 'saving') {
+      state.step = 'crop';
+      state.origin = 'crop';
+      state.error = null;
+      state.lastAttempt = null;
+    }
+  }
+
+  function clearAttempt(): void {
+    state.lastAttempt = null;
+    state.error = null;
   }
 
   function backToPick(): void {
     if (state.step !== 'uploading' && state.step !== 'saving') {
       state.step = 'pick';
       state.error = null;
+      state.origin = 'pick';
+      state.lastAttempt = null;
     }
   }
 
-  return { owner, state, save, retry, useExisting, showCrop, backToPick };
+  return { owner, state, save, retry, useExisting, showCrop, backToPick, clearAttempt };
 }

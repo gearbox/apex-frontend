@@ -133,4 +133,34 @@ describe('Studio projects', () => {
     void invalidInputs;
     qc.clear();
   });
+
+  it('merges the library project response instead of the submitted patch', async () => {
+    let requestBody: unknown;
+    server.use(
+      http.patch(`${BASE}/v1/library/projects/p`, async ({ request }) => {
+        requestBody = await request.json();
+        return HttpResponse.json({
+          id: 'p',
+          name: 'Server-normalized name',
+          description: 'Server-normalized description',
+        });
+      }),
+    );
+    const qc = new QueryClient();
+    qc.setQueryData(studioKeys.project('p'), {
+      library_project_id: 'p',
+      name: 'Before',
+      description: 'Before description',
+    });
+    const options = patchStudioLibraryProjectMutationOptions(qc, 'p');
+    const mutation = qc.getMutationCache().build(qc, options);
+    await mutation.execute({ name: 'Requested name', description: 'Requested description' });
+
+    expect(requestBody).toEqual({ name: 'Requested name', description: 'Requested description' });
+    expect(qc.getQueryData(studioKeys.project('p'))).toMatchObject({
+      name: 'Server-normalized name',
+      description: 'Server-normalized description',
+    });
+    qc.clear();
+  });
 });

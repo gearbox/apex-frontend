@@ -170,7 +170,7 @@ it('Save stays disabled for the whole save, even after editing', async () => {
   client.clear();
 });
 
-it('saves description as sent, clears blanks to null, and patches only changed library fields', async () => {
+it('trims descriptions, clears blanks to null, and patches only changed library fields', async () => {
   let libraryName = 'Release';
   let description: string | null = 'Original';
   const libraryPatches: unknown[] = [];
@@ -201,7 +201,7 @@ it('saves description as sent, clears blanks to null, and patches only changed l
   });
   await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() =>
-    expect(libraryPatches).toEqual([{ name: 'Changed', description: '  New copy  ' }]),
+    expect(libraryPatches).toEqual([{ name: 'Changed', description: 'New copy' }]),
   );
   expect((await screen.findByRole('status')).textContent).toContain('Saved.');
 
@@ -209,7 +209,7 @@ it('saves description as sent, clears blanks to null, and patches only changed l
   await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() =>
     expect(libraryPatches).toEqual([
-      { name: 'Changed', description: '  New copy  ' },
+      { name: 'Changed', description: 'New copy' },
       { description: null },
     ]),
   );

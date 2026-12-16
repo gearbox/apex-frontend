@@ -62,6 +62,20 @@ describe('release kit errors', () => {
     ).toMatchObject({ reason, canCrop });
   });
 
+  it('uses the generic eligibility message for an unknown artwork reason', () => {
+    expect(
+      artworkError(apiError('artwork_not_eligible', 422, { reason: 'future_reason' }), {
+        kind: 'track',
+        projectId: 'p',
+        trackId: 't',
+      }),
+    ).toEqual({
+      message: "This image can't be used as artwork.",
+      canCrop: false,
+      close: false,
+    });
+  });
+
   it('routes document_invalid caption and story issues to their fields', () => {
     const mapped = releaseTextApiIssues(
       apiError('document_invalid', 422, {

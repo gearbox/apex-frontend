@@ -15,7 +15,15 @@
   type MediaObject = components['schemas']['MediaObject'];
   let { media, title }: { media: MediaObject; title: string } = $props();
   let preparing = $state(false);
-  let preparedFile = $state<File | null>(null);
+  let preparedFile = $state<{ originalUrl: string; file: File } | null>(null);
+  let currentPreparedFile = $derived(
+    preparedFile?.originalUrl === media.original.url ? preparedFile.file : null,
+  );
+
+  $effect(() => {
+    const originalUrl = media.original.url;
+    if (preparedFile && preparedFile.originalUrl !== originalUrl) preparedFile = null;
+  });
 
   function slug(value: string): string {
     const normalized = value
@@ -28,27 +36,35 @@
   }
 
   async function prepareSoundCloud(): Promise<void> {
-    if (preparing || preparedFile) return;
+    if (preparing || currentPreparedFile) return;
+    const sourceMedia = media;
+    const sourceUrl = sourceMedia.original.url;
     preparing = true;
     try {
-      const cacheKey = protectedOriginalCacheKey(media);
+      const cacheKey = protectedOriginalCacheKey(sourceMedia);
       if (!cacheKey) throw new Error('missing_original');
       const original = await getOrFetchBlob(
         cacheKey,
-        (signal) => fetchOriginalBlob(media, signal),
+        (signal) => fetchOriginalBlob(sourceMedia, signal),
         () => Date.now(),
       );
       const jpeg = await soundcloudJpeg(original, {
-        content_type: media.original.content_type,
-        width: media.original.width,
-        height: media.original.height,
+        content_type: sourceMedia.original.content_type,
+        width: sourceMedia.original.width,
+        height: sourceMedia.original.height,
       });
-      preparedFile = new File([jpeg], `${slug(title)}-soundcloud.jpg`, { type: 'image/jpeg' });
+      if (media.original.url !== sourceUrl) return;
+      preparedFile = {
+        originalUrl: sourceUrl,
+        file: new File([jpeg], `${slug(title)}-soundcloud.jpg`, { type: 'image/jpeg' }),
+      };
     } catch (error) {
-      if (error instanceof ArtworkExportError && error.reason === 'too_large') {
-        addToast({ type: 'error', message: m.studio_artwork_export_too_large() });
-      } else {
-        toastSaveError(error);
+      if (media.original.url === sourceUrl) {
+        if (error instanceof ArtworkExportError && error.reason === 'too_large') {
+          addToast({ type: 'error', message: m.studio_artwork_export_too_large() });
+        } else {
+          toastSaveError(error);
+        }
       }
     } finally {
       preparing = false;
@@ -56,11 +72,12 @@
   }
 
   async function saveSoundCloud(): Promise<void> {
-    if (!preparedFile) return;
+    const file = currentPreparedFile;
+    if (!file) return;
     try {
       const mode = resolveSaveCapabilities()[0];
-      if (mode === 'share') await shareFile(preparedFile);
-      else downloadBlob(preparedFile, preparedFile.name);
+      if (mode === 'share') await shareFile(file);
+      else downloadBlob(file, file.name);
       preparedFile = null;
     } catch (error) {
       toastSaveError(error);
@@ -89,10 +106,10 @@
       class="min-h-11 rounded-lg px-3 text-left text-sm hover:bg-surface-hover disabled:opacity-60"
       type="button"
       disabled={preparing}
-      onclick={() => (preparedFile ? void saveSoundCloud() : void prepareSoundCloud())}
+      onclick={() => (currentPreparedFile ? void saveSoundCloud() : void prepareSoundCloud())}
       >{preparing
         ? m.studio_artwork_preparing()
-        : preparedFile
+        : currentPreparedFile
           ? m.studio_artwork_save_jpeg()
           : m.studio_artwork_download_jpeg()}</button
     >

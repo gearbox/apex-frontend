@@ -85,7 +85,7 @@
     submitted = true;
     const snapshot = {
       name: name.trim(),
-      description: description.trim() ? description : null,
+      description: description.trim() || null,
       profile: {
         release_kind: release,
         artist_id: artist || null,
@@ -140,7 +140,7 @@
   }) {
     return (
       name.trim() === snapshot.name &&
-      (description.trim() ? description : null) === snapshot.description &&
+      (description.trim() || null) === snapshot.description &&
       release === snapshot.profile.release_kind &&
       (artist || null) === snapshot.profile.artist_id &&
       (concept.trim() || null) === snapshot.profile.concept

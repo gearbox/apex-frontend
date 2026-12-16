@@ -36,7 +36,7 @@ describe('library held asset delete messages', () => {
   });
 
   it('uses artwork-specific copy for track and project artwork holders', () => {
-    for (const kind of ['studio.track_artwork', 'studio.project_artwork', 'studio_track_artwork']) {
+    for (const kind of ['studio.track_artwork', 'studio.project_artwork']) {
       expect(
         assetDeleteError(
           new ApiRequestError({
@@ -55,6 +55,19 @@ describe('library held asset delete messages', () => {
           message: 'held',
           status_code: 409,
           detail: { holders: [{ kind: 'studio.track_audio', count: 1 }] },
+        }),
+      ),
+    ).toBe(m.library_asset_held({ count: '1' }));
+  });
+
+  it('uses the generic message for unknown underscore holder kinds', () => {
+    expect(
+      assetDeleteError(
+        new ApiRequestError({
+          error: 'asset_held',
+          message: 'held',
+          status_code: 409,
+          detail: { holders: [{ kind: ['studio_track', 'artwork'].join('_'), count: 1 }] },
         }),
       ),
     ).toBe(m.library_asset_held({ count: '1' }));

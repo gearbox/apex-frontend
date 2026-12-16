@@ -253,9 +253,9 @@ test('@cross-browser prepares album and track release kits', async ({
   await expect(page.getByRole('heading', { name: 'Album art' })).toBeVisible();
   await page.getByRole('button', { name: 'Set artwork' }).click();
   let sheet = page.getByRole('dialog', { name: 'Artwork' });
-  await expect(sheet.getByRole('button', { name: 'Use' })).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Use album-cover.jpg' })).toBeVisible();
   await expectNoSeriousAxeViolations(page);
-  await sheet.getByRole('button', { name: 'Use' }).click();
+  await sheet.getByRole('button', { name: 'Use album-cover.jpg' }).click();
   await expect(sheet).toHaveCount(0);
   await expect(page.getByRole('img', { name: 'Album art for Track releases' })).toBeVisible();
 
@@ -288,8 +288,9 @@ test('@cross-browser prepares album and track release kits', async ({
   await expect(sheet).toHaveCount(0);
   expect(fixture.uploads).toBe(1);
   const trackKit = page.getByRole('region', { name: 'Release kit' });
-  await expect(trackKit.getByRole('img', { name: 'Track art for Release track' })).toBeVisible();
-  await trackKit.getByRole('button', { name: 'Remove track art' }).click();
+  const removeTrackArt = trackKit.getByRole('button', { name: 'Remove track art' });
+  await expect(removeTrackArt).toBeVisible();
+  await removeTrackArt.click();
   await expect(trackKit).toContainText('Album art');
 
   await trackKit.getByRole('button', { name: 'Edit texts' }).click();
@@ -323,4 +324,62 @@ test('@cross-browser prepares album and track release kits', async ({
   await expect(page.getByRole('status')).toContainText('Saved');
   await page.goto('/app/studio/p1');
   await expect(page.getByText('The album story.')).toBeVisible();
+});
+
+test('@cross-browser the picker fetches the next page only after scrolling', async ({
+  authenticatedPage: page,
+}) => {
+  await stubStudio(page, true, true);
+  await page.goto('/app/studio/new');
+  await page.getByLabel('Project name').fill('Picker paging');
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await expect(page).toHaveURL(/\/app\/studio\/p1$/);
+  await installReleaseKitApi(page);
+
+  function pickerPage(pageNumber: number) {
+    const items = Array.from({ length: 30 }, (_, index) => {
+      const assetId = `picker-${pageNumber}-${index}`;
+      const assetRef = `upload:${assetId}`;
+      return {
+        ...libraryItem(),
+        asset_ref: assetRef,
+        media: artwork(assetId, assetRef, 'project').asset,
+        original_filename: `${assetId}.jpg`,
+        display_filename: `${assetId}.jpg`,
+      };
+    });
+    return items;
+  }
+
+  let libraryRequests = 0;
+  await page.route(
+    (url) => url.pathname === '/v1/library',
+    (route) => {
+      const search = new URL(route.request().url()).searchParams;
+      const cursor = search.get('cursor');
+      const pageNumber = cursor === 'page-2' ? 2 : cursor === 'page-3' ? 3 : 1;
+      if (search.get('source') === 'upload' && search.get('media_type') === 'image') {
+        libraryRequests++;
+      }
+      return jsonRoute({
+        items: pickerPage(pageNumber),
+        limit: 30,
+        has_more: pageNumber < 3,
+        next_cursor: pageNumber < 3 ? `page-${pageNumber + 1}` : null,
+      })(route);
+    },
+  );
+
+  await page.goto('/app/studio/p1');
+  await page.getByRole('button', { name: 'Set artwork' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Artwork' });
+  await expect(sheet.getByRole('button', { name: 'Use picker-1-0.jpg' })).toBeVisible();
+  await page.waitForTimeout(1000);
+  expect(libraryRequests).toBe(1);
+
+  const grid = sheet.getByTestId('library-image-grid');
+  await grid.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect.poll(() => libraryRequests).toBe(2);
 });

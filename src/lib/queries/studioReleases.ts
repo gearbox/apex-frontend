@@ -7,10 +7,10 @@ import { studioMutationKeys } from './studioTracks';
 import type { ReleaseForm, TrackRelease } from '$lib/studio/releases';
 import { compareReleases, normalizedRelease } from '$lib/studio/releases';
 
-export type { ReleaseDestination, TrackRelease } from '$lib/studio/releases';
+export type { TrackRelease } from '$lib/studio/releases';
 export type TrackReleaseList = components['schemas']['TrackReleaseList'];
-export type TrackReleaseCreate = components['schemas']['TrackReleaseCreate'];
-export type TrackReleasePatch = components['schemas']['TrackReleasePatch'];
+type TrackReleaseCreate = components['schemas']['TrackReleaseCreate'];
+type TrackReleasePatch = components['schemas']['TrackReleasePatch'];
 
 export function trackReleasesQueryOptions(trackId: string) {
   return {
@@ -27,11 +27,11 @@ export function trackReleasesQueryOptions(trackId: string) {
   };
 }
 
-export function sortReleases(items: readonly TrackRelease[]): TrackRelease[] {
+function sortReleases(items: readonly TrackRelease[]): TrackRelease[] {
   return [...items].sort(compareReleases);
 }
 
-export function upsertRelease(
+function upsertRelease(
   current: TrackReleaseList | undefined,
   release: TrackRelease,
 ): TrackReleaseList {
@@ -41,7 +41,7 @@ export function upsertRelease(
   };
 }
 
-export function removeRelease(
+function removeRelease(
   current: TrackReleaseList | undefined,
   releaseId: string,
 ): TrackReleaseList | undefined {

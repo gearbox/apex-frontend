@@ -20,12 +20,7 @@ function isArtworkHeld(detail: unknown): boolean {
   return holders.some((holder) => {
     if (typeof holder !== 'object' || holder === null) return false;
     const kind = (holder as Record<string, unknown>).kind;
-    return (
-      kind === 'studio.track_artwork' ||
-      kind === 'studio.project_artwork' ||
-      kind === 'studio_track_artwork' ||
-      kind === 'studio_project_artwork'
-    );
+    return kind === 'studio.track_artwork' || kind === 'studio.project_artwork';
   });
 }
 

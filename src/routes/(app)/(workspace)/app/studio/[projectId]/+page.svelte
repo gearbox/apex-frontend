@@ -4,6 +4,7 @@
   import { projectQueryOptions } from '$lib/queries/studioProjects';
   import { artistsQueryOptions } from '$lib/queries/studio';
   import { clearProjectArtworkMutationOptions } from '$lib/queries/studioReleaseKit';
+  import ConfirmDialog from '$lib/components/shared/ConfirmDialog.svelte';
   import TrackColumn from '$lib/components/studio/TrackColumn.svelte';
   import ArtworkCard from '$lib/components/studio/kit/ArtworkCard.svelte';
   import ArtworkSheet from '$lib/components/studio/kit/ArtworkSheet.svelte';
@@ -24,6 +25,7 @@
   let conceptExpanded = $state(false);
   let descriptionExpanded = $state(false);
   let artworkOpen = $state(false);
+  let confirmRemoveArtwork = $state(false);
   let owner = $derived<ArtworkOwner>({ kind: 'project', projectId: id });
 
   $effect(() => {
@@ -41,6 +43,8 @@
       const message = artworkError(error, owner).message;
       addToast({ type: 'error', message });
       if (!captured.active) return;
+    } finally {
+      confirmRemoveArtwork = false;
     }
   }
 </script>
@@ -76,8 +80,9 @@
         artwork={project.data.artwork}
         title={project.data.name}
         canRemove={project.data.artwork !== null}
+        removeDisabled={clearArtwork.isPending}
         onchange={() => (artworkOpen = true)}
-        onremove={() => void removeArtwork()}
+        onremove={() => (confirmRemoveArtwork = true)}
       />
       {#if project.data.description}
         <article class="space-y-2 rounded-xl border border-border p-4">
@@ -105,6 +110,9 @@
       {:else}
         <p class="rounded-xl border border-border p-4 text-sm text-text-muted">
           {m.studio_project_no_description()}
+          <a class="text-accent underline" href={`/app/studio/${id}/settings`}>
+            {m.studio_project_add_description()}
+          </a>
         </p>
       {/if}
     </section>
@@ -131,4 +139,17 @@
       title={project.data.name}
       onclose={() => (artworkOpen = false)}
     />{/key}
+{/if}
+
+{#if confirmRemoveArtwork}
+  <ConfirmDialog
+    title={m.studio_album_art_remove_title()}
+    message={m.studio_album_art_remove_message()}
+    confirmLabel={m.studio_artwork_remove()}
+    cancelLabel={m.common_cancel()}
+    tone="danger"
+    isPending={clearArtwork.isPending}
+    onconfirm={() => void removeArtwork()}
+    oncancel={() => (confirmRemoveArtwork = false)}
+  />
 {/if}

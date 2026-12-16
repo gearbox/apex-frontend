@@ -221,12 +221,14 @@ export function artworkError(error: unknown, owner: ArtworkOwner): ArtworkErrorR
     }
     if (reason === 'too_small')
       return { message: m.studio_artwork_too_small(), reason, canCrop: false, close: false };
-    return {
-      message: m.studio_artwork_dimensions_unknown(),
-      reason: 'dimensions_unknown',
-      canCrop: false,
-      close: false,
-    };
+    if (reason === 'dimensions_unknown')
+      return {
+        message: m.studio_artwork_dimensions_unknown(),
+        reason,
+        canCrop: false,
+        close: false,
+      };
+    return { message: m.studio_artwork_library_ineligible(), canCrop: false, close: false };
   }
   if (apiError.error === 'asset_not_found')
     return { message: m.studio_artwork_asset_missing(), canCrop: false, close: false };

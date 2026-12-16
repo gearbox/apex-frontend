@@ -1,5 +1,5 @@
 import { ARTWORK_MIN_EDGE, ARTWORK_OUTPUT_MAX_EDGE, SOUNDCLOUD_MAX_BYTES } from './artwork';
-import type { ArtworkBitmap, ArtworkCanvas, ArtworkCanvasContext } from './artworkEncode';
+import { ArtworkEncodingError, encodeSquareJpeg, type ArtworkBitmap } from './artworkEncode';
 
 const QUALITY_LADDER = [0.9, 0.82, 0.74, 0.66] as const;
 const SCALE_STEP = 0.8;
@@ -31,31 +31,14 @@ function defaultDecode(blob: Blob): Promise<ImageBitmap> {
 }
 
 function defaultEncode(bitmap: ArtworkBitmap, edge: number, quality: number): Promise<Blob> {
-  const canvas = document.createElement('canvas') as unknown as ArtworkCanvas;
-  canvas.width = edge;
-  canvas.height = edge;
-  const context = canvas.getContext('2d') as ArtworkCanvasContext | null;
-  if (!context) return Promise.reject(new ArtworkExportError('encode_failed'));
-  try {
-    context.fillStyle = '#ffffff';
-    context.fillRect(0, 0, edge, edge);
-    context.drawImage(bitmap, 0, 0, bitmap.width, bitmap.height, 0, 0, edge, edge);
-  } catch {
-    return Promise.reject(new ArtworkExportError('encode_failed'));
-  }
-  return new Promise((resolve, reject) => {
-    try {
-      canvas.toBlob(
-        (blob) => {
-          if (blob?.type === 'image/jpeg') resolve(blob);
-          else reject(new ArtworkExportError('encode_failed'));
-        },
-        'image/jpeg',
-        quality,
-      );
-    } catch {
-      reject(new ArtworkExportError('encode_failed'));
-    }
+  return encodeSquareJpeg(
+    bitmap,
+    { x: 0, y: 0, width: bitmap.width, height: bitmap.height },
+    edge,
+    quality,
+  ).catch((error) => {
+    if (error instanceof ArtworkEncodingError) throw new ArtworkExportError('encode_failed');
+    throw error;
   });
 }
 
@@ -75,11 +58,7 @@ export async function soundcloudJpeg(
   meta: ArtworkExportMeta,
   deps: Partial<ArtworkExportDeps> = {},
 ): Promise<Blob> {
-  if (
-    (meta.content_type === 'image/jpeg' || original.type === 'image/jpeg') &&
-    original.size <= SOUNDCLOUD_MAX_BYTES
-  )
-    return original;
+  if (meta.content_type === 'image/jpeg' && original.size <= SOUNDCLOUD_MAX_BYTES) return original;
 
   const decode = deps.decode ?? defaultDecode;
   const encode = deps.encode ?? defaultEncode;

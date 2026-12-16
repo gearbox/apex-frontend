@@ -6,7 +6,6 @@
   import { artworkError } from '$lib/studio/formErrors';
   import type { ArtworkOwner } from '$lib/studio/artwork';
   import { addToast } from '$lib/stores/toasts';
-  import { componentSession } from '$lib/utils/sessionTracker';
   import ArtworkCard from './ArtworkCard.svelte';
   import ArtworkSheet from './ArtworkSheet.svelte';
   import ReleaseTextSheet from './ReleaseTextSheet.svelte';
@@ -28,21 +27,18 @@
   } = $props();
 
   const qc = useQueryClient();
-  const session = componentSession();
   const owner = $derived<ArtworkOwner>({ kind: 'track', projectId, trackId: track.id });
   const clearArtwork = createMutation(() => clearTrackArtworkMutationOptions(qc, projectId));
   let artworkOpen = $state(false);
   let textOpen = $state(false);
 
   async function removeArtwork(): Promise<void> {
-    const captured = session.capture();
     const submittedTrackId = track.id;
     try {
       await clearArtwork.mutateAsync({ trackId: submittedTrackId });
     } catch (error) {
       const message = artworkError(error, owner).message;
-      if (!captured.active) addToast({ type: 'error', message });
-      else addToast({ type: 'error', message });
+      addToast({ type: 'error', message });
     }
   }
 </script>
@@ -65,6 +61,7 @@
     artwork={track.artwork}
     title={track.title}
     canRemove={track.artwork?.source === 'track'}
+    removeDisabled={clearArtwork.isPending}
     removeLabel={projectHasArtwork ? m.studio_artwork_remove_track() : m.studio_artwork_remove()}
     onchange={() => (artworkOpen = true)}
     onremove={() => void removeArtwork()}
@@ -113,10 +110,10 @@
       title={track.title}
       onclose={() => (artworkOpen = false)}
     />{/key}{/if}
-{#if textOpen}<ReleaseTextSheet
-    {projectId}
-    trackId={track.id}
-    caption={track.caption}
-    story={track.story}
-    onclose={() => (textOpen = false)}
-  />{/if}
+{#if textOpen}{#key `track:${track.id}`}<ReleaseTextSheet
+      {projectId}
+      trackId={track.id}
+      caption={track.caption}
+      story={track.story}
+      onclose={() => (textOpen = false)}
+    />{/key}{/if}

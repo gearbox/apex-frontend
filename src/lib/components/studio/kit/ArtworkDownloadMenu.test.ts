@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import type { components } from '$lib/api/types';
 
 const mocks = vi.hoisted(() => ({
@@ -57,6 +57,13 @@ const media: components['schemas']['MediaObject'] = {
   asset_ref: null,
 };
 
+function changedMedia(): components['schemas']['MediaObject'] {
+  return {
+    ...media,
+    original: { ...media.original, url: '/v1/content/uploads/other-art' },
+  };
+}
+
 describe('ArtworkDownloadMenu', () => {
   it('prepares on the first tap and saves the JPEG only on the second tap', async () => {
     const original = new Blob(['png'], { type: 'image/png' });
@@ -83,5 +90,69 @@ describe('ArtworkDownloadMenu', () => {
     expect(mocks.prewarmMedia).toHaveBeenCalledWith(media);
     await fireEvent.click(original);
     expect(mocks.saveMedia).toHaveBeenCalledWith('download', media, 'Song title');
+  });
+
+  it('an artwork change discards the prepared JPEG', async () => {
+    mocks.protectedOriginalCacheKey.mockReturnValue('key');
+    mocks.getOrFetchBlob.mockResolvedValue(new Blob(['png'], { type: 'image/png' }));
+    mocks.soundcloudJpeg.mockResolvedValue(new Blob(['jpeg'], { type: 'image/jpeg' }));
+    const view = render(ArtworkDownloadMenu, { props: { media, title: 'Song title' } });
+    await fireEvent.click(screen.getByText('Download'));
+    await fireEvent.click(screen.getByRole('button', { name: 'SoundCloud JPEG' }));
+    expect(await screen.findByRole('button', { name: 'Save SoundCloud JPEG' })).toBeTruthy();
+
+    await view.rerender({ media: changedMedia(), title: 'Song title' });
+    expect(screen.getByRole('button', { name: 'SoundCloud JPEG' })).toBeTruthy();
+  });
+
+  it('drops a preparation that finishes after the artwork changed', async () => {
+    let finish!: (blob: Blob) => void;
+    mocks.protectedOriginalCacheKey.mockReturnValue('key');
+    mocks.getOrFetchBlob.mockResolvedValue(new Blob(['png'], { type: 'image/png' }));
+    mocks.soundcloudJpeg.mockReturnValue(
+      new Promise<Blob>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const view = render(ArtworkDownloadMenu, { props: { media, title: 'Song title' } });
+    await fireEvent.click(screen.getByText('Download'));
+    await fireEvent.click(screen.getByRole('button', { name: 'SoundCloud JPEG' }));
+    await waitFor(() => expect(mocks.soundcloudJpeg).toHaveBeenCalledOnce());
+    await view.rerender({ media: changedMedia(), title: 'Song title' });
+    finish(new Blob(['jpeg'], { type: 'image/jpeg' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'SoundCloud JPEG' })).toBeTruthy(),
+    );
+    expect(screen.queryByRole('button', { name: 'Save SoundCloud JPEG' })).toBeNull();
+  });
+
+  it('toasts both too_large and generic export errors', async () => {
+    mocks.protectedOriginalCacheKey.mockReturnValue('key');
+    mocks.getOrFetchBlob.mockResolvedValue(new Blob(['png'], { type: 'image/png' }));
+    const tooLarge = new (await import('$lib/studio/artworkExport')).ArtworkExportError(
+      'too_large',
+    );
+    mocks.soundcloudJpeg.mockRejectedValueOnce(tooLarge);
+    render(ArtworkDownloadMenu, { props: { media, title: 'Song title' } });
+    await fireEvent.click(screen.getByText('Download'));
+    await fireEvent.click(screen.getByRole('button', { name: 'SoundCloud JPEG' }));
+    await waitFor(() =>
+      expect(mocks.addToast).toHaveBeenCalledWith({
+        type: 'error',
+        message: "Couldn't make a JPEG smaller than 2 MB. Try a different image.",
+      }),
+    );
+
+    cleanup();
+    vi.clearAllMocks();
+    mocks.protectedOriginalCacheKey.mockReturnValue('key');
+    mocks.getOrFetchBlob.mockResolvedValue(new Blob(['png'], { type: 'image/png' }));
+    const failure = new Error('encode failed');
+    mocks.soundcloudJpeg.mockRejectedValueOnce(failure);
+    render(ArtworkDownloadMenu, { props: { media, title: 'Song title' } });
+    await fireEvent.click(screen.getByText('Download'));
+    await fireEvent.click(screen.getByRole('button', { name: 'SoundCloud JPEG' }));
+    await waitFor(() => expect(mocks.toastSaveError).toHaveBeenCalledWith(failure));
   });
 });

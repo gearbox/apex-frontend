@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { QueryClient } from '@tanstack/svelte-query';
 import { http, HttpResponse } from 'msw';
 import type { Component } from 'svelte';
@@ -122,6 +122,11 @@ it('shows album artwork and description and renders the server response after re
   );
   expect(screen.getByRole('button', { name: 'Copy description' })).toBeTruthy();
   await fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+  const confirmation = await screen.findByRole('dialog');
+  expect(
+    within(confirmation).getByText('Tracks without their own art will have none.'),
+  ).toBeTruthy();
+  await fireEvent.click(within(confirmation).getByRole('button', { name: 'Remove' }));
   expect(await screen.findByText('No artwork yet')).toBeTruthy();
   client.clear();
 });

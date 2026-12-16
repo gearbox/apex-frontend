@@ -41,10 +41,8 @@
   let initialized = false;
   let discardOpen = $state(false);
   let pendingLeave: ResumeNavigation | null = null;
-  let dirty = $derived(
-    Boolean(releaseTextPatch(baseline, { caption, story }).caption !== undefined) ||
-      releaseTextPatch(baseline, { caption, story }).story !== undefined,
-  );
+  let patchBody = $derived(releaseTextPatch(baseline, { caption, story }));
+  let dirty = $derived(Object.keys(patchBody).length > 0);
   let localIssues = $derived(releaseTextIssues({ caption, story }));
   let apiIssues = $derived(releaseTextApiIssues(patch.error));
   let captionIssues = $derived([
@@ -58,7 +56,6 @@
   let invalid = $derived(
     localIssues.length > 0 || captionIssues.length > 0 || storyIssues.length > 0,
   );
-  let patchBody = $derived(releaseTextPatch(baseline, { caption, story }));
 
   $effect(() => {
     if (initialized) return;
@@ -104,16 +101,16 @@
       caption: normalizeText(caption) || null,
       story: normalizeBlock(story),
     };
-    const body = releaseTextPatch(baseline, { caption, story });
+    const body = { ...patchBody };
     if (invalid || Object.keys(body).length === 0 || patch.isPending) return;
     const captured = session.capture();
     try {
-      await patch.mutateAsync({ trackId: submittedTrackId, patch: body });
+      const track = await patch.mutateAsync({ trackId: submittedTrackId, patch: body });
       if (!captured.active) {
         addToast({ type: 'success', message: m.studio_release_saved_toast() });
         return;
       }
-      baseline = snapshot;
+      baseline = { caption: track.caption, story: track.story };
       if (
         normalizeText(caption) === (snapshot.caption ?? '') &&
         normalizeBlock(story) === snapshot.story

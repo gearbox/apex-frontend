@@ -1,12 +1,12 @@
 import type { McpClient } from '$lib/queries/mcpConnect';
 import { API_BASE_URL } from '$lib/utils/constants';
 
-export interface ClientIdentity {
+interface ClientIdentity {
   title: string;
   verified: boolean;
 }
 
-export interface RedirectLabels {
+interface RedirectLabels {
   web: (host: string) => string;
   loopback: () => string;
   app: (scheme: string) => string;
@@ -47,7 +47,7 @@ export function mcpServerUrl(): string {
   return `${API_BASE_URL.replace(/\/+$/, '')}/mcp`;
 }
 
-export type ConsentQuery =
+type ConsentQuery =
   | { kind: 'request'; id: string }
   | {
       kind: 'error';

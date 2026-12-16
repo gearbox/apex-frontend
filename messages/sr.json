@@ -341,8 +341,8 @@
   "library_filter_audio": "Audio",
   "library_held_badge": "Koristi se u aplikaciji Studio",
   "library_held_no_expiry": "Ne ističe dok se koristi",
-  "library_asset_held": "Ovaj fajl koriste Studio audio, reference glumaca ili kadrovi scenarija ({count}).",
-  "library_bulk_held": "Neke izabrane fajlove koriste Studio audio, reference glumaca ili kadrovi scenarija ({count}).",
+  "library_asset_held": "Ovaj fajl se koristi u aplikaciji Studio ({count}). Prvo ga uklonite tamo.",
+  "library_bulk_held": "Neki izabrani fajlovi koriste se u aplikaciji Studio ({count}).",
   "library_filter_all_models": "Svi modeli",
   "library_badge_uploaded": "Otpremljeno",
   "library_badge_generated": "Kreirano",
@@ -2029,6 +2029,8 @@
   "studio_artwork_change": "Promeni",
   "studio_artwork_remove": "Ukloni",
   "studio_artwork_remove_track": "Ukloni omot numere",
+  "studio_album_art_remove_title": "Ukloniti omot albuma?",
+  "studio_album_art_remove_message": "Numere bez sopstvenog omota neće imati omot.",
   "studio_artwork_empty": "Još nema omota",
   "studio_artwork_ready": "Spremno za prodavnice",
   "studio_artwork_needs_3000": "Veličina za SoundCloud · prodavnicama treba 3000 px",
@@ -2079,5 +2081,6 @@
   "studio_show_description": "Prikaži više",
   "library_artwork_held": "Ova slika se koristi kao omot numere ili albuma u Studio. Prvo promenite omot tamo.",
   "studio_project_no_description": "Još nema opisa",
+  "studio_project_add_description": "Dodajte opis u podešavanjima",
   "common_back": "Nazad"
 }

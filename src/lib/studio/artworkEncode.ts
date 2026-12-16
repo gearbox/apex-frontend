@@ -59,6 +59,10 @@ interface ArtworkEncodeDeps {
   createCanvas: () => ArtworkCanvas;
 }
 
+const browserEncodeDeps: ArtworkEncodeDeps = {
+  createCanvas: () => document.createElement('canvas'),
+};
+
 function canvasToJpeg(canvas: ArtworkCanvas, quality: number): Promise<Blob> {
   return new Promise((resolve, reject) => {
     try {
@@ -79,12 +83,13 @@ function canvasToJpeg(canvas: ArtworkCanvas, quality: number): Promise<Blob> {
   });
 }
 
-export async function encodeArtwork(
+export async function encodeSquareJpeg(
   bitmap: ArtworkBitmap,
   rect: SourceRect,
-  deps: ArtworkEncodeDeps = { createCanvas: () => document.createElement('canvas') },
+  edge: number,
+  quality: number,
+  deps: ArtworkEncodeDeps = browserEncodeDeps,
 ): Promise<Blob> {
-  const edge = Math.min(rect.width, rect.height, ARTWORK_OUTPUT_MAX_EDGE);
   if (!Number.isFinite(edge) || edge < 1) throw new ArtworkEncodingError('encode_failed');
   const canvas = deps.createCanvas();
   canvas.width = edge;
@@ -95,11 +100,20 @@ export async function encodeArtwork(
     context.fillStyle = '#ffffff';
     context.fillRect(0, 0, edge, edge);
     context.drawImage(bitmap, rect.x, rect.y, rect.width, rect.height, 0, 0, edge, edge);
-    return await canvasToJpeg(canvas, 0.92);
+    return await canvasToJpeg(canvas, quality);
   } catch (error) {
     if (error instanceof ArtworkEncodingError) throw error;
     throw new ArtworkEncodingError('encode_failed', { cause: error });
   }
+}
+
+export function encodeArtwork(
+  bitmap: ArtworkBitmap,
+  rect: SourceRect,
+  deps: ArtworkEncodeDeps = browserEncodeDeps,
+): Promise<Blob> {
+  const edge = Math.min(rect.width, rect.height, ARTWORK_OUTPUT_MAX_EDGE);
+  return encodeSquareJpeg(bitmap, rect, edge, 0.92, deps);
 }
 
 export function artworkFilename(blob: Blob, edge: number): File {

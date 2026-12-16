@@ -115,13 +115,13 @@ export function patchStudioLibraryProjectMutationOptions(qc: QueryClient, projec
       if (error) throw new ApiRequestError(parseApiError(error, response.status));
       return data as LibraryProject;
     },
-    onSuccess: (_data: LibraryProject, patch: LibraryProjectPatch) => {
+    onSuccess: (data: LibraryProject) => {
       qc.setQueryData<Profile>(studioKeys.project(projectId), (old) =>
         old
           ? {
               ...old,
-              ...(patch.name !== undefined ? { name: patch.name } : {}),
-              ...(patch.description !== undefined ? { description: patch.description } : {}),
+              name: data.name,
+              description: data.description ?? null,
             }
           : old,
       );

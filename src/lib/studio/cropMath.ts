@@ -27,7 +27,7 @@ export function initialCrop(width: number, height: number): SquareCrop {
   return { x: (width - size) / 2, y: (height - size) / 2, size };
 }
 
-export function clampCrop(crop: SquareCrop, width: number, height: number): SquareCrop {
+function clampCrop(crop: SquareCrop, width: number, height: number): SquareCrop {
   const w = validDimension(width);
   const h = validDimension(height);
   const size = Math.min(Math.max(0, crop.size), w, h);

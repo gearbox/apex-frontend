@@ -341,8 +341,8 @@
   "library_filter_audio": "Аудио",
   "library_held_badge": "Используется в Studio",
   "library_held_no_expiry": "Не истекает, пока используется",
-  "library_asset_held": "Этот файл используется аудио Studio, ссылками на актёров или кадрами раскадровки ({count}).",
-  "library_bulk_held": "Некоторые выбранные файлы используются аудио Studio, ссылками на актёров или кадрами раскадровки ({count}).",
+  "library_asset_held": "Этот файл используется в Studio ({count}). Сначала удалите его там.",
+  "library_bulk_held": "Некоторые выбранные файлы используются в Studio ({count}).",
   "library_filter_all_models": "Все модели",
   "library_badge_uploaded": "Загружено",
   "library_badge_generated": "Создано",
@@ -2029,6 +2029,8 @@
   "studio_artwork_change": "Изменить",
   "studio_artwork_remove": "Удалить",
   "studio_artwork_remove_track": "Удалить обложку трека",
+  "studio_album_art_remove_title": "Удалить обложку альбома?",
+  "studio_album_art_remove_message": "У треков без собственной обложки обложки не будет.",
   "studio_artwork_empty": "Обложки пока нет",
   "studio_artwork_ready": "Готово для площадок",
   "studio_artwork_needs_3000": "Размер для SoundCloud · площадкам нужно 3000 px",
@@ -2079,5 +2081,6 @@
   "studio_show_description": "Показать ещё",
   "library_artwork_held": "Это изображение используется как обложка трека или альбома в Studio. Сначала измените обложку там.",
   "studio_project_no_description": "Описания пока нет",
+  "studio_project_add_description": "Добавьте его в настройках",
   "common_back": "Назад"
 }

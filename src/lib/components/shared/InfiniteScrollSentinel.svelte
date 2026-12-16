@@ -31,4 +31,4 @@
   });
 </script>
 
-<div bind:this={sentinel} class="h-1 w-full"></div>
+<div bind:this={sentinel} class="h-1 w-full" data-testid="infinite-scroll-sentinel"></div>

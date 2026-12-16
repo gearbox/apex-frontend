@@ -16,6 +16,24 @@ describe('SoundCloud JPEG export', () => {
     expect(decode).not.toHaveBeenCalled();
   });
 
+  it('re-encodes a JPEG Blob when the server content type is PNG', async () => {
+    const original = new Blob(['jpeg'], { type: 'image/jpeg' });
+    const image = bitmap(1000);
+    const decode = vi.fn().mockResolvedValue(image);
+    const encode = vi.fn().mockResolvedValue(new Blob(['jpeg'], { type: 'image/jpeg' }));
+
+    const result = await soundcloudJpeg(
+      original,
+      { content_type: 'image/png', width: 1000, height: 1000 },
+      { decode, encode },
+    );
+
+    expect(result).not.toBe(original);
+    expect(decode).toHaveBeenCalledWith(original);
+    expect(encode).toHaveBeenCalledOnce();
+    expect(image.close).toHaveBeenCalledOnce();
+  });
+
   it('tries the quality ladder before shrinking the edge and never below 800', async () => {
     const calls: Array<[number, number]> = [];
     const image = bitmap(2000);
