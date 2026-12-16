@@ -1,7 +1,7 @@
 # Frontend Contract — Media Project Studio (S1-P1 / S1-P1b / S1-P2a / S1-P2b / S1-P2c / S1-P3 / S2a / S3a / Suno link / S2b / S4a / S4b: Studio Foundation, Suno import, Planner and lyrics runs, Artist memories, Artist chat, Cast, Track audio, Timelines, Suno link, Suno generation, Storyboards, Shots and takes)
 
 > **Audience:** `gearbox/apex-frontend` (artists, studio projects, track editor, version history, Suno export and import).
-> **Backend source:** branches `feat/studio-foundation` (migration `055_studio_foundation`), `feat/studio-suno-import` (migration `056_studio_plan_schema_v2`, plan **schema v2**) `feat/studio-planner-runs` (migration `057_studio_runs`), `feat/studio-lyrics-runs` (migration `058_studio_run_inputs`), `feat/studio-artist-memories` (migration `059_studio_artist_memories`) and `feat/studio-artist-chat` (migration `060_studio_artist_chat`) and `feat/studio-cast` (migration `061_studio_cast_asset_holds`) and `feat/studio-track-audio` (migration `062_studio_track_audio`) and `feat/studio-timelines` (migration `063_studio_audio_timelines`) and `feat/studio-suno-link` (migration `064_suno_link`, §17) and `feat/studio-suno-generation` (migration `065_suno_generation`, §18), storyboards (migration `066_studio_storyboards`, §19) and `feat/studio-shot-takes` (migration `068_studio_shot_takes`, §20).
+> **Backend source:** branches `feat/studio-foundation` (migration `055_studio_foundation`), `feat/studio-suno-import` (migration `056_studio_plan_schema_v2`, plan **schema v2**) `feat/studio-planner-runs` (migration `057_studio_runs`), `feat/studio-lyrics-runs` (migration `058_studio_run_inputs`), `feat/studio-artist-memories` (migration `059_studio_artist_memories`) and `feat/studio-artist-chat` (migration `060_studio_artist_chat`) and `feat/studio-cast` (migration `061_studio_cast_asset_holds`) and `feat/studio-track-audio` (migration `062_studio_track_audio`) and `feat/studio-timelines` (migration `063_studio_audio_timelines`) and `feat/studio-suno-link` (migration `064_suno_link`, §17) and `feat/studio-suno-generation` (migration `065_suno_generation`, §18), `feat/studio-suno-mcp-creation` (no migration), storyboards (migration `066_studio_storyboards`, §19) and `feat/studio-shot-takes` (migration `068_studio_shot_takes`, §20).
 > **Authority:** `gen:api` (OpenAPI `schema.json`) is authoritative for **types**. This document is authoritative for **semantics**: limits, normalization, error codes, idempotency, the "current pair" rules and what the Suno export does and does not contain.
 > **Scope of this phase:** artists, a studio profile on a library project, tracks, versioned Plan / Lyrics documents, a deterministic Suno export and its inverse, a deterministic Suno-text import (§10). and — behind a separate switch — LLM **planner runs** that draft a plan, write lyrics or revise them (§11), grounded in an artist's **memories** (§12) — and, behind its own switch, an **artist chat** (§13): "interview your artist", whose answers you can turn into new memories. and a **cast** (§14): people and characters with labelled reference images that the library keeps for as long as they are used. and **track audio** (§15): your own finished tracks, uploaded as audio files and attached to a track as numbered versions, and **timelines** (§16): where each section and lyric line happens in an audio version, with LRC / SRT lyric files; and, behind its own switch, the **Suno link** (§17): a user's own Suno account, whose songs import into tracks with their lyrics, style and Suno's word timing — and, behind one more switch, **Suno generation** (§18): songs made from a track's plan and lyrics on the user's own Suno credits. **No audio generation on Apex's own account and no fan channels** — those arrive in later phases and will extend, not break, this contract.
 
@@ -250,6 +250,8 @@ All paths are under `/v1/studio`; all need a bearer token and answer `404` when 
 | PUT | `/tracks/{id}/current` | 200 `Track` | body `{plan_version_id?, lyrics_version_id?, audio_version_id?}` — see §5 and §15 |
 | GET / POST | `/tracks/{id}/audio` | 200 page of `TrackAudio` / **201** `TrackAudio` | the track's audio versions, newest first / attach an uploaded audio file — see §15 |
 | GET / PATCH / DELETE | `/audio/{id}` | 200 / 200 / 204 | see §15; deleting an audio version deletes its timelines (§16) |
+| GET / POST | `/tracks/{id}/releases` | 200 `TrackReleaseList` / **201** `TrackRelease` | list or record the track's release destinations — see §20 |
+| GET / PATCH / DELETE | `/releases/{id}` | 200 / 200 / 204 | read, edit, or delete a track release — see §20 |
 | GET / POST | `/audio/{id}/timelines` | 200 page of `TimelineSummary` / **201** created / **200** replay (`Timeline`) | see §16 |
 | GET / DELETE | `/timelines/{id}` | 200 `Timeline` / 204 | see §16 |
 | PUT | `/audio/{id}/current-timeline` | 200 `TrackAudio` | body `{timeline_id}` (`null` clears), §16 |
@@ -2264,3 +2266,125 @@ Delivery is lossy: refetch `GET …/shots` on connect and when in doubt. What ha
 - An edited shot's old takes stay visible as **stale** — offer them, marked, rather than hiding paid work; "Render missing" re-renders only the shots whose picture changed.
 - A `queued` take with a growing wait is throttled, not stuck: show it as waiting. A `failed` take never charged the user.
 - The "AI" button submits a `shot_prompt` run (§11), shows `result_text` for the user to accept, and sends it as the take's prompt with `prompt_source: "ai"`.
+
+## 21. Track releases (M3)
+
+A release records where one track was published, with an optional link to the exact audio version that went out. Releases belong to tracks, not projects or albums. They never trigger an integration. At most 50 release records may be stored per track.
+
+### Endpoints and order
+
+| Method | Path | Result |
+|---|---|---|
+| `POST` | `/v1/studio/tracks/{track_id}/releases` | **201** `TrackReleaseOut` |
+| `GET` | `/v1/studio/tracks/{track_id}/releases` | `200` `{items: TrackReleaseOut[]}` (up to 50) |
+| `GET` | `/v1/studio/releases/{id}` | `200` `TrackReleaseOut` |
+| `PATCH` | `/v1/studio/releases/{id}` | `200` `TrackReleaseOut` |
+| `DELETE` | `/v1/studio/releases/{id}` | `204` |
+
+REST lists and MCP catalog results use `released_on DESC NULLS LAST, created_at DESC, id DESC`. Track and release ids are owner and product scoped; a missing or foreign release is `404 release_not_found`, while a missing or foreign track is `404 not_found`.
+
+`TrackReleaseOut` contains `id`, `track_id`, `destination`, `label`, `url`, `released_on`, `audio`, `external_id`, `note`, `created_at`, and `updated_at`. The nested `audio` is `{id, version_number, label}` or `null`. `external_id` is read-only and reserved for future integrations.
+
+`destination` is one of `soundcloud`, `bandcamp`, `youtube`, `tiktok`, `suno`, `spotify`, `apple_music`, `other`, or `offline`. `label` is trimmed and must be 1–80 characters when present; it is required for `other` and `offline`. `url` is trimmed, at most 2,048 characters, and must be an HTTPS URL with a host, no userinfo, and no fragment. Its path and query are stored as supplied; no destination-specific host rules apply. `offline` requires `url: null`; every other destination requires a URL. `note` is at most 1,000 characters. `released_on` may be null, or from 1950-01-01 through 366 days from today.
+
+`PATCH` is tri-state: an omitted field is unchanged, and `null` clears nullable fields. Rules are checked against the merged release, so switching to `offline` while a URL is stored requires `url: null` in the same patch. `external_id` is rejected in create and patch bodies as an unknown field.
+
+### Audio versions
+
+An optional `audio_version_id` must belong to this same track (`422 audio_version_not_on_track`, including an unknown or foreign audio id). Deleting an audio version named by a release returns `409 audio_version_is_released`. Clear the release's `audio_version_id` with `PATCH {"audio_version_id": null}` or delete the release before deleting that audio version. Deleting a track, project, or account removes its releases with the track cascade.
+
+### Release errors
+
+| Status | `error` | When |
+|---|---|---|
+| `404` | `not_found` | The track is unknown or belongs to another user or product. |
+| `404` | `release_not_found` | The release is unknown or belongs to another user or product. |
+| `409` | `release_limit_reached` | The track already has 50 releases; `detail.limit` is 50. |
+| `409` | `release_already_exists` | The same track, destination, and non-null URL already exist. |
+| `409` | `audio_version_is_released` | Deleting an audio version still named by a release. |
+| `422` | `release_url_invalid` | The URL is not a valid HTTPS URL or exceeds 2,048 characters. |
+| `422` | `release_invalid` | A field or merged field combination is invalid; `detail.field` identifies the field. |
+| `422` | `audio_version_not_on_track` | The selected audio version does not belong to this track. |
+
+## 22. Release kit (S5a)
+
+The release kit keeps two promotion texts and optional square artwork next to a track's audio. It
+is a manual, free feature: there are no AI drafts, generated artwork or release snapshots.
+
+### Text fields
+
+`TrackOut` and `TrackDetail` include nullable `caption` and `story`. `ProjectProfileOut` includes
+the library project's nullable `description`.
+
+| Field | Normalization | Limit | Clearing |
+|---|---|---:|---|
+| `caption` | NFC, trim and collapse whitespace to one line | 140 characters | `null` or blank |
+| `story` | NFC, CRLF/CR to LF, trim; preserve line breaks and inner whitespace | 4,000 characters | `null` or blank |
+| project `description` | Stored as sent | 4,000 characters | `null` |
+
+`PATCH /v1/studio/tracks/{track_id}` is tri-state for `title`, `caption` and `story`: omitted
+fields stay unchanged, `null` clears nullable fields. Caption and story length is checked again
+after normalization, so an NFC expansion past the limit is `422 document_invalid` with
+`too_long_after_normalization`; a string containing U+0000 is `invalid_character`. Library
+project create and patch reject descriptions over 4,000 characters with request validation.
+
+### Artwork
+
+`TrackOut`, `TrackDetail` and `ProjectProfileOut` include `artwork`, either `null` or
+`{source, asset, distribution_ready}`. `asset` is the library `MediaObject`, including its
+thumbnail variants. `source` is `track` when the track has artwork and `project` when it uses the
+album's artwork. Track artwork takes precedence; clearing it immediately resolves the album
+fallback. A project profile's artwork always has source `project`.
+
+Artwork accepts a caller-owned library image whose content type is JPEG or PNG, stored dimensions
+are known and exactly square, and each edge is at least 800 pixels. `distribution_ready` is false
+below 3,000 pixels and true at or above that edge.
+
+| `artwork_not_eligible` reason | Meaning |
+|---|---|
+| `format_not_accepted` | The image is not JPEG or PNG. |
+| `dimensions_unknown` | Width or height is missing. |
+| `not_square` | Width and height differ. |
+| `too_small` | The square edge is below 800 pixels. |
+
+The library checks ownership, derivative status, media kind and generation-job availability first.
+Those retain their existing errors: `404 asset_not_found` or `422 asset_not_eligible` with the
+library reason. Artwork-specific failures are `422 artwork_not_eligible` with `detail` containing
+`reason`, `width`, `height`, `content_type` and the typed `asset` ref.
+
+| Method | Path | Result |
+|---|---|---|
+| `PUT` | `/v1/studio/tracks/{track_id}/artwork` | `200 TrackOut` |
+| `DELETE` | `/v1/studio/tracks/{track_id}/artwork` | `200 TrackOut`, idempotent; returns the project fallback if present |
+| `PUT` | `/v1/studio/projects/{project_id}/artwork` | `200 ProjectProfileOut` |
+| `DELETE` | `/v1/studio/projects/{project_id}/artwork` | `200 ProjectProfileOut`, idempotent |
+
+The Studio profile `PUT /v1/studio/projects/{project_id}` only replaces profile fields; it never
+changes the artwork pointer. A held artwork cannot be deleted from the library:
+`DELETE /v1/library/assets/{asset_ref}` returns `409 asset_held` with its holder kind, either
+`studio.track_artwork` or `studio.project_artwork`.
+
+There is no server-side crop, resize or export. The client crops and exports a JPEG no larger than
+2 MB before upload; the server stores and serves the original library image.
+
+### Use Suno's cover
+
+For an audio version imported from Suno, the client can fetch that song's cover into the user's
+library and set it as the track's artwork. Each request fetches and stores a new upload; there is no
+de-duplication. Cover imports count toward `SUNO_IMPORTS_PER_USER_PER_HOUR` alongside song imports.
+
+| Method | Path | Body | Result |
+|---|---|---|---|
+| `POST` | `/v1/studio/audio/{audio_id}/artwork/imports/suno` | `{}` | `200 TrackOut` |
+
+The audio version must be owned by the caller and have come from Suno. If the song has no cover,
+the route returns `422 suno_cover_unavailable`. A fetched image is stored before artwork validation
+in a separate transaction. If it fails the artwork rules, the response is `422
+artwork_not_eligible`; the image stays in the library and `detail.asset` identifies it so the
+client can offer to crop it. Other artwork errors retain their existing statuses: `404
+audio_version_not_found` or `asset_not_found`, `409 audio_not_from_suno`, `422 asset_not_eligible`,
+and `429 suno_import_limit`. Downloaded-cover refusals use the storage upload errors: `413
+file_too_large` when the image exceeds the megapixel budget, `400 validation_error` when it is not a
+decodable image, and `503 service_unavailable` when media processing is unavailable. Suno and
+storage failures retain the declared `502 upstream_error` or `503 suno_unavailable` /
+`service_unavailable` responses.
