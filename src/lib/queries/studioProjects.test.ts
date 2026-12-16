@@ -6,7 +6,7 @@ import { MOCK_BASE_URL as BASE } from '../../mocks/config';
 import {
   createStudioProjectMutationOptions,
   disableStudioProjectMutationOptions,
-  renameStudioProjectMutationOptions,
+  patchStudioLibraryProjectMutationOptions,
   StudioProjectSetupError,
   updateProjectProfileMutationOptions,
 } from './studioProjects';
@@ -100,7 +100,7 @@ describe('Studio projects', () => {
       }),
     );
     const qc = new QueryClient();
-    const options = renameStudioProjectMutationOptions(qc, 'p');
+    const options = patchStudioLibraryProjectMutationOptions(qc, 'p');
     expect(options.scope?.id).toBe('studio.project.p');
     expect(updateProjectProfileMutationOptions(qc, 'p').scope?.id).toBe('studio.project.p');
     expect(disableStudioProjectMutationOptions(qc, 'p').scope?.id).toBe('studio.project.p');
@@ -118,7 +118,7 @@ describe('Studio projects', () => {
 
   it('project mutation inputs cannot override the project id captured by each factory', () => {
     const qc = new QueryClient();
-    const rename = renameStudioProjectMutationOptions(qc, 'p');
+    const rename = patchStudioLibraryProjectMutationOptions(qc, 'p');
     const update = updateProjectProfileMutationOptions(qc, 'p');
     const disable = disableStudioProjectMutationOptions(qc, 'p');
 
@@ -131,6 +131,36 @@ describe('Studio projects', () => {
       void disable.mutationFn('other');
     };
     void invalidInputs;
+    qc.clear();
+  });
+
+  it('merges the library project response instead of the submitted patch', async () => {
+    let requestBody: unknown;
+    server.use(
+      http.patch(`${BASE}/v1/library/projects/p`, async ({ request }) => {
+        requestBody = await request.json();
+        return HttpResponse.json({
+          id: 'p',
+          name: 'Server-normalized name',
+          description: 'Server-normalized description',
+        });
+      }),
+    );
+    const qc = new QueryClient();
+    qc.setQueryData(studioKeys.project('p'), {
+      library_project_id: 'p',
+      name: 'Before',
+      description: 'Before description',
+    });
+    const options = patchStudioLibraryProjectMutationOptions(qc, 'p');
+    const mutation = qc.getMutationCache().build(qc, options);
+    await mutation.execute({ name: 'Requested name', description: 'Requested description' });
+
+    expect(requestBody).toEqual({ name: 'Requested name', description: 'Requested description' });
+    expect(qc.getQueryData(studioKeys.project('p'))).toMatchObject({
+      name: 'Server-normalized name',
+      description: 'Server-normalized description',
+    });
     qc.clear();
   });
 });

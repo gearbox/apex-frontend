@@ -29,7 +29,7 @@ test(
     await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1$/);
     await page.getByRole('link', { name: 'Back to project' }).click();
     await expect(page).toHaveURL(/\/app\/studio\/p1$/);
-    await page.getByRole('link', { name: 'Settings' }).click();
+    await page.getByRole('link', { name: /^Settings$/ }).click();
     await expect(page).toHaveURL(/\/app\/studio\/p1\/settings$/);
     await page.getByRole('link', { name: 'Back to project' }).click();
     await expect(page).toHaveURL(/\/app\/studio\/p1$/);

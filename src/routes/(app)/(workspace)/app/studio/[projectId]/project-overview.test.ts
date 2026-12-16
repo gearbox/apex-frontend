@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { QueryClient } from '@tanstack/svelte-query';
 import { http, HttpResponse } from 'msw';
 import type { Component } from 'svelte';
@@ -71,5 +71,62 @@ it('mobile shows one h1 and the project details', async () => {
   expect(screen.getByRole('button', { name: 'Show less' }).getAttribute('aria-expanded')).toBe(
     'true',
   );
+  client.clear();
+});
+
+it('shows album artwork and description and renders the server response after remove', async () => {
+  const artwork = {
+    source: 'project' as const,
+    distribution_ready: true,
+    asset: {
+      media_type: 'image' as const,
+      original: {
+        url: '/v1/content/uploads/album.jpg',
+        width: 3000,
+        height: 3000,
+        content_type: 'image/jpeg',
+        size_bytes: 200_000,
+      },
+      variants: [
+        { label: 'md', width: 512, height: 512, url: '/v1/content/uploads/album-md.webp' },
+      ],
+      asset_ref: null,
+    },
+  };
+  let profile = makeProjectProfile({
+    library_project_id: 'p',
+    name: 'Summer album',
+    artwork,
+    description: 'A short release story.\nMade over the summer.',
+  });
+  server.use(
+    http.get(`${BASE}/v1/studio/projects/p`, () => HttpResponse.json(profile)),
+    http.get(`${BASE}/v1/studio/artists`, () =>
+      HttpResponse.json({ items: [], limit: 50, has_more: false, next_cursor: null }),
+    ),
+    http.get(`${BASE}/v1/studio/projects/p/tracks`, () => HttpResponse.json([])),
+    http.delete(`${BASE}/v1/studio/projects/p/artwork`, () => {
+      profile = { ...profile, artwork: null };
+      return HttpResponse.json(profile);
+    }),
+  );
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  render(QueryHarness, {
+    props: { component: Harness as Component<object>, componentProps: {}, client },
+  });
+  expect(await screen.findByText('Ready for stores')).toBeTruthy();
+  expect(screen.getByText(/A short release story/).textContent).toBe(
+    'A short release story.\nMade over the summer.',
+  );
+  expect(screen.getByRole('button', { name: 'Copy description' })).toBeTruthy();
+  await fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+  const confirmation = await screen.findByRole('dialog');
+  expect(
+    within(confirmation).getByText('Tracks without their own art will have none.'),
+  ).toBeTruthy();
+  await fireEvent.click(within(confirmation).getByRole('button', { name: 'Remove' }));
+  expect(await screen.findByText('No artwork yet')).toBeTruthy();
   client.clear();
 });

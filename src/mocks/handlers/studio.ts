@@ -27,7 +27,15 @@ import { MOCK_BASE_URL as BASE } from '../config';
 import { sectionDisplayName } from '$lib/studio/sections';
 import { optionsFromPlan, toWirePlanOptions } from '$lib/studio/sunoOptions';
 import { compareReleases, type TrackRelease } from '$lib/studio/releases';
+import { normalizeBlock, normalizeText } from '$lib/studio/normalize';
+import { codePointLength } from '$lib/studio/text';
+import { STUDIO_LIMITS } from '$lib/studio/limits';
 import { getMockChat, getMockMemoryDraft } from './chat';
+import {
+  getMockLibraryAsset,
+  setMockLibraryAssetHeld,
+  setMockLibraryAssetHolders,
+} from '../fixtures/libraryAssets';
 
 type ArtistCreate = components['schemas']['ArtistCreate'];
 type ArtistPatch = components['schemas']['ArtistPatch'];
@@ -62,6 +70,9 @@ let nextArtistId = 1;
 let nextMemoryId = 1;
 let profiles: MockProjectProfile[] = [];
 let tracks: MockTrack[] = [];
+let trackArtwork = new Map<string, string>();
+let projectArtwork = new Map<string, string>();
+let lastArtworkRefs = new Set<string>();
 let libraryNames = new Map<string, string>();
 let nextTrackId = 1;
 let versions: MockVersion[] = [];
@@ -171,10 +182,16 @@ export function advanceSunoGeneration(
   storeSunoGeneration(updated);
   return updated;
 }
-export function setStudioMockLibraryName(id: string, name: string): void {
+export function setStudioMockLibraryName(
+  id: string,
+  name: string,
+  description?: string | null,
+): void {
   libraryNames.set(id, name);
   profiles = profiles.map((profile) =>
-    profile.library_project_id === id ? { ...profile, name } : profile,
+    profile.library_project_id === id
+      ? { ...profile, name, ...(description !== undefined ? { description } : {}) }
+      : profile,
   );
 }
 
@@ -187,12 +204,16 @@ export function removeStudioMockProject(projectId: string): void {
 }
 
 export function resetStudioMockStore(): void {
+  for (const ref of lastArtworkRefs) setMockLibraryAssetHeld(ref, false);
   artists = [];
   memories = [];
   nextArtistId = 1;
   nextMemoryId = 1;
   profiles = [];
   tracks = [];
+  trackArtwork = new Map();
+  projectArtwork = new Map();
+  lastArtworkRefs = new Set();
   libraryNames = new Map();
   nextTrackId = 1;
   versions = [];
@@ -209,6 +230,97 @@ export function resetStudioMockStore(): void {
   nextSunoSongId = 1;
   autoAdvanceSunoGenerations = import.meta.env.DEV;
   nextAudioVersionByTrack = new Map();
+}
+
+function syncArtworkHolds(): void {
+  const current = new Map<string, Map<'studio.track_artwork' | 'studio.project_artwork', number>>();
+  for (const ref of trackArtwork.values()) {
+    const holders = current.get(ref) ?? new Map();
+    holders.set('studio.track_artwork', (holders.get('studio.track_artwork') ?? 0) + 1);
+    current.set(ref, holders);
+  }
+  for (const ref of projectArtwork.values()) {
+    const holders = current.get(ref) ?? new Map();
+    holders.set('studio.project_artwork', (holders.get('studio.project_artwork') ?? 0) + 1);
+    current.set(ref, holders);
+  }
+  for (const ref of lastArtworkRefs) {
+    if (!current.has(ref)) setMockLibraryAssetHeld(ref, false);
+  }
+  for (const [ref, holders] of current) {
+    setMockLibraryAssetHolders(
+      ref,
+      [...holders].map(([kind, count]) => ({ kind, count })),
+    );
+  }
+  lastArtworkRefs = new Set(current.keys());
+}
+
+function artworkOut(
+  assetRef: string | undefined,
+  source: 'track' | 'project',
+): components['schemas']['ArtworkOut'] | null {
+  if (!assetRef) return null;
+  const item = getMockLibraryAsset(assetRef);
+  if (!item) return null;
+  const width = item.media.original.width;
+  const height = item.media.original.height;
+  return {
+    source,
+    asset: { ...item.media, asset_ref: null },
+    distribution_ready: width != null && height != null && Math.min(width, height) >= 3000,
+  };
+}
+
+function resolvedTrack(track: MockTrack): MockTrack {
+  const ownRef = trackArtwork.get(track.id);
+  const projectRef = projectArtwork.get(track.library_project_id);
+  return {
+    ...track,
+    artwork: artworkOut(ownRef ?? projectRef, ownRef ? 'track' : 'project'),
+  };
+}
+
+function resolvedProject(profile: MockProjectProfile): MockProjectProfile {
+  return {
+    ...profile,
+    artwork: artworkOut(projectArtwork.get(profile.library_project_id), 'project'),
+  };
+}
+
+function artworkError(reason: string, item: ReturnType<typeof getMockLibraryAsset>) {
+  return apiError(422, 'artwork_not_eligible', 'Artwork is not eligible.', {
+    reason,
+    width: item?.media.original.width ?? null,
+    height: item?.media.original.height ?? null,
+    content_type: item?.media.original.content_type ?? null,
+    asset: item?.asset_ref ?? null,
+  });
+}
+
+function artworkAssetError(assetRef: string) {
+  const item = getMockLibraryAsset(assetRef);
+  if (!item) return apiError(404, 'asset_not_found', 'Library asset not found.');
+  if (assetRef.includes('derivative'))
+    return apiError(422, 'asset_not_eligible', 'Library asset is a derivative.', {
+      reason: 'derivative',
+    });
+  if (item.media.media_type !== 'image')
+    return apiError(422, 'asset_not_eligible', 'Library asset is not an image.', {
+      reason: 'media_kind_not_accepted',
+    });
+  if (item.source === 'output' && !item.job_id)
+    return apiError(422, 'asset_not_eligible', 'Library image is not available.', {
+      reason: 'job_not_available',
+    });
+  const { width, height, content_type } = item.media.original;
+  // Keep this order aligned with src/studio/services/artwork_reader.py::artwork_issue.
+  if (content_type !== 'image/jpeg' && content_type !== 'image/png')
+    return artworkError('format_not_accepted', item);
+  if (width == null || height == null) return artworkError('dimensions_unknown', item);
+  if (width !== height) return artworkError('not_square', item);
+  if (width < 800) return artworkError('too_small', item);
+  return null;
 }
 
 function apiError(status: number, error: string, message: string, detail?: unknown) {
@@ -597,11 +709,13 @@ function mockRenderedLyrics(
 
 export const studioHandlers = [
   http.get(`${BASE}/v1/studio/projects`, ({ request }) =>
-    HttpResponse.json(cursorPage(profiles, new URL(request.url))),
+    HttpResponse.json(cursorPage(profiles.map(resolvedProject), new URL(request.url))),
   ),
   http.get(`${BASE}/v1/studio/projects/:project_id`, ({ params }) => {
     const profile = profiles.find((item) => item.library_project_id === params.project_id);
-    return profile ? HttpResponse.json(profile) : apiError(404, 'not_found', 'Project not found.');
+    return profile
+      ? HttpResponse.json(resolvedProject(profile))
+      : apiError(404, 'not_found', 'Project not found.');
   }),
   http.put(`${BASE}/v1/studio/projects/:project_id`, async ({ params, request }) => {
     const id = String(params.project_id);
@@ -617,10 +731,35 @@ export const studioHandlers = [
       release_kind: body.release_kind,
       artist_id: body.artist_id ?? null,
       concept: body.concept ?? null,
+      description: old?.description ?? null,
       track_count: tracks.filter((item) => item.library_project_id === id).length,
     });
     profiles = [...profiles.filter((item) => item.library_project_id !== id), profile];
-    return HttpResponse.json(profile);
+    return HttpResponse.json(resolvedProject(profile));
+  }),
+  http.put(`${BASE}/v1/studio/projects/:project_id/artwork`, async ({ params, request }) => {
+    const projectId = String(params.project_id);
+    const profile = profiles.find((item) => item.library_project_id === projectId);
+    if (!profile) return apiError(404, 'not_found', 'Project not found.');
+    const body = (await request.json()) as components['schemas']['ArtworkPut'];
+    if (typeof body.asset !== 'string') return apiError(400, 'invalid_request', 'Missing asset.');
+    const failure = artworkAssetError(body.asset);
+    if (failure) return failure;
+    if (projectArtwork.get(projectId) !== body.asset) {
+      projectArtwork.set(projectId, body.asset);
+      syncArtworkHolds();
+    }
+    return HttpResponse.json(resolvedProject(profile));
+  }),
+  http.delete(`${BASE}/v1/studio/projects/:project_id/artwork`, ({ params }) => {
+    const projectId = String(params.project_id);
+    const profile = profiles.find((item) => item.library_project_id === projectId);
+    if (!profile) return apiError(404, 'not_found', 'Project not found.');
+    if (projectArtwork.has(projectId)) {
+      projectArtwork.delete(projectId);
+      syncArtworkHolds();
+    }
+    return HttpResponse.json(resolvedProject(profile));
   }),
   http.delete(`${BASE}/v1/studio/projects/:project_id`, ({ params }) => {
     if (!profiles.some((profile) => profile.library_project_id === params.project_id))
@@ -636,7 +775,8 @@ export const studioHandlers = [
     return HttpResponse.json(
       tracks
         .filter((item) => item.library_project_id === params.project_id)
-        .sort((a, b) => a.position - b.position),
+        .sort((a, b) => a.position - b.position)
+        .map(resolvedTrack),
     );
   }),
   http.post(`${BASE}/v1/studio/projects/:project_id/tracks`, async ({ params, request }) => {
@@ -658,7 +798,7 @@ export const studioHandlers = [
         ? { ...profile, track_count: existing.length + 1 }
         : profile,
     );
-    return HttpResponse.json(item, { status: 201 });
+    return HttpResponse.json(resolvedTrack(item), { status: 201 });
   }),
   http.put(`${BASE}/v1/studio/projects/:project_id/tracks/order`, async ({ params, request }) => {
     if (!profiles.some((profile) => profile.library_project_id === params.project_id))
@@ -685,8 +825,32 @@ export const studioHandlers = [
   http.get(`${BASE}/v1/studio/tracks/:track_id`, ({ params }) => {
     const item = tracks.find((track) => track.id === params.track_id);
     return item
-      ? HttpResponse.json(trackDetail(item))
+      ? HttpResponse.json(trackDetail(resolvedTrack(item)))
       : apiError(404, 'not_found', 'Track not found.');
+  }),
+  http.put(`${BASE}/v1/studio/tracks/:track_id/artwork`, async ({ params, request }) => {
+    const trackId = String(params.track_id);
+    const track = tracks.find((item) => item.id === trackId);
+    if (!track) return apiError(404, 'not_found', 'Track not found.');
+    const body = (await request.json()) as components['schemas']['ArtworkPut'];
+    if (typeof body.asset !== 'string') return apiError(400, 'invalid_request', 'Missing asset.');
+    const failure = artworkAssetError(body.asset);
+    if (failure) return failure;
+    if (trackArtwork.get(trackId) !== body.asset) {
+      trackArtwork.set(trackId, body.asset);
+      syncArtworkHolds();
+    }
+    return HttpResponse.json(resolvedTrack(track));
+  }),
+  http.delete(`${BASE}/v1/studio/tracks/:track_id/artwork`, ({ params }) => {
+    const trackId = String(params.track_id);
+    const track = tracks.find((item) => item.id === trackId);
+    if (!track) return apiError(404, 'not_found', 'Track not found.');
+    if (trackArtwork.has(trackId)) {
+      trackArtwork.delete(trackId);
+      syncArtworkHolds();
+    }
+    return HttpResponse.json(resolvedTrack(track));
   }),
   http.post(`${BASE}/v1/studio/tracks/:track_id/suno-generations`, async ({ params, request }) => {
     const trackId = String(params.track_id);
@@ -1659,11 +1823,31 @@ export const studioHandlers = [
     );
   }),
   http.patch(`${BASE}/v1/studio/tracks/:track_id`, async ({ params, request }) => {
-    const body = (await request.json()) as { title: string };
+    const body = (await request.json()) as components['schemas']['TrackPatch'];
     const index = tracks.findIndex((item) => item.id === params.track_id);
     if (index < 0) return apiError(404, 'not_found', 'Track not found.');
-    tracks[index] = { ...tracks[index], title: body.title };
-    return HttpResponse.json(tracks[index]);
+    const issues: Array<{ path: string; code: string }> = [];
+    const patch: Partial<MockTrack> = {};
+    if (body.title !== undefined) patch.title = body.title;
+    if (body.caption !== undefined) {
+      const normalized = typeof body.caption === 'string' ? normalizeText(body.caption) : null;
+      if (normalized?.includes('\u0000'))
+        issues.push({ path: 'caption', code: 'invalid_character' });
+      if (normalized && codePointLength(normalized) > STUDIO_LIMITS.trackCaption)
+        issues.push({ path: 'caption', code: 'too_long_after_normalization' });
+      patch.caption = normalized || null;
+    }
+    if (body.story !== undefined) {
+      const normalized = normalizeBlock(body.story);
+      if (normalized?.includes('\u0000')) issues.push({ path: 'story', code: 'invalid_character' });
+      if (normalized && codePointLength(normalized) > STUDIO_LIMITS.trackStory)
+        issues.push({ path: 'story', code: 'too_long_after_normalization' });
+      patch.story = normalized;
+    }
+    if (issues.length)
+      return apiError(422, 'document_invalid', 'Release text is invalid.', { issues });
+    tracks[index] = { ...tracks[index], ...patch, updated_at: new Date().toISOString() };
+    return HttpResponse.json(resolvedTrack(tracks[index]));
   }),
   http.delete(`${BASE}/v1/studio/tracks/:track_id`, ({ params }) => {
     const item = tracks.find((track) => track.id === params.track_id);

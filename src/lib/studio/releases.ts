@@ -4,8 +4,8 @@ import { codePointLength } from './text';
 import * as m from '$paraglide/messages';
 
 export type TrackRelease = components['schemas']['TrackReleaseOut'];
-export type ReleaseDestination = components['schemas']['StudioReleaseDestination'];
-export type TrackReleaseCreate = components['schemas']['TrackReleaseCreate'];
+type ReleaseDestination = components['schemas']['StudioReleaseDestination'];
+type TrackReleaseCreate = components['schemas']['TrackReleaseCreate'];
 
 export const DESTINATIONS: readonly {
   value: ReleaseDestination;

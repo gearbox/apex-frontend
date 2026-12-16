@@ -7,6 +7,12 @@ import type { components } from '$lib/api/types';
 import { studioKeys } from './studio';
 import { libraryKeys } from './library';
 import {
+  makeLyricsVersion,
+  makePlanVersion,
+  makeTrackAudio,
+  makeTrackDetail,
+} from '../../mocks/factories/studio';
+import {
   applyOrder,
   createTrackMutationOptions,
   renameTrackMutationOptions,
@@ -14,12 +20,16 @@ import {
   reorderTracksMutationOptions,
   studioMutationKeys,
   tracksQueryOptions,
+  mergeTrackOut,
 } from './studioTracks';
 type Track = components['schemas']['TrackOut'];
 const track = (id: string): Track => ({
   id,
   library_project_id: 'p',
   title: id,
+  caption: null,
+  story: null,
+  artwork: null,
   position: 0,
   current_plan_version_id: null,
   current_lyrics_version_id: null,
@@ -28,6 +38,27 @@ const track = (id: string): Track => ({
   updated_at: '',
 });
 describe('track reorder', () => {
+  it('mergeTrackOut keeps detail-only plan, lyrics, and audio fields', () => {
+    const qc = new QueryClient();
+    const current = makeTrackDetail({
+      id: 'a',
+      library_project_id: 'p',
+      current_plan: makePlanVersion(),
+      current_lyrics: makeLyricsVersion(),
+      current_audio: makeTrackAudio(),
+    });
+    qc.setQueryData(studioKeys.track('a'), current);
+    mergeTrackOut(qc, 'p', { ...track('a'), title: 'Renamed' });
+
+    expect(qc.getQueryData(studioKeys.track('a'))).toMatchObject({
+      title: 'Renamed',
+      current_plan: current.current_plan,
+      current_lyrics: current.current_lyrics,
+      current_audio: current.current_audio,
+    });
+    qc.clear();
+  });
+
   it('track delete invalidates library metadata', () => {
     const qc = new QueryClient();
     const invalidate = vi.spyOn(qc, 'invalidateQueries').mockResolvedValue(undefined);

@@ -1272,15 +1272,24 @@ test.describe('Library held audio', () => {
         })(route);
       },
     );
+    let deleteAttempts = 0;
     await page.route('**/v1/library/assets/**', (route) => {
       const pathname = new URL(route.request().url()).pathname;
       if (route.request().method() === 'DELETE') {
+        deleteAttempts++;
         return jsonRoute(
           {
             error: 'asset_held',
             message: 'Asset is held by a studio track.',
             status_code: 409,
-            detail: { holders: [{ kind: 'studio.track_audio', count: 1 }] },
+            detail: {
+              holders: [
+                {
+                  kind: deleteAttempts === 1 ? 'studio.track_audio' : 'studio.track_artwork',
+                  count: 1,
+                },
+              ],
+            },
           },
           409,
         )(route);
@@ -1314,6 +1323,14 @@ test.describe('Library held audio', () => {
     await page.getByRole('button', { name: 'Delete' }).click();
     const confirm = page.getByRole('dialog', { name: /delete/i }).last();
     await confirm.getByRole('button', { name: 'Delete' }).click();
-    await expect(page.getByText('Studio audio versions using this asset: 1.')).toBeVisible();
+    await expect(
+      page.getByText('This asset is in use in Studio (1). Remove it there first.'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Delete' }).click();
+    const artworkConfirm = page.getByRole('dialog', { name: /delete/i }).last();
+    await artworkConfirm.getByRole('button', { name: 'Delete' }).click();
+    await expect(
+      page.getByText('This image is track or album art in Studio. Change the artwork there first.'),
+    ).toBeVisible();
   });
 });

@@ -169,6 +169,76 @@ it('Save stays disabled for the whole save, even after editing', async () => {
   expect(libraryName).toBe('B');
   client.clear();
 });
+
+it('trims descriptions, clears blanks to null, and patches only changed library fields', async () => {
+  let libraryName = 'Release';
+  let description: string | null = 'Original';
+  const libraryPatches: unknown[] = [];
+  const profile = () =>
+    makeProjectProfile({
+      library_project_id: 'p',
+      name: libraryName,
+      description,
+      concept: 'Concept',
+    });
+  server.use(
+    http.get(`${BASE}/v1/studio/projects/p`, () => HttpResponse.json(profile())),
+    http.get(`${BASE}/v1/studio/projects/p/tracks`, () => HttpResponse.json([])),
+    http.patch(`${BASE}/v1/library/projects/p`, async ({ request }) => {
+      const body = (await request.json()) as { name?: string; description?: string | null };
+      libraryPatches.push(body);
+      if (body.name !== undefined) libraryName = body.name;
+      if (body.description !== undefined) description = body.description;
+      return HttpResponse.json({ id: 'p', name: libraryName, description });
+    }),
+    http.put(`${BASE}/v1/studio/projects/p`, () => HttpResponse.json(profile())),
+  );
+  const client = show();
+  await screen.findByDisplayValue('Release');
+  await fireEvent.input(screen.getByLabelText(/Project name/), { target: { value: 'Changed' } });
+  await fireEvent.input(screen.getByLabelText(/Description/), {
+    target: { value: '  New copy  ' },
+  });
+  await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() =>
+    expect(libraryPatches).toEqual([{ name: 'Changed', description: 'New copy' }]),
+  );
+  expect((await screen.findByRole('status')).textContent).toContain('Saved.');
+
+  await fireEvent.input(screen.getByLabelText(/Description/), { target: { value: '   ' } });
+  await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() =>
+    expect(libraryPatches).toEqual([
+      { name: 'Changed', description: 'New copy' },
+      { description: null },
+    ]),
+  );
+  expect((await screen.findByRole('status')).textContent).toContain('Saved.');
+  client.clear();
+});
+
+it('rejects descriptions over 4,000 code points before sending a library PATCH', async () => {
+  let patches = 0;
+  server.use(
+    http.get(`${BASE}/v1/studio/projects/p`, () =>
+      HttpResponse.json(makeProjectProfile({ library_project_id: 'p' })),
+    ),
+    http.get(`${BASE}/v1/studio/projects/p/tracks`, () => HttpResponse.json([])),
+    http.patch(`${BASE}/v1/library/projects/p`, () => {
+      patches++;
+      return HttpResponse.json({});
+    }),
+  );
+  const client = show();
+  await screen.findByDisplayValue('First release');
+  await fireEvent.input(screen.getByLabelText(/Description/), {
+    target: { value: 'x'.repeat(4001) },
+  });
+  await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByText('This value is longer than allowed.')).toBeTruthy();
+  expect(patches).toBe(0);
+  client.clear();
+});
 it('Save stays disabled while the profile update is pending, even after editing', async () => {
   let releaseProfile!: () => void;
   let profileStarted!: () => void;

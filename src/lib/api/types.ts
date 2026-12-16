@@ -2152,6 +2152,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/studio/projects/{project_id}/artwork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** PutProjectArtwork */
+        put: operations["V1StudioProjectsProjectIdArtworkPutProjectArtwork"];
+        post?: never;
+        /** DeleteProjectArtwork */
+        delete: operations["V1StudioProjectsProjectIdArtworkDeleteProjectArtwork"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/studio/projects": {
         parameters: {
             query?: never;
@@ -2660,6 +2678,24 @@ export interface paths {
         head?: never;
         /** PatchTrack */
         patch: operations["V1StudioTracksTrackIdPatchTrack"];
+        trace?: never;
+    };
+    "/v1/studio/tracks/{track_id}/artwork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** PutTrackArtwork */
+        put: operations["V1StudioTracksTrackIdArtworkPutTrackArtwork"];
+        post?: never;
+        /** DeleteTrackArtwork */
+        delete: operations["V1StudioTracksTrackIdArtworkDeleteTrackArtwork"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/studio/versions/{version_id}": {
@@ -3277,6 +3313,16 @@ export interface components {
             global_avoid?: string[];
             performer_cast_member_id?: string | null;
             suno_voice_id?: string | null;
+        };
+        /** ArtworkOut */
+        ArtworkOut: {
+            source: components["schemas"]["StudioArtworkSource"];
+            asset: components["schemas"]["MediaObject"];
+            distribution_ready: boolean;
+        };
+        /** ArtworkPut */
+        ArtworkPut: {
+            asset: string;
         };
         /**
          * AspectRatio
@@ -4976,6 +5022,8 @@ export interface components {
             /** Format: uuid */
             library_project_id: string;
             name: string;
+            description: string | null;
+            artwork: components["schemas"]["ArtworkOut"] | null;
             release_kind: components["schemas"]["StudioReleaseKind"];
             artist_id: string | null;
             concept: string | null;
@@ -5376,6 +5424,12 @@ export interface components {
             /** Format: uuid */
             payment_id: string;
         };
+        /**
+         * StudioArtworkSource
+         * @description Where a track's resolved artwork comes from.
+         * @enum {string}
+         */
+        StudioArtworkSource: "track" | "project";
         /**
          * StudioChatMessageStatus
          * @description A chat message is written once: a user message is born ``complete``; an artist message is
@@ -6118,6 +6172,9 @@ export interface components {
             library_project_id: string;
             position: number;
             title: string;
+            caption: string | null;
+            story: string | null;
+            artwork: components["schemas"]["ArtworkOut"] | null;
             current_plan_version_id: string | null;
             current_lyrics_version_id: string | null;
             current_audio_version_id: string | null;
@@ -6141,6 +6198,9 @@ export interface components {
             library_project_id: string;
             position: number;
             title: string;
+            caption: string | null;
+            story: string | null;
+            artwork: components["schemas"]["ArtworkOut"] | null;
             current_plan_version_id: string | null;
             current_lyrics_version_id: string | null;
             current_audio_version_id: string | null;
@@ -6152,6 +6212,8 @@ export interface components {
         /** TrackPatch */
         TrackPatch: {
             title?: string;
+            caption?: string | null;
+            story?: string | null;
         };
         /** TrackReleaseAudioOut */
         TrackReleaseAudioOut: {
@@ -13460,6 +13522,120 @@ export interface operations {
             };
         };
     };
+    V1StudioProjectsProjectIdArtworkPutProjectArtwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArtworkPut"];
+            };
+        };
+        responses: {
+            /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectProfileOut"];
+                };
+            };
+            /** @description Bad request syntax or unsupported method */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        status_code: number;
+                        detail: string;
+                        extra?: null | {
+                            [key: string]: unknown;
+                        } | unknown[];
+                    };
+                };
+            };
+            /** @description not_found or asset_not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description document_invalid, asset_not_eligible or artwork_not_eligible. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1StudioProjectsProjectIdArtworkDeleteProjectArtwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectProfileOut"];
+                };
+            };
+            /** @description Bad request syntax or unsupported method */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        status_code: number;
+                        detail: string;
+                        extra?: null | {
+                            [key: string]: unknown;
+                        } | unknown[];
+                    };
+                };
+            };
+            /** @description not_found or asset_not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description document_invalid, asset_not_eligible or artwork_not_eligible. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     V1StudioProjectsListProjects: {
         parameters: {
             query?: {
@@ -16342,6 +16518,120 @@ export interface operations {
             };
         };
     };
+    V1StudioTracksTrackIdArtworkPutTrackArtwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArtworkPut"];
+            };
+        };
+        responses: {
+            /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackOut"];
+                };
+            };
+            /** @description Bad request syntax or unsupported method */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        status_code: number;
+                        detail: string;
+                        extra?: null | {
+                            [key: string]: unknown;
+                        } | unknown[];
+                    };
+                };
+            };
+            /** @description not_found or asset_not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description document_invalid, asset_not_eligible or artwork_not_eligible. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1StudioTracksTrackIdArtworkDeleteTrackArtwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request fulfilled, document follows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackOut"];
+                };
+            };
+            /** @description Bad request syntax or unsupported method */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        status_code: number;
+                        detail: string;
+                        extra?: null | {
+                            [key: string]: unknown;
+                        } | unknown[];
+                    };
+                };
+            };
+            /** @description not_found or asset_not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description document_invalid, asset_not_eligible or artwork_not_eligible. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     V1StudioVersionsVersionIdGetVersion: {
         parameters: {
             query?: never;
@@ -17832,6 +18122,7 @@ export const samplerValues: ReadonlyArray<FlattenedDeepRequired<components>["sch
 export const schedulerValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["Scheduler"]> = ["normal", "karras", "exponential", "sgm_uniform", "simple", "ddim_uniform", "beta", "linear_quadratic", "kl_optimal"];
 export const storyboardDocumentAspect_ratioValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StoryboardDocument"]["aspect_ratio"]> = ["16:9", "9:16", "1:1"];
 export const storyboardRunRequestAspect_ratioValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StoryboardRunRequest"]["aspect_ratio"]> = ["16:9", "9:16", "1:1"];
+export const studioArtworkSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioArtworkSource"]> = ["track", "project"];
 export const studioChatMessageStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioChatMessageStatus"]> = ["pending", "complete", "failed"];
 export const studioChatRoleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioChatRole"]> = ["user", "artist"];
 export const studioDocumentKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["StudioDocumentKind"]> = ["plan", "lyrics"];

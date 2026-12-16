@@ -1,15 +1,15 @@
 import type { QueryClient } from '@tanstack/svelte-query';
 import { mcpKeys, type McpDecisionVariables } from './mcpConnect';
 
-export type McpDecisionStatus = 'idle' | 'pending' | 'success' | 'error';
+type McpDecisionStatus = 'idle' | 'pending' | 'success' | 'error';
 
-export interface McpDecisionStateSnapshot {
+interface McpDecisionStateSnapshot {
   status: McpDecisionStatus;
   error: unknown;
   variables: McpDecisionVariables;
 }
 
-export interface McpDecisionState {
+interface McpDecisionState {
   readonly latest: McpDecisionStateSnapshot | null;
 }
 

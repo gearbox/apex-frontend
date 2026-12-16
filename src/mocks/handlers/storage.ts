@@ -1,8 +1,10 @@
 import { http, HttpResponse } from 'msw';
 import { MOCK_BASE_URL as BASE } from '../config';
-import { makeAudioMediaObject, makeMediaObject } from '../factories/media';
+import { makeAudioMediaObject, makeMediaObject, makeStandardImageMedia } from '../factories/media';
+import { registerMockLibraryAsset } from '../fixtures/libraryAssets';
 
 let nextAudioUploadId = 1;
+let nextImageUploadId = 1;
 
 function makeVideoUploadMediaObject(uploadId: string) {
   return makeMediaObject({
@@ -36,6 +38,68 @@ export const storageHandlers = [
       );
     const filename = filePart?.[1] ?? 'uploaded.mp4';
     const contentType = filePart?.[2] ?? '';
+    if (contentType.startsWith('image/')) {
+      // Artwork crop files encode their output dimensions in their filename so the mock can
+      // exercise the same eligibility checks as the backend. Other image uploads default to 1024².
+      const dimensions = /^artwork-(\d+)x(\d+)\.(?:jpg|jpeg|png)$/iu.exec(filename);
+      const width = Number(dimensions?.[1] ?? 1024);
+      const height = Number(dimensions?.[2] ?? 1024);
+      const uploadId = `upload_new_image_${nextImageUploadId++}`;
+      const assetRef = `upload:${uploadId}`;
+      const media = makeStandardImageMedia(uploadId, {
+        original: {
+          url: `/v1/content/uploads/${uploadId}`,
+          width,
+          height,
+          content_type: contentType,
+          size_bytes: 102_400,
+        },
+        variants: [
+          {
+            label: 'sm',
+            width: 150,
+            height: Math.round((150 * height) / width),
+            url: `/v1/content/uploads/${uploadId}_sm`,
+          },
+          {
+            label: 'md',
+            width: 512,
+            height: Math.round((512 * height) / width),
+            url: `/v1/content/uploads/${uploadId}_md`,
+          },
+        ],
+        asset_ref: assetRef,
+      });
+      registerMockLibraryAsset({
+        asset_ref: assetRef,
+        source: 'upload',
+        media,
+        created_at: new Date().toISOString(),
+        expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+        held: false,
+        display_title: null,
+        original_filename: filename,
+        display_filename: filename,
+        is_favorite: false,
+        duration_ms: null,
+        job_id: null,
+        output_count: null,
+        model: null,
+        generation_type: null,
+        available_actions: ['favorite', 'rename', 'download', 'delete'],
+        tags: [],
+      });
+      return HttpResponse.json(
+        {
+          id: uploadId,
+          filename,
+          created_at: new Date().toISOString(),
+          expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+          media,
+        },
+        { status: 201 },
+      );
+    }
     if (contentType.startsWith('audio/')) {
       if (filename === 'too-short.mp3') {
         return HttpResponse.json(
