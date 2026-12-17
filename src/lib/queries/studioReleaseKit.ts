@@ -13,6 +13,7 @@ type TrackPatch = components['schemas']['TrackPatch'];
 type ProjectProfileOut = components['schemas']['ProjectProfileOut'];
 type ArtworkPut = components['schemas']['ArtworkPut'];
 type TrackDetail = components['schemas']['TrackDetail'];
+type SunoCoverImportVars = { trackId: string; audioId: string };
 
 function trackWriteOptions<TVariables>(
   qc: QueryClient,
@@ -85,7 +86,7 @@ export function importSunoCoverMutationOptions(qc: QueryClient, projectId: strin
     mutationKey: studioMutationKeys.tracks(projectId),
     scope: { id: studioScopes.tracks(projectId) },
     retry: false,
-    mutationFn: async ({ audioId }: { trackId: string; audioId: string }): Promise<TrackOut> => {
+    mutationFn: async ({ audioId }: SunoCoverImportVars): Promise<TrackOut> => {
       const { data, error, response } = await apiClient.POST(
         '/v1/studio/audio/{audio_id}/artwork/imports/suno',
         { params: { path: { audio_id: audioId } }, body: {} },
@@ -95,7 +96,7 @@ export function importSunoCoverMutationOptions(qc: QueryClient, projectId: strin
       return data;
     },
     onSuccess: (track: TrackOut) => mergeTrackOut(qc, projectId, track),
-    onError: (error: unknown, { trackId }: { trackId: string; audioId: string }) => {
+    onError: (error: unknown, { trackId }: SunoCoverImportVars) => {
       noteSunoConnectionError(qc, error);
       if (sunoCoverAudioGone(error))
         void qc.invalidateQueries({ queryKey: studioKeys.audio(trackId), exact: true });

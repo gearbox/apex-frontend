@@ -76,13 +76,16 @@
     enabled: owner.kind === 'track',
   }));
   const connection = $derived(sunoState(sunoConnectionQuery));
+  const panelConnection = $derived(
+    connection === 'active' || connection === 'not_connected' || connection === 'reauth'
+      ? connection
+      : null,
+  );
   const sunoAudios = $derived(
     sunoCoverAudios(audioQuery.data?.pages.flatMap((page) => page.items) ?? []),
   );
   const showSunoTab = $derived(
-    owner.kind === 'track' &&
-      (connection === 'active' || connection === 'not_connected' || connection === 'reauth') &&
-      sunoAudios.length > 0,
+    owner.kind === 'track' && panelConnection !== null && sunoAudios.length > 0,
   );
   const flow = createArtworkFlow({
     owner: untrack(() => owner),
@@ -138,7 +141,14 @@
   let busy = $derived(flow.busy);
 
   $effect(() => {
-    if (tab === 'suno' && !showSunoTab && !flow.busy) switchTab('library');
+    if (
+      tab === 'suno' &&
+      !showSunoTab &&
+      !flow.busy &&
+      flow.state.step !== 'crop' &&
+      selection === null
+    )
+      switchTab('library');
   });
 
   $effect(() => {
@@ -225,7 +235,7 @@
 
   async function openCrop(
     resolveMedia: (signal: AbortSignal) => Promise<MediaObject>,
-    options: { importedCover?: boolean; notice?: string } = {},
+    options: { importedCover?: boolean; notice?: string; onFailure?: () => string } = {},
   ): Promise<void> {
     const token = beginImageSelection();
     try {
@@ -266,8 +276,9 @@
       heading?.focus();
     } catch (error) {
       if (!token.current) return;
-      preparationError =
-        error instanceof ArtworkEncodingError && error.reason === 'canvas_too_large'
+      preparationError = options.onFailure
+        ? options.onFailure()
+        : error instanceof ArtworkEncodingError && error.reason === 'canvas_too_large'
           ? m.studio_artwork_canvas_too_large()
           : error instanceof ArtworkEncodingError && error.reason === 'decode_failed'
             ? m.studio_artwork_decode_failed()
@@ -281,6 +292,10 @@
     await openCrop(async () => (await qc.fetchQuery(libraryAssetQueryOptions(assetRef))).media, {
       importedCover: true,
       notice,
+      onFailure: () => {
+        flow.backToPick();
+        return m.studio_suno_cover_needs_crop_library();
+      },
     });
   }
 
@@ -414,11 +429,8 @@
   }
 
   function sunoCoverLateMessage(error: unknown, attemptOwner: ArtworkOwner): string {
-    const message = sunoCoverError(error, attemptOwner).message;
-    return message === m.studio_suno_cover_needs_crop() ||
-      message === m.studio_suno_cover_needs_crop_library()
-      ? m.studio_suno_cover_needs_crop_later()
-      : message;
+    const mapped = sunoCoverError(error, attemptOwner);
+    return mapped.needsCrop ? m.studio_suno_cover_needs_crop_later() : mapped.message;
   }
 
   function updateZoomCrop(value: SquareCrop): void {
@@ -595,10 +607,10 @@
             onchange={chooseDeviceImage}
           />
         </label>
-      {:else if tab === 'suno' && owner.kind === 'track' && (connection === 'active' || connection === 'not_connected' || connection === 'reauth')}
+      {:else if tab === 'suno' && owner.kind === 'track' && panelConnection}
         <SunoCoverPanel
           audios={sunoAudios}
-          {connection}
+          connection={panelConnection}
           returnTo={studioTrack(owner.projectId, owner.trackId)}
           busy={flow.busy}
           importingAudioId={flow.state.importingAudioId}

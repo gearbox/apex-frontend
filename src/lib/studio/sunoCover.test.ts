@@ -73,6 +73,7 @@ describe('Suno cover helpers', () => {
     message: string;
     cropAsset?: string | null;
     close?: boolean;
+    needsCrop?: boolean;
   };
   const errorCases: CoverErrorCase[] = [
     {
@@ -90,11 +91,13 @@ describe('Suno cover helpers', () => {
       error: apiError('artwork_not_eligible', 422, { reason: 'not_square', asset: 'upload:cover' }),
       message: m.studio_suno_cover_needs_crop(),
       cropAsset: 'upload:cover',
+      needsCrop: true,
     },
     {
       name: 'format refusal without asset',
       error: apiError('artwork_not_eligible', 422, { reason: 'format_not_accepted' }),
       message: m.studio_suno_cover_needs_crop_library(),
+      needsCrop: true,
     },
     {
       name: 'too-small refusal with dimensions',
@@ -114,6 +117,11 @@ describe('Suno cover helpers', () => {
       name: 'unknown dimensions refusal',
       error: apiError('artwork_not_eligible', 422, { reason: 'dimensions_unknown' }),
       message: `${m.studio_artwork_dimensions_unknown()} ${m.studio_artwork_saved_to_library()}`,
+    },
+    {
+      name: 'unlisted artwork reason uses artwork message plus saved note',
+      error: apiError('artwork_not_eligible', 422, { reason: 'some_future_reason' }),
+      message: `${m.studio_artwork_library_ineligible()} ${m.studio_artwork_saved_to_library()}`,
     },
     {
       name: 'library asset ineligible',
@@ -162,9 +170,12 @@ describe('Suno cover helpers', () => {
       message: m.suno_status_reauth(),
     },
   ];
-  it.each(errorCases)('$name', ({ error, message, cropAsset = null, close = false }) => {
-    expect(sunoCoverError(error, owner)).toEqual({ message, cropAsset, close });
-  });
+  it.each(errorCases)(
+    '$name',
+    ({ error, message, cropAsset = null, close = false, needsCrop = false }) => {
+      expect(sunoCoverError(error, owner)).toEqual({ message, cropAsset, close, needsCrop });
+    },
+  );
 
   it('file_too_large never uses the audio upload message', () => {
     expect(sunoCoverError(apiError('file_too_large', 413), owner).message).toBe(

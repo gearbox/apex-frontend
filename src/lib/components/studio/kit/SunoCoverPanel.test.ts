@@ -108,10 +108,41 @@ describe('SunoCoverPanel', () => {
     const pending = screen.getByRole('button', { name: 'Use cover for version 2' });
     expect(pending.textContent).toContain('Getting the cover…');
     expect(pending.getAttribute('aria-busy')).toBe('true');
-    expect(pending.hasAttribute('disabled')).toBe(true);
+    expect(pending.getAttribute('aria-disabled')).toBe('true');
+    expect(pending.hasAttribute('disabled')).toBe(false);
     expect(
-      screen.getByRole('button', { name: 'Use cover for version 4' }).hasAttribute('disabled'),
-    ).toBe(true);
+      screen.getByRole('button', { name: 'Use cover for version 4' }).getAttribute('aria-disabled'),
+    ).toBe('true');
+  });
+
+  it('the pending row keeps focus and is inert', async () => {
+    const audio = makeTrackAudio({
+      id: 'audio-pending',
+      version_number: 1,
+      origin: 'suno',
+      external: { provider: 'suno', ref: 'cover-pending' },
+    });
+    const onuse = vi.fn();
+    render(SunoCoverPanel, {
+      props: {
+        audios: [audio],
+        connection: 'active',
+        returnTo: '/app/studio/project-a/tracks/track-a',
+        busy: true,
+        importingAudioId: audio.id,
+        refreshError: false,
+        onuse,
+        onretry: vi.fn(),
+      },
+    });
+
+    const pending = screen.getByRole('button', { name: 'Use cover for version 1' });
+    pending.focus();
+    expect(document.activeElement).toBe(pending);
+    expect(pending.hasAttribute('disabled')).toBe(false);
+    expect(pending.getAttribute('aria-disabled')).toBe('true');
+    await fireEvent.click(pending);
+    expect(onuse).not.toHaveBeenCalled();
   });
 
   it('refetch error keeps rows and offers retry', async () => {

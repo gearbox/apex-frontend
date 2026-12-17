@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/svelte-query';
+import type { QueryKey } from '@tanstack/svelte-query';
 import { http, HttpResponse } from 'msw';
 import { ApiRequestError } from '$lib/api/errors';
 import { libraryKeys } from './library';
@@ -17,6 +18,15 @@ import {
   setProjectArtworkMutationOptions,
   setTrackArtworkMutationOptions,
 } from './studioReleaseKit';
+
+function recordInvalidations(qc: QueryClient): QueryKey[] {
+  const keys: QueryKey[] = [];
+  vi.spyOn(qc, 'invalidateQueries').mockImplementation(async (filters) => {
+    keys.push(filters?.queryKey ?? []);
+    return undefined;
+  });
+  return keys;
+}
 
 describe('release kit mutations', () => {
   it('replaces the project and invalidates its track list and cached details only', async () => {
@@ -142,11 +152,7 @@ describe('release kit mutations', () => {
     const original = makeTrackDetail({ id: 't1', library_project_id: 'p1' });
     qc.setQueryData(studioKeys.track('t1'), original);
     qc.setQueryData(studioKeys.tracks('p1'), [makeTrack({ id: 't1', library_project_id: 'p1' })]);
-    const invalidated: Array<readonly unknown[]> = [];
-    vi.spyOn(qc, 'invalidateQueries').mockImplementation(async (filters) => {
-      invalidated.push(filters?.queryKey ?? []);
-      return undefined;
-    });
+    const invalidated = recordInvalidations(qc);
     const cover = importSunoCoverMutationOptions(qc, 'p1');
     const track = makeTrack({ id: 't1', library_project_id: 'p1', caption: 'Imported art' });
     cover.onSuccess(track);
@@ -184,43 +190,20 @@ describe('release kit mutations', () => {
     qc.clear();
   });
 
-  it('refreshes the audio list when the version is gone', () => {
+  it.each([
+    { code: 'audio_version_not_found', status: 404, expectKey: studioKeys.audio('t1') },
+    { code: 'audio_not_from_suno', status: 409, expectKey: studioKeys.audio('t1') },
+    { code: 'suno_not_connected', status: 409, expectKey: sunoKeys.connection() },
+    { code: 'suno_reauth_required', status: 409, expectKey: sunoKeys.connection() },
+  ])('invalidates the relevant query after $code', ({ code, status, expectKey }) => {
     const qc = new QueryClient();
-    const invalidated: Array<readonly unknown[]> = [];
-    vi.spyOn(qc, 'invalidateQueries').mockImplementation(async (filters) => {
-      invalidated.push(filters?.queryKey ?? []);
-      return undefined;
-    });
+    const invalidated = recordInvalidations(qc);
     const cover = importSunoCoverMutationOptions(qc, 'p1');
     cover.onError(
-      new ApiRequestError({
-        error: 'audio_version_not_found',
-        message: 'Audio missing',
-        status_code: 404,
-      }),
+      new ApiRequestError({ error: code, message: 'Request failed', status_code: status }),
       { trackId: 't1', audioId: 'audio-v1' },
     );
-    expect(invalidated).toContainEqual(studioKeys.audio('t1'));
-    qc.clear();
-  });
-
-  it('notes Suno connection errors', () => {
-    const qc = new QueryClient();
-    const invalidated: Array<readonly unknown[]> = [];
-    vi.spyOn(qc, 'invalidateQueries').mockImplementation(async (filters) => {
-      invalidated.push(filters?.queryKey ?? []);
-      return undefined;
-    });
-    const cover = importSunoCoverMutationOptions(qc, 'p1');
-    cover.onError(
-      new ApiRequestError({
-        error: 'suno_not_connected',
-        message: 'Connect Suno',
-        status_code: 409,
-      }),
-      { trackId: 't1', audioId: 'audio-v1' },
-    );
-    expect(invalidated).toContainEqual(sunoKeys.connection());
+    expect(invalidated).toContainEqual(expectKey);
     qc.clear();
   });
 });

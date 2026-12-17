@@ -67,12 +67,14 @@
             <p class="text-xs text-text-muted">{m.studio_audio_origin_suno()}</p>
           </div>
           <button
-            class="min-h-11 shrink-0 rounded-lg bg-accent px-3 text-sm font-semibold text-bg disabled:opacity-50"
+            class="min-h-11 shrink-0 rounded-lg bg-accent px-3 text-sm font-semibold text-bg aria-disabled:opacity-50"
             type="button"
             aria-label={m.studio_suno_cover_use_aria({ number: String(audio.version_number) })}
             aria-busy={pending ? 'true' : undefined}
-            disabled={busy}
-            onclick={() => onuse(audio)}
+            aria-disabled={busy ? 'true' : undefined}
+            onclick={() => {
+              if (!busy) onuse(audio);
+            }}
             >{#if pending}<span role="status">{m.studio_suno_cover_importing()}</span
               >{:else}{m.studio_suno_cover_use()}{/if}</button
           >

@@ -4,6 +4,9 @@ import { createArtworkSelection } from './artworkSelection';
 import { createSessionTracker, type SessionTracker } from '$lib/utils/sessionTracker';
 
 const owner = { kind: 'track' as const, projectId: 'project-a', trackId: 'track-a' };
+type ArtworkFlowOptions = Parameters<typeof createArtworkFlow>[0];
+type ArtworkFlowMutations = ArtworkFlowOptions['mutations'];
+
 function file(): File {
   return new File(['image'], 'artwork-1000x1000.jpg', { type: 'image/jpeg' });
 }
@@ -12,17 +15,38 @@ function token(session: SessionTracker) {
   return createArtworkSelection(session).begin();
 }
 
+function makeFlow(
+  overrides: Partial<Omit<ArtworkFlowOptions, 'mutations'>> & {
+    mutations?: Partial<ArtworkFlowMutations>;
+  } = {},
+) {
+  const upload = (overrides.mutations?.upload ??
+    vi.fn(async (_file: File) => ({ media: { asset_ref: 'asset-a' } }))) as ReturnType<
+    typeof vi.fn
+  >;
+  const setArtwork = (overrides.mutations?.setArtwork ?? vi.fn(async () => ({}))) as ReturnType<
+    typeof vi.fn
+  >;
+  const importSunoCover = (overrides.mutations?.importSunoCover ??
+    vi.fn(async () => undefined)) as ReturnType<typeof vi.fn>;
+  const session = overrides.session ?? createSessionTracker();
+  const flow = createArtworkFlow({
+    ...overrides,
+    owner: overrides.owner ?? owner,
+    session,
+    mutations: {
+      upload: upload as ArtworkFlowMutations['upload'],
+      setArtwork: setArtwork as ArtworkFlowMutations['setArtwork'],
+      importSunoCover: importSunoCover as ArtworkFlowMutations['importSunoCover'],
+    },
+  });
+  return { flow, upload, setArtwork, importSunoCover, session };
+}
+
 describe('artwork upload flow', () => {
   it('uses the same device File, then attaches the returned library ref', async () => {
     const source = file();
-    const upload = vi.fn().mockResolvedValue({ media: { asset_ref: 'asset-a' } });
-    const setArtwork = vi.fn().mockResolvedValue({});
-    const session = createSessionTracker();
-    const flow = createArtworkFlow({
-      owner,
-      session,
-      mutations: { upload, setArtwork, importSunoCover: vi.fn() },
-    });
+    const { flow, upload, setArtwork, session } = makeFlow();
     flow.showCrop();
     await flow.save(async () => source, token(session));
     expect(upload).toHaveBeenCalledWith(source);
@@ -36,14 +60,8 @@ describe('artwork upload flow', () => {
   });
 
   it('retry reuses the successful upload when the artwork PUT fails', async () => {
-    const upload = vi.fn().mockResolvedValue({ media: { asset_ref: 'asset-a' } });
     const setArtwork = vi.fn().mockRejectedValueOnce(new Error('put failed')).mockResolvedValue({});
-    const session = createSessionTracker();
-    const flow = createArtworkFlow({
-      owner,
-      session,
-      mutations: { upload, setArtwork, importSunoCover: vi.fn() },
-    });
+    const { flow, upload, session } = makeFlow({ mutations: { setArtwork } });
     await expect(flow.save(async () => file(), token(session))).rejects.toThrow('put failed');
     expect(flow.state).toMatchObject({
       step: 'error',
@@ -59,18 +77,12 @@ describe('artwork upload flow', () => {
   });
 
   it('retry after a different library pick re-sends that pick', async () => {
-    const upload = vi.fn().mockResolvedValue({ media: { asset_ref: 'asset-a' } });
     const setArtwork = vi
       .fn()
       .mockRejectedValueOnce(new Error('A failed'))
       .mockRejectedValueOnce(new Error('B failed'))
       .mockResolvedValueOnce({});
-    const session = createSessionTracker();
-    const flow = createArtworkFlow({
-      owner,
-      session,
-      mutations: { upload, setArtwork, importSunoCover: vi.fn() },
-    });
+    const { flow, upload, session } = makeFlow({ mutations: { setArtwork } });
 
     await expect(flow.save(async () => file(), token(session))).rejects.toThrow('A failed');
     await expect(flow.useExisting('asset-b')).rejects.toThrow('B failed');
@@ -86,14 +98,7 @@ describe('artwork upload flow', () => {
   });
 
   it('retry is ignored unless the last attempt failed', async () => {
-    const upload = vi.fn().mockResolvedValue({ media: { asset_ref: 'asset-a' } });
-    const setArtwork = vi.fn().mockResolvedValue({});
-    const session = createSessionTracker();
-    const flow = createArtworkFlow({
-      owner,
-      session,
-      mutations: { upload, setArtwork, importSunoCover: vi.fn() },
-    });
+    const { flow, setArtwork, session } = makeFlow();
 
     await flow.save(async () => file(), token(session));
     await flow.retry();
@@ -115,10 +120,9 @@ describe('artwork upload flow', () => {
     const onDone = vi.fn();
     const onLateDone = vi.fn();
     const sessions = createSessionTracker();
-    const flow = createArtworkFlow({
-      owner,
+    const { flow } = makeFlow({
       session: sessions,
-      mutations: { upload, setArtwork: vi.fn().mockResolvedValue({}), importSunoCover: vi.fn() },
+      mutations: { upload, setArtwork: vi.fn().mockResolvedValue({}) },
       onDone,
       onLateDone,
     });
@@ -137,16 +141,14 @@ describe('artwork upload flow', () => {
   it('a preparation cancelled before it resolves uploads nothing', async () => {
     let finish!: (value: File) => void;
     const preparation = new Promise<File>((resolve) => (finish = resolve));
-    const upload = vi.fn().mockResolvedValue({ media: { asset_ref: 'asset-a' } });
     const onDone = vi.fn();
     const onLateDone = vi.fn();
     const session = createSessionTracker();
     const selection = createArtworkSelection(session);
     const selected = selection.begin();
-    const flow = createArtworkFlow({
-      owner,
+    const { flow, upload } = makeFlow({
       session,
-      mutations: { upload, setArtwork: vi.fn().mockResolvedValue({}), importSunoCover: vi.fn() },
+      mutations: { setArtwork: vi.fn().mockResolvedValue({}) },
       onDone,
       onLateDone,
     });
@@ -167,12 +169,7 @@ describe('artwork upload flow', () => {
     let finish!: (value: File) => void;
     const preparation = new Promise<File>((resolve) => (finish = resolve));
     const session = createSessionTracker();
-    const upload = vi.fn().mockResolvedValue({ media: { asset_ref: 'asset-a' } });
-    const flow = createArtworkFlow({
-      owner,
-      session,
-      mutations: { upload, setArtwork: vi.fn().mockResolvedValue({}), importSunoCover: vi.fn() },
-    });
+    const { flow, upload } = makeFlow({ session });
     const staticSelection = {
       signal: new AbortController().signal,
       current: true,
@@ -191,12 +188,7 @@ describe('artwork upload flow', () => {
     let finish!: (value: File) => void;
     const preparation = new Promise<File>((resolve) => (finish = resolve));
     const session = createSessionTracker();
-    const upload = vi.fn().mockResolvedValue({ media: { asset_ref: 'asset-a' } });
-    const flow = createArtworkFlow({
-      owner,
-      session,
-      mutations: { upload, setArtwork: vi.fn().mockResolvedValue({}), importSunoCover: vi.fn() },
-    });
+    const { flow, upload } = makeFlow({ session });
     const prepare = vi.fn(() => preparation);
 
     const saving = flow.save(prepare, token(session));
@@ -214,16 +206,11 @@ describe('artwork upload flow', () => {
     const putStarted = new Promise<void>((resolve) => (startPut = resolve));
     const pendingPut = new Promise<void>((resolve) => (finishPut = resolve));
     const session = createSessionTracker();
-    const upload = vi.fn().mockResolvedValue({ media: { asset_ref: 'asset-a' } });
     const setArtwork = vi.fn(async () => {
       startPut();
       await pendingPut;
     });
-    const flow = createArtworkFlow({
-      owner,
-      session,
-      mutations: { upload, setArtwork, importSunoCover: vi.fn() },
-    });
+    const { flow } = makeFlow({ session, mutations: { setArtwork } });
 
     const saving = flow.save(async () => file(), token(session));
     await putStarted;

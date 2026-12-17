@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page, Route } from '@playwright/test';
 import { test, expect } from '../fixtures/auth.fixture';
 import { jsonRoute } from '../helpers/api';
-import { stubStudio } from './studio-fixture';
+import { createStudioTrack, stubStudio } from './studio-fixture';
 
 const now = new Date().toISOString();
 const audio = {
@@ -63,21 +63,6 @@ type Release = {
   created_at: string;
   updated_at: string;
 };
-
-async function createTrack(page: Page) {
-  await page.goto('/app/studio/new');
-  await page.getByLabel('Project name').fill('Track releases');
-  await page.getByRole('button', { name: 'Create project' }).click();
-  await expect(page).toHaveURL(/\/app\/studio\/p1$/);
-  const input = page.locator('#new-track-desktop, #new-track-mobile').filter({ visible: true });
-  await input.fill('Release track');
-  await input.press('Enter');
-  await page
-    .getByRole('link', { name: /Release track/ })
-    .filter({ visible: true })
-    .click();
-  await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1$/);
-}
 
 async function installReleaseApi(page: Page) {
   let audioExists = true;
@@ -235,7 +220,7 @@ test('@cross-browser adds and edits releases, then unlinks and deletes released 
 }) => {
   await stubStudio(page, true, true);
   await installReleaseApi(page);
-  await createTrack(page);
+  await createStudioTrack(page, { projectName: 'Track releases' });
 
   const releasesSection = page.getByRole('region', { name: 'Releases' });
   await expect(releasesSection.getByText('Not released yet.')).toBeVisible();
@@ -315,7 +300,7 @@ test('@cross-browser adds and edits releases, then unlinks and deletes released 
 test('unsaved release changes survive Back and reload', async ({ authenticatedPage: page }) => {
   await stubStudio(page, true, true);
   await installReleaseApi(page);
-  await createTrack(page);
+  await createStudioTrack(page, { projectName: 'Track releases' });
 
   const releasesSection = page.getByRole('region', { name: 'Releases' });
   await releasesSection.getByRole('button', { name: 'Add release' }).click();

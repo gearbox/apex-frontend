@@ -5,7 +5,7 @@ import sharp from 'sharp';
 import { test, expect } from '../fixtures/auth.fixture';
 import { jsonRoute } from '../helpers/api';
 import { fixtureAudio } from './suno-fixture';
-import { stubStudio } from './studio-fixture';
+import { createStudioTrack, stubStudio } from './studio-fixture';
 
 const now = '2026-12-15T00:00:00.000Z';
 const albumAssetId = '10000000-0000-4000-8000-000000000001';
@@ -313,18 +313,7 @@ async function installReleaseKitApi(
 
 async function createReleaseKitTrack(page: Page): Promise<void> {
   await stubStudio(page, true, true);
-  await page.goto('/app/studio/new');
-  await page.getByLabel('Project name').fill('Suno cover import');
-  await page.getByRole('button', { name: 'Create project' }).click();
-  await expect(page).toHaveURL(/\/app\/studio\/p1$/);
-  const input = page.locator('#new-track-desktop, #new-track-mobile').filter({ visible: true });
-  await input.fill('Release track');
-  await input.press('Enter');
-  await page
-    .getByRole('link', { name: /Release track/ })
-    .filter({ visible: true })
-    .click();
-  await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1$/);
+  await createStudioTrack(page, { projectName: 'Suno cover import' });
 }
 
 async function expectNoSeriousAxeViolations(page: Page) {
@@ -436,6 +425,15 @@ test('@cross-browser prepares album and track release kits', async ({
 test('@cross-browser uses the selected Suno version cover', async ({ authenticatedPage: page }) => {
   await createReleaseKitTrack(page);
   const fixture = await installReleaseKitApi(page, { sunoCover: 'success' });
+  let continueImport!: () => void;
+  let notifyImportStarted!: () => void;
+  const importGate = new Promise<void>((resolve) => (continueImport = resolve));
+  const importStarted = new Promise<void>((resolve) => (notifyImportStarted = resolve));
+  await page.route('**/v1/studio/audio/audio-cover-3/artwork/imports/suno', async (route) => {
+    notifyImportStarted();
+    await importGate;
+    await route.fallback();
+  });
   await page.goto('/app/studio/p1/tracks/t1');
   await page.getByRole('button', { name: 'Set artwork' }).click();
   const sheet = page.getByRole('dialog', { name: 'Artwork' });
@@ -445,7 +443,12 @@ test('@cross-browser uses the selected Suno version cover', async ({ authenticat
   await expect(sheet.getByText('Suno master')).toBeVisible();
   await expect(sheet.getByText('Current')).toBeVisible();
   await expectNoSeriousAxeViolations(page);
-  await sheet.getByRole('button', { name: 'Use cover for version 3' }).click();
+  const useCover = sheet.getByRole('button', { name: 'Use cover for version 3' });
+  await useCover.focus();
+  await useCover.press('Enter');
+  await importStarted;
+  await expect(useCover).toBeFocused();
+  continueImport();
   await expect(sheet).toHaveCount(0);
   expect(fixture.coverImports).toBe(1);
   expect(fixture.coverRequestBody).toEqual({});

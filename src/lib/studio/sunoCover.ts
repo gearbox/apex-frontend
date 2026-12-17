@@ -40,10 +40,16 @@ interface SunoCoverErrorResult {
   message: string;
   cropAsset: string | null;
   close: boolean;
+  needsCrop: boolean;
 }
 
-function result(message: string, cropAsset: string | null = null, close = false) {
-  return { message, cropAsset, close };
+function result(
+  message: string,
+  cropAsset: string | null = null,
+  close = false,
+  needsCrop = false,
+): SunoCoverErrorResult {
+  return { message, cropAsset, close, needsCrop };
 }
 
 function savedToLibrary(message: string): string {
@@ -64,8 +70,8 @@ export function sunoCoverError(error: unknown, owner: ArtworkOwner): SunoCoverEr
     const reason = detail.reason;
     if (reason === 'not_square' || reason === 'format_not_accepted') {
       return typeof detail.asset === 'string' && detail.asset.length > 0
-        ? result(m.studio_suno_cover_needs_crop(), detail.asset)
-        : result(m.studio_suno_cover_needs_crop_library());
+        ? result(m.studio_suno_cover_needs_crop(), detail.asset, false, true)
+        : result(m.studio_suno_cover_needs_crop_library(), null, false, true);
     }
     if (reason === 'too_small') {
       if (typeof detail.width !== 'number' || typeof detail.height !== 'number') {
@@ -80,6 +86,7 @@ export function sunoCoverError(error: unknown, owner: ArtworkOwner): SunoCoverEr
     }
     if (reason === 'dimensions_unknown')
       return result(savedToLibrary(m.studio_artwork_dimensions_unknown()));
+    return result(savedToLibrary(artworkError(error, owner).message));
   }
 
   if (code === 'asset_not_eligible')
@@ -91,7 +98,7 @@ export function sunoCoverError(error: unknown, owner: ArtworkOwner): SunoCoverEr
   if (code === 'validation_error' && apiError?.status_code === 400)
     return result(m.studio_suno_cover_unreadable());
   if (code === 'service_unavailable') return result(m.studio_artwork_save_error());
-  if (code === 'not_found') return { ...result(artworkError(error, owner).message), close: true };
+  if (code === 'not_found') return result(artworkError(error, owner).message, null, true);
 
   return result(sunoErrorMessage(error));
 }

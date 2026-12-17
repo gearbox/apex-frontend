@@ -1,6 +1,6 @@
 import type { ArtworkOwner } from './artwork';
 import type { SelectionToken } from './artworkSelection';
-import type { SessionTracker } from '$lib/utils/sessionTracker';
+import type { Session, SessionTracker } from '$lib/utils/sessionTracker';
 
 type ArtworkFlowStep =
   'pick' | 'crop' | 'preparing' | 'uploading' | 'saving' | 'importing' | 'done' | 'error';
@@ -58,6 +58,19 @@ export function createArtworkFlow(options: ArtworkFlowOptions) {
     importingAudioId: null,
   });
 
+  function succeed(session: Session): void {
+    state.step = 'done';
+    if (session.active) options.onDone?.(owner);
+    else options.onLateDone?.(owner);
+  }
+
+  function fail(error: unknown, session: Session, origin: ArtworkFlowOrigin): never {
+    state.error = error;
+    state.step = 'error';
+    if (!session.active) options.onLateError?.(error, owner, origin);
+    throw error;
+  }
+
   async function save(
     prepare: (signal: AbortSignal) => Promise<File>,
     selection: SelectionToken,
@@ -65,10 +78,11 @@ export function createArtworkFlow(options: ArtworkFlowOptions) {
     if (isBusy(state.step)) return;
     const session = options.session.capture();
     state.error = null;
-    state.origin =
+    const origin: ArtworkFlowOrigin =
       state.step === 'crop' || (state.step === 'error' && state.origin === 'crop')
         ? 'crop'
         : 'pick';
+    state.origin = origin;
     state.step = 'preparing';
     let file: File;
     try {
@@ -79,9 +93,7 @@ export function createArtworkFlow(options: ArtworkFlowOptions) {
         state.step = 'crop';
         return;
       }
-      state.error = error;
-      state.step = 'error';
-      throw error;
+      fail(error, session, origin);
     }
     if (!selection.current || !session.active) {
       state.error = null;
@@ -99,14 +111,9 @@ export function createArtworkFlow(options: ArtworkFlowOptions) {
       state.lastAttempt = { assetRef: ref, uploaded: true };
       state.step = 'saving';
       await options.mutations.setArtwork(owner, ref);
-      state.step = 'done';
-      if (session.active) options.onDone?.(owner);
-      else options.onLateDone?.(owner);
+      succeed(session);
     } catch (error) {
-      state.error = error;
-      state.step = 'error';
-      if (!session.active) options.onLateError?.(error, owner, state.origin);
-      throw error;
+      fail(error, session, origin);
     }
   }
 
@@ -119,14 +126,9 @@ export function createArtworkFlow(options: ArtworkFlowOptions) {
     state.step = 'saving';
     try {
       await options.mutations.setArtwork(owner, ref);
-      state.step = 'done';
-      if (session.active) options.onDone?.(owner);
-      else options.onLateDone?.(owner);
+      succeed(session);
     } catch (error) {
-      state.error = error;
-      state.step = 'error';
-      if (!session.active) options.onLateError?.(error, owner, origin);
-      throw error;
+      fail(error, session, origin);
     }
   }
 
@@ -139,14 +141,9 @@ export function createArtworkFlow(options: ArtworkFlowOptions) {
     state.step = 'saving';
     try {
       await options.mutations.setArtwork(owner, assetRef);
-      state.step = 'done';
-      if (session.active) options.onDone?.(owner);
-      else options.onLateDone?.(owner);
+      succeed(session);
     } catch (error) {
-      state.error = error;
-      state.step = 'error';
-      if (!session.active) options.onLateError?.(error, owner, 'pick');
-      throw error;
+      fail(error, session, 'pick');
     }
   }
 
@@ -161,14 +158,9 @@ export function createArtworkFlow(options: ArtworkFlowOptions) {
     state.lastAttempt = null;
     try {
       await options.mutations.importSunoCover(owner, audioId);
-      state.step = 'done';
-      if (session.active) options.onDone?.(owner);
-      else options.onLateDone?.(owner);
+      succeed(session);
     } catch (error) {
-      state.error = error;
-      state.step = 'error';
-      if (!session.active) options.onLateError?.(error, owner, 'suno');
-      throw error;
+      fail(error, session, 'suno');
     } finally {
       state.importingAudioId = null;
     }
