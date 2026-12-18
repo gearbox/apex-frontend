@@ -10,6 +10,7 @@ build
 # Playwright
 /playwright-report/
 /test-results/
+coverage/
 
 # Paraglide compiled output
 src/paraglide/

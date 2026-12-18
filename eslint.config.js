@@ -73,6 +73,7 @@ export default ts.config(
       'node_modules/',
       'playwright-report/',
       'test-results/',
+      'coverage/',
       'src/paraglide/',
     ],
   },

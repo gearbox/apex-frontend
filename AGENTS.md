@@ -64,7 +64,7 @@ Use these in implementation and review; feature prompts may cite them by number.
 - New API interaction: add an MSW handler and a Vitest success and likely-failure test. Unhandled MSW requests fail the test; do not allow real network requests.
 - New store: test exported functions, initial state, transitions and persistence. New utility: test all branches.
 - Vitest picks up `src/**/*.test.ts`; E2E specs live in `tests/e2e/<feature>/` and run against the production build with `pnpm preview`.
-- Auth-module coverage floors are enforced in `vitest.config.ts` by `pnpm test:coverage`, part of `verify` and CI; raise them with tests, never lower them.
+- Coverage floors for the auth modules are enforced in `vitest.config.ts` (`pnpm test:coverage`, part of `verify` and CI); raise them with tests, never lower them.
 
 ## Commands & gate
 
