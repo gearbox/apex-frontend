@@ -1,15 +1,32 @@
 import { describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/svelte-query';
+import type { QueryKey } from '@tanstack/svelte-query';
 import { http, HttpResponse } from 'msw';
+import { ApiRequestError } from '$lib/api/errors';
+import { libraryKeys } from './library';
+import { studioScopes } from './studio';
+import { studioMutationKeys } from './studioTracks';
+import { sunoKeys } from './sunoLink';
 import { server } from '../../mocks/server';
 import { MOCK_BASE_URL as BASE } from '../../mocks/config';
 import { makeProjectProfile, makeTrack, makeTrackDetail } from '../../mocks/factories/studio';
 import { studioKeys } from './studio';
 import { renameTrackMutationOptions } from './studioTracks';
 import {
+  importSunoCoverMutationOptions,
   patchTrackTextsMutationOptions,
   setProjectArtworkMutationOptions,
+  setTrackArtworkMutationOptions,
 } from './studioReleaseKit';
+
+function recordInvalidations(qc: QueryClient): QueryKey[] {
+  const keys: QueryKey[] = [];
+  vi.spyOn(qc, 'invalidateQueries').mockImplementation(async (filters) => {
+    keys.push(filters?.queryKey ?? []);
+    return undefined;
+  });
+  return keys;
+}
 
 describe('release kit mutations', () => {
   it('replaces the project and invalidates its track list and cached details only', async () => {
@@ -97,6 +114,96 @@ describe('release kit mutations', () => {
     expect(mergedDetail?.current_plan).toBe(detail.current_plan);
     expect(mergedDetail?.current_lyrics).toBe(detail.current_lyrics);
     expect(mergedDetail?.current_audio).toBe(detail.current_audio);
+    qc.clear();
+  });
+
+  it('cover import shares the artwork scope and does not retry', () => {
+    const qc = new QueryClient();
+    const cover = importSunoCoverMutationOptions(qc, 'p1');
+    const artwork = setTrackArtworkMutationOptions(qc, 'p1');
+    expect(cover.mutationKey).toEqual(studioMutationKeys.tracks('p1'));
+    expect(cover.scope?.id).toBe(studioScopes.tracks('p1'));
+    expect(cover.mutationKey).toEqual(artwork.mutationKey);
+    expect(cover.scope?.id).toBe(artwork.scope?.id);
+    expect(cover.retry).toBe(false);
+    qc.clear();
+  });
+
+  it('keeps Retry-After on a Suno import error', async () => {
+    server.use(
+      http.post(`${BASE}/v1/studio/audio/audio-v1/artwork/imports/suno`, () =>
+        HttpResponse.json(
+          { error: 'suno_import_limit', message: 'Limit reached', status_code: 429 },
+          { status: 429, headers: { 'Retry-After': '3600' } },
+        ),
+      ),
+    );
+    const qc = new QueryClient();
+    const cover = importSunoCoverMutationOptions(qc, 'p1');
+    await expect(cover.mutationFn({ trackId: 't1', audioId: 'audio-v1' })).rejects.toMatchObject({
+      error: 'suno_import_limit',
+      retry_after_seconds: 3600,
+    });
+    qc.clear();
+  });
+
+  it('merges success and invalidates the library only when an upload was stored', async () => {
+    const qc = new QueryClient();
+    const original = makeTrackDetail({ id: 't1', library_project_id: 'p1' });
+    qc.setQueryData(studioKeys.track('t1'), original);
+    qc.setQueryData(studioKeys.tracks('p1'), [makeTrack({ id: 't1', library_project_id: 'p1' })]);
+    const invalidated = recordInvalidations(qc);
+    const cover = importSunoCoverMutationOptions(qc, 'p1');
+    const track = makeTrack({ id: 't1', library_project_id: 'p1', caption: 'Imported art' });
+    cover.onSuccess(track);
+    cover.onSettled(track, null);
+    expect(qc.getQueryData(studioKeys.track('t1'))).toMatchObject({
+      caption: 'Imported art',
+      current_plan: original.current_plan,
+      current_lyrics: original.current_lyrics,
+      current_audio: original.current_audio,
+    });
+    expect(invalidated).toContainEqual(libraryKeys.lists());
+
+    invalidated.splice(0);
+    cover.onSettled(
+      undefined,
+      new ApiRequestError({
+        error: 'artwork_not_eligible',
+        message: 'Not eligible',
+        status_code: 422,
+        detail: { reason: 'not_square' },
+      }),
+    );
+    expect(invalidated).toContainEqual(libraryKeys.lists());
+
+    invalidated.splice(0);
+    cover.onSettled(
+      undefined,
+      new ApiRequestError({
+        error: 'suno_cover_unavailable',
+        message: 'No cover',
+        status_code: 422,
+      }),
+    );
+    expect(invalidated).not.toContainEqual(libraryKeys.lists());
+    qc.clear();
+  });
+
+  it.each([
+    { code: 'audio_version_not_found', status: 404, expectKey: studioKeys.audio('t1') },
+    { code: 'audio_not_from_suno', status: 409, expectKey: studioKeys.audio('t1') },
+    { code: 'suno_not_connected', status: 409, expectKey: sunoKeys.connection() },
+    { code: 'suno_reauth_required', status: 409, expectKey: sunoKeys.connection() },
+  ])('invalidates the relevant query after $code', ({ code, status, expectKey }) => {
+    const qc = new QueryClient();
+    const invalidated = recordInvalidations(qc);
+    const cover = importSunoCoverMutationOptions(qc, 'p1');
+    cover.onError(
+      new ApiRequestError({ error: code, message: 'Request failed', status_code: status }),
+      { trackId: 't1', audioId: 'audio-v1' },
+    );
+    expect(invalidated).toContainEqual(expectKey);
     qc.clear();
   });
 });

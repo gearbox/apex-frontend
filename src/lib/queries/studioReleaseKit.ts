@@ -1,16 +1,19 @@
 import type { QueryClient } from '@tanstack/svelte-query';
 import apiClient from '$lib/api/client';
-import { ApiRequestError, parseApiError } from '$lib/api/errors';
+import { ApiRequestError, parseApiError, throwApiError } from '$lib/api/errors';
 import type { components } from '$lib/api/types';
-import { invalidateLibraryAssetMetadata } from './library';
+import { invalidateAfterUpload, invalidateLibraryAssetMetadata } from './library';
 import { mergeTrackOut, reconcileTracks, studioMutationKeys } from './studioTracks';
 import { studioKeys, studioScopes } from './studio';
+import { noteSunoConnectionError } from './sunoLink';
+import { sunoCoverAudioGone, sunoCoverStoredUpload } from '$lib/studio/sunoCover';
 
 type TrackOut = components['schemas']['TrackOut'];
 type TrackPatch = components['schemas']['TrackPatch'];
 type ProjectProfileOut = components['schemas']['ProjectProfileOut'];
 type ArtworkPut = components['schemas']['ArtworkPut'];
 type TrackDetail = components['schemas']['TrackDetail'];
+type SunoCoverImportVars = { trackId: string; audioId: string };
 
 function trackWriteOptions<TVariables>(
   qc: QueryClient,
@@ -76,6 +79,36 @@ export function clearTrackArtworkMutationOptions(qc: QueryClient, projectId: str
     },
     true,
   );
+}
+
+export function importSunoCoverMutationOptions(qc: QueryClient, projectId: string) {
+  return {
+    mutationKey: studioMutationKeys.tracks(projectId),
+    scope: { id: studioScopes.tracks(projectId) },
+    retry: false,
+    mutationFn: async ({ audioId }: SunoCoverImportVars): Promise<TrackOut> => {
+      const { data, error, response } = await apiClient.POST(
+        '/v1/studio/audio/{audio_id}/artwork/imports/suno',
+        { params: { path: { audio_id: audioId } }, body: {} },
+      );
+      if (error)
+        throwApiError(error, 'Could not use the Suno cover', response.status, response.headers);
+      return data;
+    },
+    onSuccess: (track: TrackOut) => mergeTrackOut(qc, projectId, track),
+    onError: (error: unknown, { trackId }: SunoCoverImportVars) => {
+      noteSunoConnectionError(qc, error);
+      if (sunoCoverAudioGone(error))
+        void qc.invalidateQueries({ queryKey: studioKeys.audio(trackId), exact: true });
+    },
+    onSettled: (_track: TrackOut | undefined, error: unknown) => {
+      if (error == null || sunoCoverStoredUpload(error)) {
+        invalidateAfterUpload(qc);
+        invalidateLibraryAssetMetadata(qc);
+      }
+      reconcileTracks(qc, projectId);
+    },
+  };
 }
 
 function invalidateProjectTrackArtwork(qc: QueryClient, projectId: string): void {

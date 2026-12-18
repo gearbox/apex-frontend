@@ -1,5 +1,24 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { jsonRoute } from '../helpers/api';
+
+export async function createStudioTrack(
+  page: Page,
+  { projectName, trackTitle = 'Release track' }: { projectName: string; trackTitle?: string },
+): Promise<void> {
+  await page.goto('/app/studio/new');
+  await page.getByLabel('Project name').fill(projectName);
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await expect(page).toHaveURL(/\/app\/studio\/p1$/);
+  const input = page.locator('#new-track-desktop, #new-track-mobile').filter({ visible: true });
+  await input.fill(trackTitle);
+  await input.press('Enter');
+  await page
+    .getByRole('link', { name: new RegExp(trackTitle) })
+    .filter({ visible: true })
+    .click();
+  await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1$/);
+}
+
 const product = {
   product: 'synthara',
   display_name: 'Synthara',

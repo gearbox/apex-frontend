@@ -1,18 +1,31 @@
 <script lang="ts">
-  import { onDestroy, untrack } from 'svelte';
-  import { createInfiniteQuery, createMutation, useQueryClient } from '@tanstack/svelte-query';
+  import { onDestroy, tick, untrack } from 'svelte';
+  import {
+    createInfiniteQuery,
+    createMutation,
+    createQuery,
+    useQueryClient,
+  } from '@tanstack/svelte-query';
   import type { components } from '$lib/api/types';
   import Sheet from '$lib/components/shared/Sheet.svelte';
   import ConfirmDialog from '$lib/components/shared/ConfirmDialog.svelte';
   import InfiniteScrollSentinel from '$lib/components/shared/InfiniteScrollSentinel.svelte';
-  import { libraryListInfiniteQueryOptions, invalidateAfterUpload } from '$lib/queries/library';
   import {
+    invalidateAfterUpload,
+    libraryAssetQueryOptions,
+    libraryListInfiniteQueryOptions,
+  } from '$lib/queries/library';
+  import {
+    importSunoCoverMutationOptions,
     setProjectArtworkMutationOptions,
     setTrackArtworkMutationOptions,
   } from '$lib/queries/studioReleaseKit';
+  import { trackAudioInfiniteQueryOptions } from '$lib/queries/studioTrackAudio';
+  import { sunoConnectionQueryOptions, sunoState } from '$lib/queries/sunoLink';
   import { artworkFit, type ArtworkFit, type ArtworkOwner } from '$lib/studio/artwork';
   import { createArtworkFlow } from '$lib/studio/artworkFlow.svelte';
   import { artworkError } from '$lib/studio/formErrors';
+  import { sunoCoverAudios, sunoCoverError } from '$lib/studio/sunoCover';
   import {
     decodeImage,
     encodeArtwork,
@@ -30,13 +43,17 @@
   import { componentSession } from '$lib/utils/sessionTracker';
   import { createArtworkSelection, type SelectionToken } from '$lib/studio/artworkSelection';
   import { setAppDirty } from '$lib/services/appDirty';
+  import { studioTrack } from '$lib/studio/paths';
   import { addToast } from '$lib/stores/toasts';
   import SquareCropper from './SquareCropper.svelte';
   import LibraryImageGrid from './LibraryImageGrid.svelte';
+  import SunoCoverPanel from './SunoCoverPanel.svelte';
   import * as m from '$paraglide/messages';
 
   type LibraryAssetItem = components['schemas']['LibraryAssetItem'];
-  type Tab = 'library' | 'device';
+  type TrackAudio = components['schemas']['TrackAudioOut'];
+  type MediaObject = components['schemas']['MediaObject'];
+  type Tab = 'library' | 'device' | 'suno';
   type LibrarySourceTab = 'uploads' | 'generated';
 
   let { owner, title, onclose }: { owner: ArtworkOwner; title: string; onclose: () => void } =
@@ -49,6 +66,27 @@
   }
   const trackSet = createMutation(() => setTrackArtworkMutationOptions(qc, owner.projectId));
   const projectSet = createMutation(() => setProjectArtworkMutationOptions(qc, owner.projectId));
+  const coverImport = createMutation(() => importSunoCoverMutationOptions(qc, owner.projectId));
+  const sunoConnectionQuery = createQuery(() => ({
+    ...sunoConnectionQueryOptions(),
+    enabled: owner.kind === 'track',
+  }));
+  const audioQuery = createInfiniteQuery(() => ({
+    ...trackAudioInfiniteQueryOptions(owner.kind === 'track' ? owner.trackId : ''),
+    enabled: owner.kind === 'track',
+  }));
+  const connection = $derived(sunoState(sunoConnectionQuery));
+  const panelConnection = $derived(
+    connection === 'active' || connection === 'not_connected' || connection === 'reauth'
+      ? connection
+      : null,
+  );
+  const sunoAudios = $derived(
+    sunoCoverAudios(audioQuery.data?.pages.flatMap((page) => page.items) ?? []),
+  );
+  const showSunoTab = $derived(
+    owner.kind === 'track' && panelConnection !== null && sunoAudios.length > 0,
+  );
   const flow = createArtworkFlow({
     owner: untrack(() => owner),
     session,
@@ -62,13 +100,21 @@
         target.kind === 'track'
           ? trackSet.mutateAsync({ trackId: target.trackId, assetRef })
           : projectSet.mutateAsync({ assetRef }),
+      importSunoCover: (target, audioId) =>
+        coverImport.mutateAsync({ trackId: target.trackId, audioId }),
     },
     onDone: closeSheet,
     onLateDone: () => addToast({ type: 'success', message: m.studio_artwork_saved_toast() }),
-    onLateError: (error, attemptOwner) =>
-      addToast({ type: 'error', message: artworkError(error, attemptOwner).message }),
+    onLateError: (error, attemptOwner, origin) => {
+      const message =
+        origin === 'suno'
+          ? sunoCoverLateMessage(error, attemptOwner)
+          : artworkError(error, attemptOwner).message;
+      if (message) addToast({ type: 'error', message });
+    },
   });
   let tab = $state<Tab>('library');
+  let heading: HTMLHeadingElement | undefined = $state();
   let librarySource = $state<LibrarySourceTab>('uploads');
   let libraryQuery = createInfiniteQuery(() => ({
     ...libraryListInfiniteQueryOptions({
@@ -88,20 +134,22 @@
   let crop = $state<SquareCrop | null>(null);
   let loadingImage = $state(false);
   let preparationError = $state('');
+  let cropNotice = $state('');
   let discardOpen = $state(false);
   let pendingLeave: ResumeNavigation | null = null;
-  let dirty = $derived(
-    selection !== null ||
-      loadingImage ||
-      flow.state.step === 'preparing' ||
-      flow.state.step === 'uploading' ||
-      flow.state.step === 'saving',
-  );
-  let busy = $derived(
-    flow.state.step === 'preparing' ||
-      flow.state.step === 'uploading' ||
-      flow.state.step === 'saving',
-  );
+  let dirty = $derived(selection !== null || loadingImage || flow.busy);
+  let busy = $derived(flow.busy);
+
+  $effect(() => {
+    if (
+      tab === 'suno' &&
+      !showSunoTab &&
+      !flow.busy &&
+      flow.state.step !== 'crop' &&
+      selection === null
+    )
+      switchTab('library');
+  });
 
   $effect(() => {
     const release = setAppDirty('artwork-sheet', dirty);
@@ -163,6 +211,7 @@
     activeSelectionToken = null;
     loadingImage = false;
     crop = null;
+    cropNotice = '';
     releaseSelectedBitmap();
   }
 
@@ -177,21 +226,39 @@
   }
 
   function switchTab(next: Tab): void {
-    if (next === tab) return;
+    if (next === tab || flow.busy) return;
     cancelImageSelection();
     flow.backToPick();
     preparationError = '';
     tab = next;
   }
 
-  async function openLibraryCrop(item: LibraryAssetItem): Promise<void> {
+  async function openCrop(
+    resolveMedia: (signal: AbortSignal) => Promise<MediaObject>,
+    options: { importedCover?: boolean; notice?: string; onFailure?: () => string } = {},
+  ): Promise<void> {
     const token = beginImageSelection();
     try {
-      const key = protectedOriginalCacheKey(item.media);
+      if (!token.current) return;
+      const media = await resolveMedia(token.signal);
+      if (!token.current) return;
+      if (options.importedCover) {
+        const fit = artworkFit({
+          width: media.original.width,
+          height: media.original.height,
+          content_type: media.original.content_type,
+        });
+        if (fit === 'too_small' || fit === 'unknown') {
+          flow.backToPick();
+          preparationError = `${fitMessage(fit)} ${m.studio_artwork_saved_to_library()}`;
+          return;
+        }
+      }
+      const key = protectedOriginalCacheKey(media);
       if (!key) throw new Error('missing_original');
       const blob = await getOrFetchBlob(
         key,
-        (signal) => fetchOriginalBlob(item.media, signal),
+        (signal) => fetchOriginalBlob(media, signal),
         () => Date.now(),
         { signal: token.signal },
       );
@@ -204,16 +271,47 @@
       selection = { bitmap: decoded, file: null, fit: null };
       crop = initialCrop(decoded.width, decoded.height);
       flow.showCrop();
+      cropNotice = options.notice ?? '';
+      await tick();
+      heading?.focus();
     } catch (error) {
       if (!token.current) return;
+      const encoding = error instanceof ArtworkEncodingError ? error.reason : null;
       preparationError =
-        error instanceof ArtworkEncodingError && error.reason === 'canvas_too_large'
+        encoding === 'canvas_too_large'
           ? m.studio_artwork_canvas_too_large()
-          : error instanceof ArtworkEncodingError && error.reason === 'decode_failed'
+          : encoding === 'decode_failed'
             ? m.studio_artwork_decode_failed()
-            : m.studio_artwork_save_error();
+            : (options.onFailure?.() ?? m.studio_artwork_save_error());
     } finally {
       if (token.current) loadingImage = false;
+    }
+  }
+
+  async function openSunoRefusalCrop(assetRef: string, notice: string): Promise<void> {
+    await openCrop(async () => (await qc.fetchQuery(libraryAssetQueryOptions(assetRef))).media, {
+      importedCover: true,
+      notice,
+      onFailure: () => {
+        flow.backToPick();
+        return m.studio_suno_cover_needs_crop_library();
+      },
+    });
+  }
+
+  async function useSunoCover(audio: TrackAudio): Promise<void> {
+    const attempt = session.capture();
+    const attemptOwner = flow.owner;
+    cancelImageSelection();
+    preparationError = '';
+    cropNotice = '';
+    try {
+      await flow.importFromSuno(audio.id);
+    } catch (error) {
+      if (!attempt.active) return;
+      const mapped = sunoCoverError(error, attemptOwner);
+      if (mapped.close) return onclose();
+      if (mapped.cropAsset) await openSunoRefusalCrop(mapped.cropAsset, mapped.message);
     }
   }
 
@@ -231,7 +329,7 @@
           flow.backToPick();
           preparationError = fitMessage(fit);
         } else {
-          await openLibraryCrop(item);
+          await openCrop(async () => item.media);
         }
       }
     }
@@ -273,6 +371,8 @@
       selection = { bitmap: decoded, file, fit };
       crop = initialCrop(decoded.width, decoded.height);
       flow.showCrop();
+      await tick();
+      heading?.focus();
     } catch (error) {
       if (!token.current) return;
       preparationError =
@@ -307,6 +407,7 @@
         if (uploadFile.size > MAX_UPLOAD_BYTES_BY_KIND.image) throw new ArtworkTooLargeError();
         return uploadFile;
       }, token);
+      cropNotice = '';
     } catch (error) {
       const mapped = artworkError(error, owner);
       if (mapped.close) onclose();
@@ -314,6 +415,7 @@
   }
 
   function mutationErrorMessage(): string {
+    if (flow.state.origin === 'suno') return sunoCoverError(flow.state.error, flow.owner).message;
     if (flow.state.error instanceof ArtworkEncodingError) {
       if (flow.state.error.reason === 'canvas_too_large')
         return m.studio_artwork_canvas_too_large();
@@ -326,6 +428,11 @@
       : apiMessage;
   }
 
+  function sunoCoverLateMessage(error: unknown, attemptOwner: ArtworkOwner): string {
+    const mapped = sunoCoverError(error, attemptOwner);
+    return mapped.needsCrop ? m.studio_suno_cover_needs_crop_later() : mapped.message;
+  }
+
   function updateZoomCrop(value: SquareCrop): void {
     if (busy) return;
     crop = value;
@@ -336,7 +443,7 @@
 <Sheet ariaLabel={m.studio_artwork_sheet_title()} onclose={requestClose}>
   <div class="space-y-5">
     <div class="flex items-center justify-between gap-3">
-      <h2 class="font-display text-xl font-semibold">
+      <h2 bind:this={heading} tabindex="-1" class="font-display text-xl font-semibold">
         {flow.state.step === 'crop' || flow.state.origin === 'crop'
           ? m.studio_artwork_crop_title()
           : m.studio_artwork_sheet_title()}
@@ -359,6 +466,7 @@
         disabled={busy}
         oncrop={updateZoomCrop}
       />
+      {#if cropNotice}<p role="status" class="text-sm text-text-muted">{cropNotice}</p>{/if}
       {#if preparationError}<p role="alert" class="text-sm text-danger">{preparationError}</p>{/if}
       <div class="flex flex-wrap justify-between gap-2">
         <button
@@ -394,6 +502,7 @@
             : 'text-text-muted'}"
           type="button"
           aria-pressed={tab === 'library'}
+          disabled={busy}
           onclick={() => switchTab('library')}>{m.studio_artwork_library()}</button
         >
         <button
@@ -402,8 +511,20 @@
             : 'text-text-muted'}"
           type="button"
           aria-pressed={tab === 'device'}
+          disabled={busy}
           onclick={() => switchTab('device')}>{m.studio_artwork_device()}</button
         >
+        {#if showSunoTab}
+          <button
+            class="min-h-11 px-3 text-sm font-semibold {tab === 'suno'
+              ? 'border-b-2 border-accent text-accent'
+              : 'text-text-muted'}"
+            type="button"
+            aria-pressed={tab === 'suno'}
+            disabled={busy}
+            onclick={() => switchTab('suno')}>{m.studio_artwork_suno()}</button
+          >
+        {/if}
       </div>
       {#if loadingImage}<p role="status" class="text-sm text-text-muted">
           {m.studio_artwork_opening()}
@@ -446,7 +567,7 @@
             {fitMessage}
             {busy}
             onuse={(item) => void useLibrary(item)}
-            oncrop={(item) => void openLibraryCrop(item)}
+            oncrop={(item) => void openCrop(async () => item.media)}
           >
             {#snippet footer()}
               {#if libraryQuery.isFetchNextPageError}
@@ -471,7 +592,7 @@
             {/snippet}
           </LibraryImageGrid>
         {/if}
-      {:else}
+      {:else if tab === 'device'}
         <label
           class="inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-border px-4 font-semibold"
         >
@@ -486,6 +607,17 @@
             onchange={chooseDeviceImage}
           />
         </label>
+      {:else if tab === 'suno' && owner.kind === 'track' && panelConnection}
+        <SunoCoverPanel
+          audios={sunoAudios}
+          connection={panelConnection}
+          returnTo={studioTrack(owner.projectId, owner.trackId)}
+          busy={flow.busy}
+          importingAudioId={flow.state.importingAudioId}
+          refreshError={audioQuery.isRefetchError}
+          onuse={(audio) => void useSunoCover(audio)}
+          onretry={() => void audioQuery.refetch().catch(() => undefined)}
+        />
       {/if}
       {#if preparationError}<p role="alert" class="text-sm text-danger">{preparationError}</p>{/if}
       {#if flow.state.step === 'error' && flow.state.error}

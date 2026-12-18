@@ -197,7 +197,7 @@ interface ArtworkErrorResult {
   close: boolean;
 }
 
-function detailObject(error: unknown): Record<string, unknown> {
+export function detailObject(error: unknown): Record<string, unknown> {
   const detail = studioError(error)?.detail;
   return typeof detail === 'object' && detail !== null ? (detail as Record<string, unknown>) : {};
 }

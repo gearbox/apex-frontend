@@ -22,7 +22,8 @@ import {
   type MockMemory,
   type MockVersionSummary,
 } from '../factories/studio';
-import { makeAudioMediaObject } from '../factories/media';
+import { makeAudioMediaObject, makeStandardImageMedia } from '../factories/media';
+import { makeLibraryAssetItem } from '../factories/library';
 import { MOCK_BASE_URL as BASE } from '../config';
 import { sectionDisplayName } from '$lib/studio/sections';
 import { optionsFromPlan, toWirePlanOptions } from '$lib/studio/sunoOptions';
@@ -33,6 +34,7 @@ import { STUDIO_LIMITS } from '$lib/studio/limits';
 import { getMockChat, getMockMemoryDraft } from './chat';
 import {
   getMockLibraryAsset,
+  registerMockLibraryAsset,
   setMockLibraryAssetHeld,
   setMockLibraryAssetHolders,
 } from '../fixtures/libraryAssets';
@@ -840,6 +842,90 @@ export const studioHandlers = [
       trackArtwork.set(trackId, body.asset);
       syncArtworkHolds();
     }
+    return HttpResponse.json(resolvedTrack(track));
+  }),
+  http.post(`${BASE}/v1/studio/audio/:audio_id/artwork/imports/suno`, ({ params }) => {
+    const audioId = String(params.audio_id);
+    const found = [...audioByTrack.entries()]
+      .map(([trackId, audios]) => ({ trackId, audio: audios.find((item) => item.id === audioId) }))
+      .find((entry) => entry.audio !== undefined);
+    if (!found?.audio) return apiError(404, 'audio_version_not_found', 'Audio version not found.');
+    if (found.audio.origin !== 'suno' || !found.audio.external)
+      return apiError(409, 'audio_not_from_suno', 'Audio version is not from Suno.');
+
+    const coverRef = found.audio.external.ref;
+    if (coverRef.includes('nocover'))
+      return apiError(422, 'suno_cover_unavailable', 'Suno song has no cover image.');
+    if (coverRef.includes('ratelimit'))
+      return HttpResponse.json(
+        {
+          error: 'suno_import_limit',
+          message: 'Suno import limit reached.',
+          status_code: 429,
+        },
+        {
+          status: 429,
+          headers: { 'Retry-After': '3600', 'Access-Control-Expose-Headers': 'Retry-After' },
+        },
+      );
+
+    const width = coverRef.includes('wide')
+      ? 1600
+      : coverRef.includes('small')
+        ? 640
+        : coverRef.includes('huge')
+          ? 3000
+          : 1024;
+    const height = coverRef.includes('wide') ? 1200 : width;
+    const assetRef = `upload:${crypto.randomUUID()}`;
+    const media = makeStandardImageMedia(assetRef.slice('upload:'.length), {
+      original: {
+        url: `/v1/content/uploads/${assetRef.slice('upload:'.length)}`,
+        width,
+        height,
+        content_type: 'image/jpeg',
+        size_bytes: 250_000,
+      },
+      variants: [
+        {
+          label: 'sm',
+          width: 150,
+          height: Math.round((150 * height) / width),
+          url: `/v1/content/uploads/${assetRef.slice('upload:'.length)}_sm`,
+        },
+        {
+          label: 'md',
+          width: 512,
+          height: Math.round((512 * height) / width),
+          url: `/v1/content/uploads/${assetRef.slice('upload:'.length)}_md`,
+        },
+      ],
+      asset_ref: assetRef,
+    });
+    registerMockLibraryAsset(
+      makeLibraryAssetItem({
+        asset_ref: assetRef,
+        source: 'upload',
+        media,
+        created_at: new Date().toISOString(),
+        expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+        held: false,
+        original_filename: 'suno-cover.jpg',
+        display_filename: 'suno-cover.jpg',
+        job_id: null,
+        output_count: null,
+        model: null,
+        generation_type: null,
+        available_actions: ['favorite', 'rename', 'download', 'delete'],
+      }),
+    );
+
+    const failure = artworkAssetError(assetRef);
+    if (failure) return failure;
+    const track = tracks.find((item) => item.id === found.trackId);
+    if (!track) return apiError(404, 'not_found', 'Track not found.');
+    trackArtwork.set(found.trackId, assetRef);
+    syncArtworkHolds();
     return HttpResponse.json(resolvedTrack(track));
   }),
   http.delete(`${BASE}/v1/studio/tracks/:track_id/artwork`, ({ params }) => {

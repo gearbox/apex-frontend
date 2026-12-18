@@ -2887,6 +2887,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/studio/audio/{audio_id}/artwork/imports/suno": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** ImportCover */
+        post: operations["V1StudioAudioAudioIdArtworkImportsSunoImportCover"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/studio/tracks/{track_id}/imports/suno-song": {
         parameters: {
             query?: never;
@@ -5654,6 +5671,8 @@ export interface components {
             style_influence: number | null;
             variety: number | null;
         };
+        /** SunoCoverImportRequest */
+        SunoCoverImportRequest: Record<string, never>;
         /** SunoExportOut */
         SunoExportOut: {
             target: components["schemas"]["StudioExportTarget"];
@@ -17333,6 +17352,113 @@ export interface operations {
                 };
             };
             /** @description suno_unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    V1StudioAudioAudioIdArtworkImportsSunoImportCover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                audio_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SunoCoverImportRequest"];
+            };
+        };
+        responses: {
+            /** @description The cover is set as track artwork. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackOut"];
+                };
+            };
+            /** @description validation_error. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_download_not_allowed or suno_access_not_enabled. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description not_found, audio_version_not_found, asset_not_found or suno_song_not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description audio_not_from_suno; Suno connection errors: suno_not_connected, suno_reauth_required, suno_song_not_ready, suno_processing (Retry-After), suno_download_requires_credit or audio_version_limit_reached. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description file_too_large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_cover_unavailable, artwork_not_eligible or asset_not_eligible. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_import_limit or suno_rate_limited (Retry-After). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description upstream_error. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description suno_unavailable or service_unavailable. */
             503: {
                 headers: {
                     [name: string]: unknown;

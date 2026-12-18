@@ -1,15 +1,19 @@
 import { Buffer } from 'node:buffer';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page, Route } from '@playwright/test';
+import sharp from 'sharp';
 import { test, expect } from '../fixtures/auth.fixture';
 import { jsonRoute } from '../helpers/api';
-import { stubStudio } from './studio-fixture';
+import { fixtureAudio } from './suno-fixture';
+import { createStudioTrack, stubStudio } from './studio-fixture';
 
 const now = '2026-12-15T00:00:00.000Z';
 const albumAssetId = '10000000-0000-4000-8000-000000000001';
 const trackAssetId = '10000000-0000-4000-8000-000000000002';
+const sunoCoverAssetId = '10000000-0000-4000-8000-000000000003';
 const albumAssetRef = `upload:${albumAssetId}`;
 const trackAssetRef = `upload:${trackAssetId}`;
+const sunoCoverAssetRef = 'upload:suno-cover-wide';
 const jpeg = Buffer.from(
   '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIQAxAAAAF//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABBQJ//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAwEBPwF//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAgEBPwF//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQAGPwJ//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPyF//9oADAMBAAIAAwAAABAf/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAwEBPxB//8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAgBAgEBPxB//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxB//9k=',
   'base64',
@@ -54,7 +58,10 @@ function libraryItem() {
   };
 }
 
-async function installReleaseKitApi(page: Page) {
+async function installReleaseKitApi(
+  page: Page,
+  options: { sunoCover?: 'success' | 'refusal' } = {},
+) {
   const profile = {
     library_project_id: 'p1',
     name: 'Track releases',
@@ -82,6 +89,16 @@ async function installReleaseKitApi(page: Page) {
     updated_at: now,
   };
   let uploads = 0;
+  let coverImports = 0;
+  let coverRequestBody: unknown;
+  const contentJpeg =
+    options.sunoCover === 'refusal'
+      ? await sharp({
+          create: { width: 1200, height: 800, channels: 3, background: '#d9485f' },
+        })
+          .jpeg()
+          .toBuffer()
+      : jpeg;
 
   const resolvedTrack = () => ({
     ...track,
@@ -204,7 +221,7 @@ async function installReleaseKitApi(page: Page) {
     },
   );
   await page.route('**/v1/content/uploads/**', (route: Route) =>
-    route.fulfill({ status: 200, contentType: 'image/jpeg', body: jpeg }),
+    route.fulfill({ status: 200, contentType: 'image/jpeg', body: contentJpeg }),
   );
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', {
@@ -213,11 +230,90 @@ async function installReleaseKitApi(page: Page) {
     });
   });
 
+  if (options.sunoCover) {
+    const audio = {
+      ...fixtureAudio('audio-cover-3'),
+      version_number: 3,
+      label: 'Suno master',
+      is_current: true,
+    };
+    await page.route(
+      '**/v1/integrations/suno',
+      jsonRoute({
+        connected: true,
+        status: 'active',
+        scopes: 'read',
+        connected_at: now,
+        can_generate: true,
+      }),
+    );
+    await page.route(
+      (url) => url.pathname === '/v1/studio/tracks/t1/audio',
+      jsonRoute({ items: [audio], limit: 30, has_more: false, next_cursor: null }),
+    );
+    if (options.sunoCover === 'refusal') {
+      await page.route(
+        (url) => url.pathname.startsWith('/v1/library/assets/'),
+        jsonRoute({
+          media: {
+            media_type: 'image',
+            asset_ref: sunoCoverAssetRef,
+            original: {
+              url: `/v1/content/uploads/${sunoCoverAssetId}`,
+              width: 1200,
+              height: 800,
+              content_type: 'image/jpeg',
+              size_bytes: contentJpeg.byteLength,
+            },
+            variants: [],
+          },
+        }),
+      );
+    }
+    await page.route(
+      (url) => url.pathname === '/v1/studio/audio/audio-cover-3/artwork/imports/suno',
+      async (route: Route) => {
+        coverImports++;
+        coverRequestBody = route.request().postDataJSON();
+        if (options.sunoCover === 'refusal')
+          return jsonRoute(
+            {
+              error: 'artwork_not_eligible',
+              message: 'Cover must be square.',
+              status_code: 422,
+              detail: {
+                reason: 'not_square',
+                width: 1200,
+                height: 800,
+                content_type: 'image/jpeg',
+                asset: sunoCoverAssetRef,
+              },
+            },
+            422,
+          )(route);
+        track.artwork = artwork(trackAssetId, trackAssetRef, 'track');
+        track.updated_at = new Date().toISOString();
+        return jsonRoute(resolvedTrack())(route);
+      },
+    );
+  }
+
   return {
     get uploads() {
       return uploads;
     },
+    get coverImports() {
+      return coverImports;
+    },
+    get coverRequestBody() {
+      return coverRequestBody;
+    },
   };
+}
+
+async function createReleaseKitTrack(page: Page): Promise<void> {
+  await stubStudio(page, true, true);
+  await createStudioTrack(page, { projectName: 'Suno cover import' });
 }
 
 async function expectNoSeriousAxeViolations(page: Page) {
@@ -324,6 +420,64 @@ test('@cross-browser prepares album and track release kits', async ({
   await expect(page.getByRole('status')).toContainText('Saved');
   await page.goto('/app/studio/p1');
   await expect(page.getByText('The album story.')).toBeVisible();
+});
+
+test('@cross-browser uses the selected Suno version cover', async ({ authenticatedPage: page }) => {
+  await createReleaseKitTrack(page);
+  const fixture = await installReleaseKitApi(page, { sunoCover: 'success' });
+  let continueImport!: () => void;
+  let notifyImportStarted!: () => void;
+  const importGate = new Promise<void>((resolve) => (continueImport = resolve));
+  const importStarted = new Promise<void>((resolve) => (notifyImportStarted = resolve));
+  await page.route('**/v1/studio/audio/audio-cover-3/artwork/imports/suno', async (route) => {
+    notifyImportStarted();
+    await importGate;
+    await route.fallback();
+  });
+  await page.goto('/app/studio/p1/tracks/t1');
+  await page.getByRole('button', { name: 'Set artwork' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Artwork' });
+  const sunoTab = sheet.getByRole('button', { name: 'Suno' });
+  await expect(sunoTab).toBeVisible();
+  await sunoTab.click();
+  await expect(sheet.getByText('Suno master')).toBeVisible();
+  await expect(sheet.getByText('Current')).toBeVisible();
+  await expectNoSeriousAxeViolations(page);
+  const useCover = sheet.getByRole('button', { name: 'Use cover for version 3' });
+  await useCover.focus();
+  await useCover.press('Enter');
+  await importStarted;
+  await expect(useCover).toBeFocused();
+  continueImport();
+  await expect(sheet).toHaveCount(0);
+  expect(fixture.coverImports).toBe(1);
+  expect(fixture.coverRequestBody).toEqual({});
+  const trackKit = page.getByRole('region', { name: 'Release kit' });
+  await expect(trackKit.getByRole('img', { name: 'Track art for Release track' })).toBeVisible();
+  await expect(trackKit).toContainText('SoundCloud size');
+});
+
+test('@cross-browser crops a refused Suno cover in the artwork sheet', async ({
+  authenticatedPage: page,
+}) => {
+  await createReleaseKitTrack(page);
+  const fixture = await installReleaseKitApi(page, { sunoCover: 'refusal' });
+  await page.goto('/app/studio/p1/tracks/t1');
+  await page.getByRole('button', { name: 'Set artwork' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Artwork' });
+  await sheet.getByRole('button', { name: 'Suno' }).click();
+  await sheet.getByRole('button', { name: 'Use cover for version 3' }).click();
+  const cropper = page.getByRole('application', { name: 'Track art for Release track' });
+  await expect(cropper).toBeVisible();
+  await expect(sheet.getByRole('status')).toContainText('crop it to use it');
+  await expectNoSeriousAxeViolations(page);
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(sheet).toHaveCount(0);
+  expect(fixture.coverImports).toBe(1);
+  expect(fixture.coverRequestBody).toEqual({});
+  expect(fixture.uploads).toBe(1);
+  const trackKit = page.getByRole('region', { name: 'Release kit' });
+  await expect(trackKit.getByRole('img', { name: 'Track art for Release track' })).toBeVisible();
 });
 
 test('@cross-browser the picker fetches the next page only after scrolling', async ({
