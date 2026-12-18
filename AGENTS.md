@@ -189,19 +189,19 @@ pnpm test:all           # Unit + E2E (use before pushing)
 
 Open the doc yourself; it may not load automatically in your tool.
 
-| Area | Read | Covers |
-|---|---|---|
-| Auth, OAuth and refresh | `docs/features/auth.md` | Auth APIs, stores, OAuth UI and routes; backend contract: `gearbox/apex/docs/contracts/oauth-contract.md` |
-| Create and generation | `docs/features/create.md` | Create UI, generation drafts, media picker and video inputs |
-| Library and jobs | `docs/features/library.md` | Asset actions, deletion, paging and job lifecycle |
-| Real-time events | `docs/features/realtime-events.md` | SSE, event state, cache updates and polling fallback |
-| Themes and layout | `docs/features/themes-and-layout.md` | Theme tokens, responsive navigation and shell |
-| GPU sessions | `docs/features/gpu-sessions.md` | Session and operation caches, events and recovery |
-| Protected media | `docs/features/protected-media.md` | Media URL validation, credentials, recovery and frame extraction |
-| Suno link and imports | `docs/features/suno-link.md` | OAuth connection, song imports and Suno cover imports |
-| Suno generation | `docs/features/suno-generation.md` | Generation, voice, options and cache rules |
-| Track audio | `docs/features/track-audio.md` | Audio versions and per-track import, upload and keep flows |
-| Artist interviews | `docs/features/artist-interview.md` | Interview messages, memory drafts and track ideas |
-| Product profiles | `docs/features/product-profiles.md` | Product configuration and capability-gated destinations |
-| MSW mocks | `src/mocks/AGENTS.md` | Handlers, factories and unhandled-request policy |
-| Playwright | `tests/e2e/AGENTS.md` | Fixtures, intercepts and the production preview |
+| Area                    | Read                                 | Covers                                                                                                    |
+| ----------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| Auth, OAuth and refresh | `docs/features/auth.md`              | Auth APIs, stores, OAuth UI and routes; backend contract: `gearbox/apex/docs/contracts/oauth-contract.md` |
+| Create and generation   | `docs/features/create.md`            | Create UI, generation drafts, media picker and video inputs                                               |
+| Library and jobs        | `docs/features/library.md`           | Asset actions, deletion, paging and job lifecycle                                                         |
+| Real-time events        | `docs/features/realtime-events.md`   | SSE, event state, cache updates and polling fallback                                                      |
+| Themes and layout       | `docs/features/themes-and-layout.md` | Theme tokens, responsive navigation and shell                                                             |
+| GPU sessions            | `docs/features/gpu-sessions.md`      | Session and operation caches, events and recovery                                                         |
+| Protected media         | `docs/features/protected-media.md`   | Media URL validation, credentials, recovery and frame extraction                                          |
+| Suno link and imports   | `docs/features/suno-link.md`         | OAuth connection, song imports and Suno cover imports                                                     |
+| Suno generation         | `docs/features/suno-generation.md`   | Generation, voice, options and cache rules                                                                |
+| Track audio             | `docs/features/track-audio.md`       | Audio versions and per-track import, upload and keep flows                                                |
+| Artist interviews       | `docs/features/artist-interview.md`  | Interview messages, memory drafts and track ideas                                                         |
+| Product profiles        | `docs/features/product-profiles.md`  | Product configuration and capability-gated destinations                                                   |
+| MSW mocks               | `src/mocks/AGENTS.md`                | Handlers, factories and unhandled-request policy                                                          |
+| Playwright              | `tests/e2e/AGENTS.md`                | Fixtures, intercepts and the production preview                                                           |
