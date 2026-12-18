@@ -276,13 +276,13 @@
       heading?.focus();
     } catch (error) {
       if (!token.current) return;
-      preparationError = options.onFailure
-        ? options.onFailure()
-        : error instanceof ArtworkEncodingError && error.reason === 'canvas_too_large'
+      const encoding = error instanceof ArtworkEncodingError ? error.reason : null;
+      preparationError =
+        encoding === 'canvas_too_large'
           ? m.studio_artwork_canvas_too_large()
-          : error instanceof ArtworkEncodingError && error.reason === 'decode_failed'
+          : encoding === 'decode_failed'
             ? m.studio_artwork_decode_failed()
-            : m.studio_artwork_save_error();
+            : (options.onFailure?.() ?? m.studio_artwork_save_error());
     } finally {
       if (token.current) loadingImage = false;
     }
