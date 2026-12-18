@@ -1,207 +1,101 @@
-# CLAUDE.md — Apex Frontend
+# Apex Frontend — Agent Guide
 
-## Project Overview
+## Overview
 
-This is **apex-frontend** — the Progressive Web App for the Apex AI content generation platform. It's a SvelteKit-based SPA that talks to the Apex REST API (a separate repository: `gearbox/apex`).
+`apex-frontend` is a static SvelteKit PWA for the `gearbox/apex` REST API. It provides AI image and video generation, media library, GPU sessions, music studio and artist interviews. Builds are product-specific: Vex and Synthara.
 
-The app lets users generate AI images/videos, browse their gallery, manage tokens, and purchase credits. It targets both mobile (primary) and desktop.
+## Tech stack
 
----
-
-## Tech Stack
-
-| Layer           | Choice                                                     | Notes                                                    |
-| --------------- | ---------------------------------------------------------- | -------------------------------------------------------- |
-| Framework       | SvelteKit 2.x                                              | Static adapter (`@sveltejs/adapter-static`)              |
-| Language        | TypeScript                                                 | Strict mode, no `any`                                    |
-| Styling         | Tailwind CSS 4.x                                           | Utility-first, theme via CSS variables                   |
-| State           | Svelte 5 runes, legacy stores, `@tanstack/svelte-query` v6 | Local/page state, app-wide state, and server-state cache |
-| API Client      | `openapi-fetch`                                            | Type-safe, generated from backend OpenAPI schema         |
-| PWA             | `@vite-pwa/sveltekit`                                      | Service worker, manifest, offline caching                |
-| Icons           | `@lucide/svelte`                                           | Tree-shakeable SVG icons                                 |
-| Package Manager | pnpm                                                       | Lockfile committed                                       |
-| Linting         | ESLint + Prettier + `eslint-plugin-svelte`                 | Enforced in CI                                           |
-| i18n            | Paraglide JS                                               | Locales en / ru / sr (`messages/`)                       |
-| Tests           | Vitest + Testing Library + MSW; Playwright                 | Unit, component, API-mocking, and E2E tests              |
-| Hosting         | Cloudflare                                                 | Static build (see `docs/cloudflare-pages-build.md`)      |
-
----
+- SvelteKit 2, Svelte 5, TypeScript strict mode, Tailwind CSS 4.
+- State: Svelte 5 runes for local and page-owned state; legacy stores for app-wide state; `@tanstack/svelte-query` v6 for server state.
+- Network: `openapi-fetch`, generated from `src/lib/api/schema.json`.
+- PWA: `@vite-pwa/sveltekit`; i18n: Paraglide JS, locales en / ru / sr in `messages/`.
+- Tests: Vitest, Testing Library, MSW and Playwright.
+- Hosting: Cloudflare static build; see `docs/cloudflare-pages-build.md`.
 
 ## Code map
 
 - `src/lib/`: `api`, `queries`, `stores`, `services`, `components/<area>`, `studio`, `media`, `library`, `product`, `navigation`, `integrations`, `legal`, `i18n`, `themes`, `utils`, `pwa`.
-- `src/routes/`: `(auth)`, `(legal)`, `(connect)`, `(app)/(shell)` standard app pages, and `(app)/(workspace)` full-height Studio and interview workspaces.
-- `src/mocks/`: MSW handlers, factories, and fixtures.
-- `tests/e2e/`: Playwright specs and fixtures.
-- `messages/`: Paraglide locale catalogs.
-- `docs/features/`: feature invariants and implementation maps.
-- `docs/contracts/`: frontend/backend contracts.
+- `src/routes/`: `(auth)`, `(legal)`, `(connect)`, `(app)/(shell)` for standard pages, `(app)/(workspace)` for full-height Studio and interview workspaces.
+- `src/mocks/`: MSW handlers, factories and fixtures; `tests/e2e/`: Playwright specs and fixtures.
+- `messages/`: Paraglide catalogs; `docs/features/`: area rules; `docs/contracts/`: frontend/backend contracts.
 
 Find a file with Glob/grep; the directory tells you its layer.
 
-## Architecture Principles
+## Architecture & state
 
-### Layered Frontend Architecture
+Server reads and cache writes go through option factories in `src/lib/queries/`. Components may import error types and guards from `$lib/api/*` and call one-shot action wrappers (upload, OAuth start, legal accept, admin actions); components never construct requests with the `openapi-fetch` client. Use runes for local/page state and legacy stores for app-wide state.
 
-```
-Routes (Pages)  →  Components (UI)  →  Stores (State)  →  API Client (Network)
-      ↓                  ↓                   ↓                    ↓
-  SvelteKit         Svelte 5          Runes / stores       openapi-fetch
-  routing           components         + TanStack Query       typed client
-```
+With TanStack Svelte Query v6, pass an accessor to `createQuery` and `createMutation` (for example, `createQuery(() => options)`). Read query and mutation result fields directly, without `$`. Use `untrack(() => value)` when taking stable snapshots of props in modals or components.
 
-- **Routes** — page-level composition, data loading, guards
-- **Components** — may import error types and guards from `$lib/api/*` and call one-shot action wrappers (upload, OAuth start, legal accept, admin actions); never construct requests with the `openapi-fetch` client
-- **Stores** — auth state, theme, UI state; server data via TanStack Query
-- **API Client** — single `openapi-fetch` instance with auth interceptor
+## UI invariants
 
-### Key Conventions
+Use these in implementation and review; feature prompts may cite them by number.
 
-1. **TypeScript strict** — no `any`, no `@ts-ignore` without justification
-2. **Components are single-file `.svelte`** — no separate CSS/JS files
-3. **No new barrel files** — existing media entry points are `src/lib/media/index.ts` and `src/lib/media/save/index.ts`
-4. **Tailwind utilities first**; use scoped `<style>` only when utilities cannot express it (75 of 275 components have one)
-5. **Reactive stores for cross-component state** — auth, theme, UI; component-local state uses `$state`
-6. **TanStack Query for server state** — no manual fetch+useState patterns for API data
-7. **Mobile-first** — all CSS starts with mobile, `md:` breakpoint for desktop
+- **U1 — Snapshot before await.** A submit builds its payload from the values on screen before the first `await` and records only that snapshot. It decides “changed?” against the server copy in the cache, never against a locally kept original. It claims “Saved” only if the form still matches the snapshot.
+- **U2 — Entity identity.** A route component reused across a param change is remounted by key (`{#key projectId:trackId}`), so no editor state, draft or mutation state carries over to another entity.
+- **U3 — Late results.** Capture a session (`componentSession` / session tracker) before awaiting. If the page, sheet or entity changed, the result may only toast: never close, reset, navigate or write errors into the newer form.
+- **U4 — Refetch errors.** A full error panel appears only on `isLoadingError`. With data on screen, a refetch, next-page or background failure shows a non-blocking notice with retry and never unmounts content or drafts.
+- **U5 — Drafts.** Typed text is never discarded by a breakpoint change, a remount or a save of something else. There is one page-owned draft per logical form, shared by its responsive views.
+- **U6 — Mobile/PWA and accessibility.** Safe-area insets on every custom top bar and scroll area. Every edit or confirm dialog has explicit Cancel, Escape, focus in and focus return. One `<h1>` per page; no `window.confirm`. Counted labels instead of plurals, and the app locale for dates.
+- **U7 — Concurrent mutations.** Writes to the same entity or list share a TanStack mutation `scope`, set in the options factory, which takes the id; they apply in submission order. A form keeps its own `saving` flag for the whole operation and never resets a pending mutation on input (`reset()` does not cancel the request). A response or rollback never replaces a shared list wholesale: merge into the current cache, then reconcile from the server once the last list mutation settles.
 
----
+## Invariants everywhere
 
-## API Schema Sync
+- **Product:** never branch on a product id; add a `ProductProfile` field in `src/lib/product/profiles.ts` (ESLint `no-restricted-syntax`). Non-admin UI shows the product brand, never “Apex” (`docs/features/product-profiles.md`).
+- **Strings:** every user-visible string is `m.<key>()`, with a static reference present in en/ru/sr (`src/tests/i18n-keys.test.ts`).
+- **User content:** prompts, lyrics, voice names, OAuth codes and tickets, and tokens are never logged, put in URLs or persisted beyond what their feature doc allows.
+- **Protected media:** bytes and URLs go only through `src/lib/media` / `parseProtectedContentUrl` (`docs/features/protected-media.md`).
+- **Caches:** where an entity carries a `revision`, only a strictly greater revision replaces the cached copy (`docs/features/gpu-sessions.md`, `docs/features/suno-generation.md`).
+- **Paging:** use cursors (`has_more`, `next_cursor`); there is no total.
+- **Idempotency:** mutation endpoints that take an idempotency key get `generateIdempotencyKey()`.
+- **Layout:** mobile first; `md:` (768 px) is desktop.
 
-The backend API contract is captured in `src/lib/api/schema.json` (OpenAPI 3.x). TypeScript types are generated from it.
+## Conventions & style
 
-### Update Workflow
-
-When the backend API changes:
-
-```bash
-# 1. Export fresh schema from running backend
-curl http://localhost:8000/docs/openapi.json > src/lib/api/schema.json
-
-# 2. Regenerate TypeScript types
-pnpm gen:api                 # also emits generated enum-value arrays
-
-# 3. Verify — any breaking changes will surface as TS errors
-pnpm check
-```
-
-`docs/BACKEND_API_REFERENCE.md` provides a stable reference for the full API surface, enums, and auth model.
-
----
-
-## Common Commands
-
-```bash
-# Development
-pnpm dev                    # Start dev server (localhost:5173)
-pnpm build                  # Production build → build/
-pnpm preview                # Preview production build locally
-
-# Code Quality
-pnpm check                  # svelte-check, fails on warnings
-pnpm lint                   # ESLint, zero warnings allowed
-pnpm knip                   # No unused files, exports, types, dependencies or binaries
-pnpm format                 # Prettier
-
-# Testing
-pnpm test:unit              # Vitest
-pnpm test:unit:watch        # Watch mode
-pnpm verify                 # Local quality, unit, and build gate
-pnpm build:vex              # Build Vex product
-pnpm build:synthara         # Build Synthara product
-
-# API Types
-pnpm gen:api                # Regenerate types from schema.json
-```
-
----
-
-## Environment Variables
-
-```env
-# .env (local dev)
-VITE_API_BASE_URL=http://localhost:8000
-
-# Cloudflare Pages (production)
-VITE_API_BASE_URL=https://api.apex.example.com
-```
-
----
-
-## Build & Deploy
-
-Deployment, Node and pnpm versions: `docs/cloudflare-pages-build.md` (canonical) and `.node-version`.
-
----
+- TypeScript strict; no `any` or unjustified `@ts-ignore`. Components are single-file `.svelte`; no new barrel files. Existing media entry points: `src/lib/media/index.ts` and `src/lib/media/save/index.ts`.
+- Tailwind utilities first; scoped `<style>` only for what utilities cannot express. Import relatively within `$lib/`; use `$app/` for SvelteKit internals.
+- ESLint, Prettier (print width 100, single quotes) and `svelte/require-each-key` enforce style and keyed each blocks. Component files use `PascalCase.svelte`; modules use `camelCase.ts`.
 
 ## Testing
 
-### Frameworks
+- Every feature and bug fix ships with tests. Add regression tests for fixes.
+- New route/page: add a Playwright spec for rendering, auth guard if protected, and its primary happy path.
+- New API interaction: add an MSW handler and a Vitest success and likely-failure test. Unhandled MSW requests fail the test; do not allow real network requests.
+- New store: test exported functions, initial state, transitions and persistence. New utility: test all branches.
+- Vitest picks up `src/**/*.test.ts`; E2E specs live in `tests/e2e/<feature>/` and run against the production build with `pnpm preview`.
+- Auth-module coverage floors are enforced in `vitest.config.ts` by `pnpm test:coverage`, part of `verify` and CI; raise them with tests, never lower them.
 
-| Layer            | Tool                               | Command                    |
-| ---------------- | ---------------------------------- | -------------------------- |
-| Unit + component | Vitest + `@testing-library/svelte` | `pnpm test:unit`           |
-| API mocking      | MSW (Mock Service Worker)          | (used inside Vitest & E2E) |
-| E2E              | Playwright                         | `pnpm test:e2e`            |
+## Commands & gate
 
-### Rules — Non-Negotiable
+- `pnpm verify` runs the local quality, coverage, unit and build gate; `pnpm test:unit` is coverage-free; `pnpm test:e2e:chromium`, `pnpm test:e2e:mobile`, `pnpm test:pwa` run browser checks.
+- `pnpm build:vex` / `pnpm build:synthara` build products; `pnpm gen:api` regenerates API types after updating `src/lib/api/schema.json` (then run `pnpm check`).
+- API base URL: `VITE_API_BASE_URL`, default `http://localhost:8000` in `src/lib/utils/constants.ts`. Deployment and Node/pnpm versions: `docs/cloudflare-pages-build.md` and `.node-version`.
 
-> **Every new feature or bug fix must ship with tests. PRs that reduce coverage or break existing tests must not be merged.**
+## Read before changing an area
 
-1. **New route/page** → add at minimum one Playwright E2E spec covering: renders without crash, authentication guard (if protected), and the primary happy-path interaction.
-2. **New API interaction** → add or update MSW handlers in `src/mocks/handlers/` and a Vitest unit test covering success and the most likely failure case.
-3. **New store** → unit test all exported functions: initial state, transitions, persistence (if any).
-4. **New utility function** → unit test all branches.
-5. **Bug fix** → add a regression test that would have caught the bug before fixing.
+Codex does not load feature docs automatically; use this table. Claude Code pointer rules are accelerators; this table is the guaranteed route.
 
-### Running Tests
+| Area                    | Read                                 | Covers                                                                                  |
+| ----------------------- | ------------------------------------ | --------------------------------------------------------------------------------------- |
+| Auth, OAuth and refresh | `docs/features/auth.md`              | Auth APIs, stores, OAuth UI and routes; `gearbox/apex/docs/contracts/oauth-contract.md` |
+| Create and generation   | `docs/features/create.md`            | Create UI, generation drafts, media picker and video inputs                             |
+| Library and jobs        | `docs/features/library.md`           | Asset actions, deletion, paging and job lifecycle                                       |
+| Real-time events        | `docs/features/realtime-events.md`   | SSE, event state, cache updates and polling fallback                                    |
+| Themes and layout       | `docs/features/themes-and-layout.md` | Theme tokens, responsive navigation and shell                                           |
+| GPU sessions            | `docs/features/gpu-sessions.md`      | Session and operation caches, events and recovery                                       |
+| Protected media         | `docs/features/protected-media.md`   | Media URL validation, credentials, recovery and frame extraction                        |
+| Suno link and imports   | `docs/features/suno-link.md`         | OAuth connection, song imports and Suno cover imports                                   |
+| Suno generation         | `docs/features/suno-generation.md`   | Generation, voice, options and cache rules                                              |
+| Track audio             | `docs/features/track-audio.md`       | Audio versions and per-track import, upload and keep flows                              |
+| Artist interviews       | `docs/features/artist-interview.md`  | Interview messages, memory drafts and track ideas                                       |
+| Product profiles        | `docs/features/product-profiles.md`  | Product configuration and capability-gated destinations                                 |
+| MSW mocks               | `src/mocks/AGENTS.md`                | Handlers, factories and unhandled-request policy                                        |
+| Playwright              | `tests/e2e/AGENTS.md`                | Fixtures, intercepts and production preview                                             |
 
-```bash
-pnpm test:unit          # Vitest (fast, no browser)
-pnpm test:unit:watch    # Watch mode for TDD
-pnpm test:e2e           # Playwright (requires build)
-pnpm test:e2e:mobile    # Chromium Android + WebKit iPhone projects
-pnpm test:pwa           # Chromium PWA lifecycle and precache checks
-pnpm test:e2e:ui        # Playwright interactive UI
-pnpm test:all           # Unit + E2E (use before pushing)
-```
+## Maintaining these docs
 
-### Coverage Targets
-
-| Area                                            | Target                                              |
-| ----------------------------------------------- | --------------------------------------------------- |
-| Auth store (`src/lib/stores/auth.ts`)           | 100%                                                |
-| API auth functions (`src/lib/api/auth.ts`)      | 100%                                                |
-| API client middleware (`src/lib/api/client.ts`) | 100%                                                |
-| Critical E2E journeys                           | login, auth guard, token refresh, generate, gallery |
-
----
-
-## Code Style
-
-- **Prettier** with Svelte plugin — `printWidth: 100`, `singleQuote: true`
-- **ESLint** — `eslint-plugin-svelte` strict rules
-- **Import convention:** relative imports within `$lib/`, `$app/` for SvelteKit internals
-- **File naming:** `PascalCase.svelte` for components, `camelCase.ts` for modules
-
-## Before you change code in an area, read its doc
-
-Open the doc yourself; it may not load automatically in your tool.
-
-| Area                    | Read                                 | Covers                                                                                                    |
-| ----------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| Auth, OAuth and refresh | `docs/features/auth.md`              | Auth APIs, stores, OAuth UI and routes; backend contract: `gearbox/apex/docs/contracts/oauth-contract.md` |
-| Create and generation   | `docs/features/create.md`            | Create UI, generation drafts, media picker and video inputs                                               |
-| Library and jobs        | `docs/features/library.md`           | Asset actions, deletion, paging and job lifecycle                                                         |
-| Real-time events        | `docs/features/realtime-events.md`   | SSE, event state, cache updates and polling fallback                                                      |
-| Themes and layout       | `docs/features/themes-and-layout.md` | Theme tokens, responsive navigation and shell                                                             |
-| GPU sessions            | `docs/features/gpu-sessions.md`      | Session and operation caches, events and recovery                                                         |
-| Protected media         | `docs/features/protected-media.md`   | Media URL validation, credentials, recovery and frame extraction                                          |
-| Suno link and imports   | `docs/features/suno-link.md`         | OAuth connection, song imports and Suno cover imports                                                     |
-| Suno generation         | `docs/features/suno-generation.md`   | Generation, voice, options and cache rules                                                                |
-| Track audio             | `docs/features/track-audio.md`       | Audio versions and per-track import, upload and keep flows                                                |
-| Artist interviews       | `docs/features/artist-interview.md`  | Interview messages, memory drafts and track ideas                                                         |
-| Product profiles        | `docs/features/product-profiles.md`  | Product configuration and capability-gated destinations                                                   |
-| MSW mocks               | `src/mocks/AGENTS.md`                | Handlers, factories and unhandled-request policy                                                          |
-| Playwright              | `tests/e2e/AGENTS.md`                | Fixtures, intercepts and the production preview                                                           |
+- `AGENTS.md` is the one root file for every agent; `CLAUDE.md` only imports it. Never add content to `CLAUDE.md`, and never `@`-import from `AGENTS.md`.
+- A rule true everywhere goes here. An area rule goes in `docs/features/<area>.md`. A per-file fact goes in that file's header comment.
+- A new area gets a feature doc, a routing row, and a `.claude/rules/<area>.md` pointer of the same name. Nested docs are `AGENTS.md`, never `CLAUDE.md`.
+- Never paste phase or decision IDs. Budgets, routing, pointer globs and paths are enforced by `src/tests/agent-docs.test.ts`.
