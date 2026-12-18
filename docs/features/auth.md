@@ -1,37 +1,36 @@
-# Auth
+# Authentication
 
-Scope: Auth APIs, OAuth UI, and auth routes.
+Scope: `src/lib/api/{auth,client,oauth*}.ts`, `src/lib/stores/auth.ts`, auth and OAuth routes. Backend contract: `gearbox/apex/docs/contracts/oauth-contract.md`.
 
-## Authentication
+## Session tokens
 
-### Flow
+The access token stays in memory. The refresh token is stored in local storage. The API client adds
+the access token to authenticated requests and attempts one silent refresh after a 401. A definitive
+refresh failure clears session state and redirects to `/login?redirect=<current_path>`. The backend
+rotates refresh tokens by family; `token_reuse_detected` and `account_inactive` identify revoked
+sessions.
 
-1. User logs in → backend returns `{ access_token, refresh_token, expires_in, expires_at }`
-2. Access token stored **in memory only** (Svelte store)
-3. Refresh token stored in `localStorage`
-4. `openapi-fetch` interceptor adds `Authorization: Bearer <token>` to all requests
-5. On 401: attempt silent refresh with stored refresh token
-6. If refresh fails: clear state, redirect to `/login?redirect=<current_path>`
-7. Backend implements **refresh token rotation with family tracking** — reusing a revoked token kills all tokens in the family (theft detection)
+`(app)/+layout.svelte` checks the in-memory access token first, then attempts silent refresh when a
+refresh token is stored. With neither credential it redirects to `/login`; while auth is being
+checked, the protected layout shows a skeleton.
 
-### Auth Guard
+OAuth login and signup share the same fresh-auth transition as password login. The callback captures
+the fragment synchronously and strips it with `replaceState()` before making a request. Login codes
+are redeemed once; signup details are kept in `sessionStorage` under
+`apex:oauth:pending-signup` while the user reads legal documents. Opaque codes and tickets are never
+logged or put in URLs after dispatch.
 
-`(app)/+layout.svelte` checks auth on mount:
+## Sensitive values
 
-1. Has access token? → proceed
-2. Has refresh token in localStorage? → attempt silent refresh
-3. Neither? → redirect to `/login`
-4. Show skeleton while checking
+Access and refresh tokens, OAuth codes and tickets, and user-provided credentials are never logged.
+The API callback fragment is transient; signup handoff data stays in session storage only for the
+current tab. Feature-specific persistence rules live with the owning feature.
 
-### OAuth sign-in
+## Tests that guard this
 
-Google sign-in has two auth-group routes. `/auth/callback` synchronously captures the API's
-fragment, strips it with SvelteKit `replaceState()` before any request, and then either redeems a
-login code or stores a pending signup. `/auth/signup` reads that pending record from
-`sessionStorage` (`apex:oauth:pending-signup`), so reloading while reading legal text is safe.
-Opaque codes and tickets are never logged or put in URLs after dispatch.
-
-Both token-producing OAuth endpoints reuse `completeFreshAuth()` in `src/lib/api/auth.ts`; this
-keeps auth transitions, profiles, app-state reset, and credentialed requests identical to password
-login. The backend's semantics and callback grammar are authoritative in
-`gearbox/apex/docs/contracts/oauth-contract.md`.
+- `src/lib/api/auth.test.ts`
+- `src/lib/api/client.test.ts`
+- `src/lib/api/oauth.test.ts`
+- `src/lib/stores/auth.test.ts`
+- `tests/e2e/auth/oauth.spec.ts`
+- `tests/e2e/auth/session-isolation.spec.ts`

@@ -1,83 +1,48 @@
 # Create and generation
 
-Scope: Create UI, generation state, and video inputs.
+Scope: `src/lib/components/create/`, `src/lib/stores/generation.ts`, generation prefill and Create routes.
 
-### Create Page
+## Generation drafts
 
-- **Mobile:** Single-column scroll. Sticky bottom bar with Generate button + cost preview.
-- **Desktop:** Side-by-side: left panel (400px) with controls, right panel with results.
+`generationStore.sourceMedia` is the ordered source draft. Picker selections use unique asset refs and
+preserve insertion order. A selection copies provenance prompt text only into a blank draft's first
+source. The picker stays available until the model-advertised source limit is reached. Source actions
+resolve a capable model before writing the draft; ResultsPanel's **Use as I2I input** action uses the
+current model and stays on the Create page.
 
-## Re-Generate Workflow
+Build a submit payload from the visible values before the first `await` and record that snapshot;
+`U1` governs snapshot and save-state claims. Reused page or form state follows `U2` and `U3`, a
+background failure with visible data follows `U4`, and responsive views share drafts under `U5`.
 
-Generated images can be reused as I2I sources from the ResultsPanel or Library.
+## Media picker
 
-### ResultsPanel — "Use as I2I input" Hover Action
+The Uploads and Generated tabs use `libraryListInfiniteQueryOptions()` from
+`src/lib/queries/library.ts`, with `source: 'upload'` and `source: 'output'`. The selected asset is
+added to the ordered `sourceMedia` draft with its `upload:<id>` or `output:<id>` reference and source
+label. Upload and generated assets are fetched as cursor pages.
 
-Each image output thumbnail in the ResultsPanel has a third hover action button (Repeat2 icon) that:
+## Video generation and sources
 
-1. Calls `prefillSourceForGeneration` with the current model, I2I mode, and an ordered `output:<id>` source draft
+Create resolves video limits from live discovery, the selected mode, and source metadata. Video
+aspect ratio, audio, prompt expansion, and bounded seed have separate draft fields. Anchored modes
+omit aspect ratio; unsupported and null parameters are omitted.
 
-The user stays on the Create page, and the selected image appears in the source-media draft.
+Picker items and draft submission share `sourceMediaLimitViolation`. New uploads preflight the
+20 MiB `MAX_UPLOAD_BYTES` app cap, kept in sync with backend `MAX_UPLOAD_SIZE_MB`; the effective
+file limit is the lower of the app cap and the model's advertised cap. Source snapshots retain
+`MediaOriginal`. Unavailable sources take precedence over limits, and missing metadata defers to the
+backend.
 
-### SourceMediaInput — External Source Sync
+Reference chips insert exact `Image N` tokens at the remembered cursor. Removing a reference row
+replaces that row's references with `[removed image]` and renumbers later exact tokens. Removed
+markers and out-of-range references block Generate until fixed. There is no reorder or Library R2V
+entry. See the [Wan video contract](https://github.com/gearbox/apex/blob/master/docs/contracts/wan-video-contract.md).
 
-`SourceMediaInput.svelte` renders canonical `$generationStore.sourceMedia` directly. Source-prefill actions resolve a capable model before writing this ordered draft state.
+## Tests that guard this
 
-## Image Picker
-
-The Image Picker lets users select a previously uploaded or generated image as the source for I2I / I2V / FLF2V generations, eliminating the download/re-upload friction.
-
-### Entry Point
-
-Triggered from `SourceMediaInput.svelte` via a **"Choose from library"** button. Opens as a bottom sheet on mobile (`< 768px`) or a centered modal on desktop (`≥ 768px`).
-
-### Tabs
-
-| Tab           | Endpoint                                                | Key field                          |
-| ------------- | ------------------------------------------------------- | ---------------------------------- |
-| **Uploads**   | `libraryListInfiniteQueryOptions({ source: 'upload' })` | asset ref → ordered `source_media` |
-| **Generated** | `libraryListInfiniteQueryOptions({ source: 'output' })` | asset ref → ordered `source_media` |
-
-### Selection Behaviour
-
-The picker emits a `MediaPickerSelection` (`assetRef`, `mediaType`, `previewUrl`, `prompt?`) to `SourceMediaInput.svelte`, which then updates the store:
-
-- **Upload selected** → appends an `upload:<id>` draft item and labels it "From uploads"
-- **Generated selected** → appends an `output:<id>` draft item and labels it "From generated"
-- Draft refs are unique and preserve their insertion order; a selection only copies provenance prompt text for a blank draft's first source
-- The picker remains available until the model-advertised source-media maximum is reached
-
-### Store Fields (GenerationState)
-
-| Field         | Type                 | Purpose                           |
-| ------------- | -------------------- | --------------------------------- |
-| `sourceMedia` | `SourceMediaDraft[]` | canonical ordered request sources |
-
-### Query Layer
-
-The picker reads uploads and generated assets through `libraryListInfiniteQueryOptions()` in `src/lib/queries/library.ts`.
-
-## Video parameters (discovery-driven)
-
-Create uses `videoLimits` over live discovery, the resolved mode, and source metadata.
-Video aspect ratio, audio, prompt expansion and bounded seed have separate draft fields;
-anchored modes omit the ratio and unsupported/null parameters are omitted. See the canonical
-[Wan video contract](https://github.com/gearbox/apex/blob/master/docs/contracts/wan-video-contract.md).
-
-## Source limits
-
-Picker items and draft submission share `sourceMediaLimitViolation`. New uploads also preflight the
-shared 20 MiB `MAX_UPLOAD_BYTES` app cap, which mirrors the backend `MAX_UPLOAD_SIZE_MB` setting;
-keep them in sync until the backend publishes the limit. The effective file limit is the lower of
-the app cap and the model's advertised cap. Source snapshots retain `MediaOriginal`; unavailable
-sources take precedence over limits and missing metadata defers to the backend. Discovery owns
-model limits: [contract](https://github.com/gearbox/apex/blob/master/docs/contracts/wan-video-contract.md).
-
-## R2V prompt tokens
-
-Reference chips insert exact `Image N` tokens at the remembered cursor. Generic-row removal
-replaces references to that row with `[removed image]` and renumbers subsequent exact tokens.
-Removed markers and out-of-range references block Generate until the prompt is fixed. There is no
-reorder or Library R2V entry. See the
-[contract](https://github.com/gearbox/apex/blob/master/docs/contracts/wan-video-contract.md).
-
+- `src/lib/services/generationPrefill.test.ts`
+- `src/lib/components/create/SourceMediaInput.test.ts`
+- `src/lib/components/create/MediaPickerModal.test.ts`
+- `src/lib/components/create/ResultsPanel.test.ts`
+- `tests/e2e/create/image-picker.spec.ts`
+- `tests/e2e/create/wan.spec.ts`

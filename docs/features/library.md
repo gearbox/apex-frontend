@@ -1,39 +1,37 @@
 # Library
 
-Scope: Library assets, queries, actions, and jobs.
+Scope: `src/lib/components/library/`, `src/lib/queries/library.ts`, Library routes and the Create media picker.
 
-### Pagination
+## Paging and queries
 
-Cursor-based: `{ items, limit, has_more, next_cursor }` — no `total` field.
+Library asset lists use cursor pages shaped as `{ items, limit, has_more, next_cursor }`; there is no
+total. The Image Picker reads Uploads and Generated assets through
+`libraryListInfiniteQueryOptions()` with `source: 'upload'` or `source: 'output'`.
 
-## Content Deletion
+## Asset deletion
 
-Users can permanently delete outputs and uploads as Library assets.
+`DELETE /v1/library/assets/{asset_ref}` deletes a Library asset. `deleteAssetMutationOptions()`
+removes it from cached Library list pages, then invalidates `libraryKeys.all`, `storageKeys.all`,
+`['jobs']`, and `['user']`.
 
-### Backend Endpoint
-
-`DELETE /v1/library/assets/{asset_ref}` deletes a Library asset; its generated operation is `V1LibraryAssetsAssetRefDeleteAsset`.
-
-### Unified Mutation
-
-`deleteAssetMutationOptions(queryClient)` in `src/lib/queries/library.ts` handles deletion. On success it removes the asset from cached Library list pages, then invalidates `libraryKeys.all`, `storageKeys.all`, `['jobs']`, and `['user']`.
-
-### UX Entry Points
-
-| Surface                 | Interaction                | Scope                                   |
-| ----------------------- | -------------------------- | --------------------------------------- |
-| **AssetCard** (mobile)  | Swipe left → Delete action | Parent opens confirmation dialog        |
-| **AssetCard** (desktop) | Right-click context menu   | Offers Delete when the asset allows it  |
-| **AssetDetailsSheet**   | Trash button               | Confirms then deletes the current asset |
-
-### Shared Components
-
-- **`ConfirmDeleteModal`** — confirmation UI; the parent owns the mutation.
-- **`SwipeToDelete`** — uses touch events and only wraps an item when its caller enables deletion.
-- **`ContextMenu`** — handles desktop right-click menus and keeps them within the viewport.
+`AssetCard` offers swipe-to-delete on mobile and a right-click context menu on desktop when the
+asset allows deletion. `AssetDetailsSheet` and the Create `MediaPickerModal` also delete eligible
+uploads. In the picker, desktop uses a hover trash button and mobile uses a 500 ms long press; each
+opens a confirmation dialog. `ConfirmDeleteModal` leaves mutation ownership with its parent.
+`SwipeToDelete` uses touch events and is disabled by its caller when deletion is unavailable.
+`ContextMenu` handles desktop right-click menus and keeps them within the viewport.
 
 ## In-flight jobs
 
-`isInFlight` classifies pending, queued and running jobs. They offer no Delete action.
-Every failed optimistic deletion restores the row; `job_in_progress` displays the backend
-message as a warning. See the [contract](https://github.com/gearbox/apex/blob/master/docs/contracts/wan-video-contract.md).
+`isInFlight` classifies pending, queued and running jobs; they offer no Delete action. Every failed
+optimistic deletion restores the row. `job_in_progress` displays the backend message as a warning.
+See the [Wan video contract](https://github.com/gearbox/apex/blob/master/docs/contracts/wan-video-contract.md).
+
+## Tests that guard this
+
+- `src/lib/queries/library.test.ts`
+- `src/lib/components/library/AssetCard.test.ts`
+- `src/lib/components/library/AssetDetailsSheet.test.ts`
+- `src/routes/(app)/(shell)/app/library/library-page.test.ts`
+- `src/lib/queries/jobs.test.ts`
+- `tests/e2e/library/library.spec.ts`

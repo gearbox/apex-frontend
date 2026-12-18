@@ -1,48 +1,32 @@
 # Real-time events
 
-Scope: SSE services, stores, and event consumers.
+Scope: `src/lib/services/eventStream.ts`, event stores, event consumers, and query invalidation.
 
-## Real-Time Events (SSE)
+## Connection and fallback
 
-### Architecture
+The app connects the event stream after authentication and reconnects with bounded exponential
+backoff. Five consecutive failures switch the stream to fallback polling; the client retries the
+stream every 60 seconds. When the stream is healthy, jobs and balances stop their fallback polling.
+Active jobs poll every 5 seconds while disconnected; the balance query polls every 30 seconds. A
+job's one-shot poller continues independently until that job reaches a terminal state or its retry
+budget is exhausted.
 
-The app uses Server-Sent Events for real-time updates, with automatic fallback to polling.
+## Event effects
 
-```
-EventStreamService (src/lib/services/eventStream.ts)
-  ├── Lifecycle managed by (app)/+layout.svelte
-  ├── Connects after auth, reconnects on failure
-  ├── Dispatches to stores + TanStack Query cache
-  └── Falls back to polling after 5 consecutive failures
+- `job.status_changed` updates generation and active-job state, patches the job detail cache, and
+  invalidates it on terminal status.
+- `job.progress` updates the generation progress store.
+- `balance.updated` patches the balance cache and invalidates transactions.
+- `system.notification` updates the notification store.
 
-Connection states: disconnected → connecting → connected
-                                            → fallback (polling)
-```
+The same event service also reconciles GPU operations, Studio runs, Suno generations, artist
+interviews, and memory drafts. Revision-ordered caches accept only newer revisions; see the
+[gpu-sessions](gpu-sessions.md), [suno-generation](suno-generation.md), and
+[artist-interview](artist-interview.md) docs for feature-specific recovery rules.
 
-### Event Flow
+## Tests that guard this
 
-| SSE Event             | Store Update                        | Query Cache Action                                                            |
-| --------------------- | ----------------------------------- | ----------------------------------------------------------------------------- |
-| `job.status_changed`  | `generationStore`, `activeJobStore` | Optimistic `setQueryData` on detail, `invalidateQueries` on terminal          |
-| `job.progress`        | `generationStore.setProgress()`     | —                                                                             |
-| `balance.updated`     | —                                   | Optimistic `setQueryData(['balance'])`, `invalidateQueries(['transactions'])` |
-| `system.notification` | `notifications` store               | —                                                                             |
-
-### Fallback Behavior
-
-When SSE is unavailable or fails:
-
-- `BalancePill` resumes 30s polling
-- Jobs page resumes 5s polling for active jobs
-- `createJobPoller` continues as before
-- SSE retries every 60s in background
-
-### Key Files
-
-| File                                        | Purpose                         |
-| ------------------------------------------- | ------------------------------- |
-| `src/lib/api/events.ts`                     | SSE payload types + type guards |
-| `src/lib/services/eventStream.ts`           | SSE connection service          |
-| `src/lib/stores/eventStream.ts`             | Connection status store         |
-| `src/lib/stores/notifications.ts`           | System notification store       |
-| `src/lib/components/ui/SystemBanner.svelte` | Notification banner UI          |
+- `src/lib/services/eventStream.test.ts`
+- `src/lib/stores/eventStream.test.ts`
+- `src/lib/stores/notifications.test.ts`
+- `src/lib/components/sessions/OperationProgress.fallback.test.ts`
