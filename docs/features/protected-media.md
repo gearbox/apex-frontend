@@ -110,3 +110,16 @@ credentialed CORS extraction in the HTTP cache. Library playback remains no-cors
 this header, watching a video first can cache a response that fails the extractor's CORS check.
 Both playback and extraction share `mediaErrorRecovery.ts`: ambiguous native errors receive a
 cookie-only one-byte probe; only a proven 401 triggers recovery and one same-URL retry.
+
+## From AGENTS.md (to merge)
+
+## Video frame extraction
+
+`FrameExtractionSession` owns one credentialed native ranged decoder, bounded preview canvas,
+and reusable full-resolution canvas per modal. Frames are captured locally, then uploaded
+sequentially with `source_asset_ref` and actual decoded `source_timestamp_ms`, bounded by
+`MediaOriginal.duration_ms`. A null duration makes extraction unavailable. Completed timestamps
+are retained across batch retries. Native decode support is required; unsupported videos can
+open the existing feedback dialog with their asset attached. There is no server extraction fallback.
+See `docs/contracts/video-frame-extraction-fe-contract.md` for the canonical backend contract
+and its real-device staging acceptance record; Android standalone PWA remains the open pre-launch gate.

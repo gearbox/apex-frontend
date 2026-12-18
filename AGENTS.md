@@ -41,14 +41,6 @@ Find a file with Glob/grep; the directory tells you its layer.
 
 ## Architecture Principles
 
-### Audio
-
-Only one audio player owns playback at a time. Full players fetch waveform peaks only where a waveform is drawn; compact list rows use `preload="none"` and never request peaks. `MediaAudio` and `MediaVideo` share the native protected-content recovery controller. Library assets held by a studio track show their in-use pin and never show an expiry. Any studio write that creates or releases an asset hold calls `invalidateLibraryAssetMetadata`.
-
-### Suno link
-
-The Suno callback fragment is captured and stripped in `hooks.client.ts` before routing. `queries/sunoLink.ts` sends authorize with `credentials: 'include'`; request `generate: true` only from an Allow generating action. `studio/sunoDownloadFlow.svelte.ts` owns one import or keep per track, snapshots the request, requires explicit credit confirmation before sending `confirm_download_credit`, and never aborts an in-flight download. `queries/sunoGeneration.ts` owns account and generation queries, mutation cache merges, and revision guarded event updates. `queries/sunoVoices.ts` owns paged voice lists and exact-id lookups. Voice names are user content: they are never stored or logged, and the per-id cache is filled only by picker pages and the artist voice lookups. `buildGenerationBody` and `effectiveVoice` are the only voice request logic; “Artist's voice” omits `voice_id`. The artist default is saved by `ArtistSunoVoiceSection.svelte`, outside the profile form, through artist-scoped writes in `studioScopes.artist`. `integrations/sunoReturn.ts` handles add, generate, and fill return markers. `studio/sunoOptions.ts` owns Suno option mapping, equality, emptiness, and display formatting. Song details for import are read with `readSunoSong` as uncached, no-store user content. The song editor carries and edits plan `suno` options. The Generate tab prefills them once per plan version, preserves user edits, and sends supported controls explicitly. Generation streams use the protected content resolver's `suno-songs` collection and play through `MediaAudio`/`AudioPlayer`'s `stream` input. `TrackAudioSection.svelte` owns the per-track flows; `SunoAudioTab.svelte`, `GenerateSunoTab.svelte`, and `SunoSongsPanel.svelte` provide the source, generation, and keep surfaces. The connected-services route is `/app/studio/integrations`.
-
 ### Layered Frontend Architecture
 
 ```
@@ -75,101 +67,6 @@ Routes (Pages)  →  Components (UI)  →  Stores (State)  →  API Client (Netw
 
 ---
 
-## Theme System
-
-### Two Named Themes × Light/Dark Variants
-
-| Theme     | Light accent       | Dark accent        | Vibe             |
-| --------- | ------------------ | ------------------ | ---------------- |
-| **Slate** | `#b45309` (amber)  | `#d97706` (amber)  | Warm earth tones |
-| **Frost** | `#6366f1` (indigo) | `#818cf8` (indigo) | Cool blue tones  |
-
-Each theme defines 14 color tokens: `bg`, `surface`, `surfaceHover`, `border`, `borderActive`, `text`, `textMuted`, `textDim`, `accent`, `accentDim`, `accentGlow`, `success`, `warning`, `danger`.
-
-### Storage
-
-Persisted in `localStorage` key `apex-theme-prefs`:
-
-```json
-{ "theme": "slate", "mode": "dark" }
-```
-
-### Application
-
-`@theme` in `src/app.css` maps Tailwind colour utilities to the `--apex-*` variables that the theme store sets on `<body>`.
-
-### Mode Resolution
-
-- `"light"` → use `themes[name].light`
-- `"dark"` → use `themes[name].dark`
-- `"system"` → check `window.matchMedia('(prefers-color-scheme: dark)')`, listen for changes
-
----
-
-## Responsive Layout
-
-### Breakpoints
-
-| Width     | Layout                                             |
-| --------- | -------------------------------------------------- |
-| `< 768px` | Mobile: bottom tab bar + full-width content        |
-| `≥ 768px` | Desktop: collapsible sidebar + side-by-side panels |
-
-Retina devices report CSS logical pixels (iPhone 15 Pro = 393px → hits mobile layout).
-
-### Mobile Navigation
-
-Destinations come from the registry in `src/lib/navigation/destinations.ts`, gated by product capabilities.
-
-Includes `env(safe-area-inset-bottom)` for iPhone home indicator.
-
-### Desktop Sidebar
-
-Collapsible: 220px expanded ↔ 60px icon-only. All nav items visible. Collapse state in `localStorage`.
-
-### Create Page
-
-- **Mobile:** Single-column scroll. Sticky bottom bar with Generate button + cost preview.
-- **Desktop:** Side-by-side: left panel (400px) with controls, right panel with results.
-
----
-
-## Authentication
-
-### Flow
-
-1. User logs in → backend returns `{ access_token, refresh_token, expires_in, expires_at }`
-2. Access token stored **in memory only** (Svelte store)
-3. Refresh token stored in `localStorage`
-4. `openapi-fetch` interceptor adds `Authorization: Bearer <token>` to all requests
-5. On 401: attempt silent refresh with stored refresh token
-6. If refresh fails: clear state, redirect to `/login?redirect=<current_path>`
-7. Backend implements **refresh token rotation with family tracking** — reusing a revoked token kills all tokens in the family (theft detection)
-
-### Auth Guard
-
-`(app)/+layout.svelte` checks auth on mount:
-
-1. Has access token? → proceed
-2. Has refresh token in localStorage? → attempt silent refresh
-3. Neither? → redirect to `/login`
-4. Show skeleton while checking
-
-### OAuth sign-in
-
-Google sign-in has two auth-group routes. `/auth/callback` synchronously captures the API's
-fragment, strips it with SvelteKit `replaceState()` before any request, and then either redeems a
-login code or stores a pending signup. `/auth/signup` reads that pending record from
-`sessionStorage` (`apex:oauth:pending-signup`), so reloading while reading legal text is safe.
-Opaque codes and tickets are never logged or put in URLs after dispatch.
-
-Both token-producing OAuth endpoints reuse `completeFreshAuth()` in `src/lib/api/auth.ts`; this
-keeps auth transitions, profiles, app-state reset, and credentialed requests identical to password
-login. The backend's semantics and callback grammar are authoritative in
-`gearbox/apex/docs/contracts/oauth-contract.md`.
-
----
-
 ## API Schema Sync
 
 The backend API contract is captured in `src/lib/api/schema.json` (OpenAPI 3.x). TypeScript types are generated from it.
@@ -190,153 +87,6 @@ pnpm check
 ```
 
 `docs/BACKEND_API_REFERENCE.md` provides a stable reference for the full API surface, enums, and auth model.
-
----
-
-### Pagination
-
-Cursor-based: `{ items, limit, has_more, next_cursor }` — no `total` field.
-
----
-
-## Re-Generate Workflow
-
-Generated images can be reused as I2I sources from the ResultsPanel or Library.
-
-### ResultsPanel — "Use as I2I input" Hover Action
-
-Each image output thumbnail in the ResultsPanel has a third hover action button (Repeat2 icon) that:
-
-1. Calls `prefillSourceForGeneration` with the current model, I2I mode, and an ordered `output:<id>` source draft
-
-The user stays on the Create page, and the selected image appears in the source-media draft.
-
-### SourceMediaInput — External Source Sync
-
-`SourceMediaInput.svelte` renders canonical `$generationStore.sourceMedia` directly. Source-prefill actions resolve a capable model before writing this ordered draft state.
-
----
-
-## Content Deletion
-
-Users can permanently delete outputs and uploads as Library assets.
-
-### Backend Endpoint
-
-`DELETE /v1/library/assets/{asset_ref}` deletes a Library asset; its generated operation is `V1LibraryAssetsAssetRefDeleteAsset`.
-
-### Unified Mutation
-
-`deleteAssetMutationOptions(queryClient)` in `src/lib/queries/library.ts` handles deletion. On success it removes the asset from cached Library list pages, then invalidates `libraryKeys.all`, `storageKeys.all`, `['jobs']`, and `['user']`.
-
-### UX Entry Points
-
-| Surface                 | Interaction                | Scope                                   |
-| ----------------------- | -------------------------- | --------------------------------------- |
-| **AssetCard** (mobile)  | Swipe left → Delete action | Parent opens confirmation dialog        |
-| **AssetCard** (desktop) | Right-click context menu   | Offers Delete when the asset allows it  |
-| **AssetDetailsSheet**   | Trash button               | Confirms then deletes the current asset |
-
-### Shared Components
-
-- **`ConfirmDeleteModal`** — confirmation UI; the parent owns the mutation.
-- **`SwipeToDelete`** — uses touch events and only wraps an item when its caller enables deletion.
-- **`ContextMenu`** — handles desktop right-click menus and keeps them within the viewport.
-
----
-
-## Image Picker
-
-The Image Picker lets users select a previously uploaded or generated image as the source for I2I / I2V / FLF2V generations, eliminating the download/re-upload friction.
-
-### Entry Point
-
-Triggered from `SourceMediaInput.svelte` via a **"Choose from library"** button. Opens as a bottom sheet on mobile (`< 768px`) or a centered modal on desktop (`≥ 768px`).
-
-### Tabs
-
-| Tab           | Endpoint                                                | Key field                          |
-| ------------- | ------------------------------------------------------- | ---------------------------------- |
-| **Uploads**   | `libraryListInfiniteQueryOptions({ source: 'upload' })` | asset ref → ordered `source_media` |
-| **Generated** | `libraryListInfiniteQueryOptions({ source: 'output' })` | asset ref → ordered `source_media` |
-
-### Selection Behaviour
-
-The picker emits a `MediaPickerSelection` (`assetRef`, `mediaType`, `previewUrl`, `prompt?`) to `SourceMediaInput.svelte`, which then updates the store:
-
-- **Upload selected** → appends an `upload:<id>` draft item and labels it "From uploads"
-- **Generated selected** → appends an `output:<id>` draft item and labels it "From generated"
-- Draft refs are unique and preserve their insertion order; a selection only copies provenance prompt text for a blank draft's first source
-- The picker remains available until the model-advertised source-media maximum is reached
-
-### Store Fields (GenerationState)
-
-| Field         | Type                 | Purpose                           |
-| ------------- | -------------------- | --------------------------------- |
-| `sourceMedia` | `SourceMediaDraft[]` | canonical ordered request sources |
-
-### Query Layer
-
-The picker reads uploads and generated assets through `libraryListInfiniteQueryOptions()` in `src/lib/queries/library.ts`.
-
----
-
-## GPU Sessions
-
-On-demand models (`provider.provisioning_mode === "on_demand"`, e.g. Aisha) require a per-user GPU session before generation. Card readiness on `/app/create` comes **only** from the authenticated `GET /v1/providers` runtime overlay (`model.runtime`) — never derived from session or deployment status scalars. `/app/sessions` manages the session itself: start, pause/resume, attach/remove additive deployments, and the two-call stop (`confirmed=false` preview, `confirmed=true` teardown) protocol.
-
-Every durable `OperationResponse` — a session's `bootstrap_operation`, a deployment's `current_operation`, an attach/remove mutation's `202` body, or an `operation_updated` SSE frame — merges into one canonical, revision-ordered cache (`operationKeys.detail(id)` in `src/lib/queries/operations.ts`); only a strictly greater `revision` may replace a cached operation.
-
-Key files: `src/lib/components/sessions/*.svelte`, `src/lib/queries/{sessions,operations,providers}.ts`, `src/lib/utils/{sessionState,deploymentEligibility}.ts`, `src/lib/services/eventStream.ts` (SSE dispatch/reconciliation).
-
-Full implementation map, ownership, and recovery model: [`docs/features/gpu-sessions.md`](docs/features/gpu-sessions.md). Lifecycle/state-machine contract: [`docs/contracts/session-state-ux-contract.md`](docs/contracts/session-state-ux-contract.md). Manual staging smoke checklist: [`docs/testing/gpu-session-live-smoke.md`](docs/testing/gpu-session-live-smoke.md).
-
----
-
-## Real-Time Events (SSE)
-
-### Architecture
-
-The app uses Server-Sent Events for real-time updates, with automatic fallback to polling.
-
-```
-EventStreamService (src/lib/services/eventStream.ts)
-  ├── Lifecycle managed by (app)/+layout.svelte
-  ├── Connects after auth, reconnects on failure
-  ├── Dispatches to stores + TanStack Query cache
-  └── Falls back to polling after 5 consecutive failures
-
-Connection states: disconnected → connecting → connected
-                                            → fallback (polling)
-```
-
-### Event Flow
-
-| SSE Event             | Store Update                        | Query Cache Action                                                            |
-| --------------------- | ----------------------------------- | ----------------------------------------------------------------------------- |
-| `job.status_changed`  | `generationStore`, `activeJobStore` | Optimistic `setQueryData` on detail, `invalidateQueries` on terminal          |
-| `job.progress`        | `generationStore.setProgress()`     | —                                                                             |
-| `balance.updated`     | —                                   | Optimistic `setQueryData(['balance'])`, `invalidateQueries(['transactions'])` |
-| `system.notification` | `notifications` store               | —                                                                             |
-
-### Fallback Behavior
-
-When SSE is unavailable or fails:
-
-- `BalancePill` resumes 30s polling
-- Jobs page resumes 5s polling for active jobs
-- `createJobPoller` continues as before
-- SSE retries every 60s in background
-
-### Key Files
-
-| File                                        | Purpose                         |
-| ------------------------------------------- | ------------------------------- |
-| `src/lib/api/events.ts`                     | SSE payload types + type guards |
-| `src/lib/services/eventStream.ts`           | SSE connection service          |
-| `src/lib/stores/eventStream.ts`             | Connection status store         |
-| `src/lib/stores/notifications.ts`           | System notification store       |
-| `src/lib/components/ui/SystemBanner.svelte` | Notification banner UI          |
 
 ---
 
@@ -405,31 +155,6 @@ Deployment, Node and pnpm versions: `docs/cloudflare-pages-build.md` (canonical)
 4. **New utility function** → unit test all branches.
 5. **Bug fix** → add a regression test that would have caught the bug before fixing.
 
-### MSW Usage Pattern
-
-```ts
-// Per-test override (failure scenario example)
-import { server } from '../mocks/server';
-import { failedRefreshHandler } from '../mocks/handlers/auth';
-
-it('redirects to /login when refresh is revoked', async () => {
-  server.use(failedRefreshHandler);
-  // ... test body
-});
-```
-
-- Default handlers in `src/mocks/handlers/index.ts` represent the happy path.
-- Export named override handlers (e.g. `failedRefreshHandler`) from each handler file for use in negative-path tests.
-- Never call the real API in unit tests. The harness records every unhandled MSW request, aborts it (it never reaches the network; MSW answers with a synthetic 500) and fails the test in `afterEach`. Register each required request explicitly, without catch-all handlers.
-- `pnpm verify` runs check (`--fail-on-warnings`), lint (`--max-warnings 0`, unused variables are errors), knip, formatting, unit tests and the production build.
-- `src/tests/i18n-keys.test.ts` resolves Paraglide message references with the TypeScript and Svelte parsers' scope analysis: every key needs a static `m.<key>` reference (call or plain reference), locale key sets must match, and dynamic access (`m[key]`, passing `m` as a value) is rejected.
-
-### Playwright Usage Pattern
-
-- Use the `authenticatedPage` fixture from `tests/e2e/fixtures/auth.fixture.ts` for all tests that require a logged-in user.
-- Use `page.route(...)` for per-test API intercepts in E2E. Do not rely on a running backend.
-- All E2E tests run against `pnpm preview` (production build), never `pnpm dev`.
-
 ### Running Tests
 
 ```bash
@@ -460,43 +185,23 @@ pnpm test:all           # Unit + E2E (use before pushing)
 - **Import convention:** relative imports within `$lib/`, `$app/` for SvelteKit internals
 - **File naming:** `PascalCase.svelte` for components, `camelCase.ts` for modules
 
-## Video frame extraction
+## Before you change code in an area, read its doc
 
-`FrameExtractionSession` owns one credentialed native ranged decoder, bounded preview canvas,
-and reusable full-resolution canvas per modal. Frames are captured locally, then uploaded
-sequentially with `source_asset_ref` and actual decoded `source_timestamp_ms`, bounded by
-`MediaOriginal.duration_ms`. A null duration makes extraction unavailable. Completed timestamps
-are retained across batch retries. Native decode support is required; unsupported videos can
-open the existing feedback dialog with their asset attached. There is no server extraction fallback.
-See `docs/contracts/video-frame-extraction-fe-contract.md` for the canonical backend contract
-and its real-device staging acceptance record; Android standalone PWA remains the open pre-launch gate.
+Open the doc yourself; it may not load automatically in your tool.
 
-## Video parameters (discovery-driven)
-
-Create uses `videoLimits` over live discovery, the resolved mode, and source metadata.
-Video aspect ratio, audio, prompt expansion and bounded seed have separate draft fields;
-anchored modes omit the ratio and unsupported/null parameters are omitted. See the canonical
-[Wan video contract](https://github.com/gearbox/apex/blob/master/docs/contracts/wan-video-contract.md).
-
-## Source limits
-
-Picker items and draft submission share `sourceMediaLimitViolation`. New uploads also preflight the
-shared 20 MiB `MAX_UPLOAD_BYTES` app cap, which mirrors the backend `MAX_UPLOAD_SIZE_MB` setting;
-keep them in sync until the backend publishes the limit. The effective file limit is the lower of
-the app cap and the model's advertised cap. Source snapshots retain `MediaOriginal`; unavailable
-sources take precedence over limits and missing metadata defers to the backend. Discovery owns
-model limits: [contract](https://github.com/gearbox/apex/blob/master/docs/contracts/wan-video-contract.md).
-
-## R2V prompt tokens
-
-Reference chips insert exact `Image N` tokens at the remembered cursor. Generic-row removal
-replaces references to that row with `[removed image]` and renumbers subsequent exact tokens.
-Removed markers and out-of-range references block Generate until the prompt is fixed. There is no
-reorder or Library R2V entry. See the
-[contract](https://github.com/gearbox/apex/blob/master/docs/contracts/wan-video-contract.md).
-
-## In-flight jobs
-
-`isInFlight` classifies pending, queued and running jobs. They offer no Delete action.
-Every failed optimistic deletion restores the row; `job_in_progress` displays the backend
-message as a warning. See the [contract](https://github.com/gearbox/apex/blob/master/docs/contracts/wan-video-contract.md).
+| Area | Read | Covers |
+|---|---|---|
+| Auth, OAuth and refresh | `docs/features/auth.md` | Auth APIs, stores, OAuth UI and routes; backend contract: `gearbox/apex/docs/contracts/oauth-contract.md` |
+| Create and generation | `docs/features/create.md` | Create UI, generation drafts, media picker and video inputs |
+| Library and jobs | `docs/features/library.md` | Asset actions, deletion, paging and job lifecycle |
+| Real-time events | `docs/features/realtime-events.md` | SSE, event state, cache updates and polling fallback |
+| Themes and layout | `docs/features/themes-and-layout.md` | Theme tokens, responsive navigation and shell |
+| GPU sessions | `docs/features/gpu-sessions.md` | Session and operation caches, events and recovery |
+| Protected media | `docs/features/protected-media.md` | Media URL validation, credentials, recovery and frame extraction |
+| Suno link and imports | `docs/features/suno-link.md` | OAuth connection, song imports and Suno cover imports |
+| Suno generation | `docs/features/suno-generation.md` | Generation, voice, options and cache rules |
+| Track audio | `docs/features/track-audio.md` | Audio versions and per-track import, upload and keep flows |
+| Artist interviews | `docs/features/artist-interview.md` | Interview messages, memory drafts and track ideas |
+| Product profiles | `docs/features/product-profiles.md` | Product configuration and capability-gated destinations |
+| MSW mocks | `src/mocks/AGENTS.md` | Handlers, factories and unhandled-request policy |
+| Playwright | `tests/e2e/AGENTS.md` | Fixtures, intercepts and the production preview |
