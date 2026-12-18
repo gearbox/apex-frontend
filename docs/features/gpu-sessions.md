@@ -37,8 +37,8 @@ Current as of this branch; use `git log`/the source tree as authority if files h
 
 | Surface | File |
 | --- | --- |
-| Create page session integration | `src/routes/(app)/app/create/+page.svelte` |
-| Sessions page | `src/routes/(app)/app/sessions/+page.svelte` |
+| Create page session integration | `src/routes/(app)/(shell)/app/create/+page.svelte` |
+| Sessions page | `src/routes/(app)/(shell)/app/sessions/+page.svelte` |
 | Start-a-session panel (Sessions page) | `src/lib/components/sessions/StartSessionPanel.svelte` |
 | Session status panel (Create page) | `src/lib/components/sessions/CreateSessionPanel.svelte` |
 | SessionCardContainer | `src/lib/components/sessions/SessionCardContainer.svelte` |

@@ -10,18 +10,20 @@ The app lets users generate AI images/videos, browse their gallery, manage token
 
 ## Tech Stack
 
-| Layer           | Choice                                     | Notes                                            |
-| --------------- | ------------------------------------------ | ------------------------------------------------ |
-| Framework       | SvelteKit 2.x                              | Static adapter (`@sveltejs/adapter-static`)      |
-| Language        | TypeScript                                 | Strict mode, no `any`                            |
-| Styling         | Tailwind CSS 4.x                           | Utility-first, theme via CSS variables           |
-| State           | Svelte stores + `@tanstack/svelte-query`   | Server-state cache with auto revalidation        |
-| API Client      | `openapi-fetch`                            | Type-safe, generated from backend OpenAPI schema |
-| PWA             | `@vite-pwa/sveltekit`                      | Service worker, manifest, offline caching        |
-| Icons           | `@lucide/svelte`                           | Tree-shakeable SVG icons                         |
-| Package Manager | pnpm                                       | Lockfile committed                               |
-| Linting         | ESLint + Prettier + `eslint-plugin-svelte` | Enforced in CI                                   |
-| Hosting         | Cloudflare Pages                           | Pure static, no server functions needed          |
+| Layer           | Choice                                                     | Notes                                                    |
+| --------------- | ---------------------------------------------------------- | -------------------------------------------------------- |
+| Framework       | SvelteKit 2.x                                              | Static adapter (`@sveltejs/adapter-static`)              |
+| Language        | TypeScript                                                 | Strict mode, no `any`                                    |
+| Styling         | Tailwind CSS 4.x                                           | Utility-first, theme via CSS variables                   |
+| State           | Svelte 5 runes, legacy stores, `@tanstack/svelte-query` v6 | Local/page state, app-wide state, and server-state cache |
+| API Client      | `openapi-fetch`                                            | Type-safe, generated from backend OpenAPI schema         |
+| PWA             | `@vite-pwa/sveltekit`                                      | Service worker, manifest, offline caching                |
+| Icons           | `@lucide/svelte`                                           | Tree-shakeable SVG icons                                 |
+| Package Manager | pnpm                                                       | Lockfile committed                                       |
+| Linting         | ESLint + Prettier + `eslint-plugin-svelte`                 | Enforced in CI                                           |
+| i18n            | Paraglide JS                                               | Locales en / ru / sr (`messages/`)                       |
+| Tests           | Vitest + Testing Library + MSW; Playwright                 | Unit, component, API-mocking, and E2E tests              |
+| Hosting         | Cloudflare                                                 | Static build (see `docs/cloudflare-pages-build.md`)      |
 
 ---
 
@@ -208,12 +210,12 @@ The Suno callback fragment is captured and stripped in `hooks.client.ts` before 
 ```
 Routes (Pages)  →  Components (UI)  →  Stores (State)  →  API Client (Network)
       ↓                  ↓                   ↓                    ↓
-  SvelteKit         Svelte 5          Writable/Derived       openapi-fetch
+  SvelteKit         Svelte 5          Runes / stores       openapi-fetch
   routing           components         + TanStack Query       typed client
 ```
 
 - **Routes** — page-level composition, data loading, guards
-- **Components** — reusable UI, no direct API calls (receive data via props or stores)
+- **Components** — may import error types and guards from `$lib/api/*` and call one-shot action wrappers (upload, OAuth start, legal accept, admin actions); never construct requests with the `openapi-fetch` client
 - **Stores** — auth state, theme, UI state; server data via TanStack Query
 - **API Client** — single `openapi-fetch` instance with auth interceptor
 
@@ -221,8 +223,8 @@ Routes (Pages)  →  Components (UI)  →  Stores (State)  →  API Client (Netw
 
 1. **TypeScript strict** — no `any`, no `@ts-ignore` without justification
 2. **Components are single-file `.svelte`** — no separate CSS/JS files
-3. **No barrel exports** — import directly from component/module files
-4. **Tailwind only** — no inline styles, no CSS modules; theme via CSS custom properties
+3. **No new barrel files** — existing media entry points are `src/lib/media/index.ts` and `src/lib/media/save/index.ts`
+4. **Tailwind utilities first**; use scoped `<style>` only when utilities cannot express it (75 of 275 components have one)
 5. **Reactive stores for cross-component state** — auth, theme, UI; component-local state uses `$state`
 6. **TanStack Query for server state** — no manual fetch+useState patterns for API data
 7. **Mobile-first** — all CSS starts with mobile, `md:` breakpoint for desktop
@@ -250,7 +252,7 @@ Persisted in `localStorage` key `apex-theme-prefs`:
 
 ### Application
 
-Colors are applied as CSS custom properties on `<body>`. Tailwind references them via `theme.extend.colors`. Transitions on `background-color` and `color` (0.35s) for smooth theme switching.
+`@theme` in `src/app.css` maps Tailwind colour utilities to the `--apex-*` variables that the theme store sets on `<body>`.
 
 ### Mode Resolution
 
@@ -273,13 +275,7 @@ Retina devices report CSS logical pixels (iPhone 15 Pro = 393px → hits mobile 
 
 ### Mobile Navigation
 
-**Bottom tab bar** — 3 items (extensible `TAB_ITEMS` array):
-
-- Create, Gallery, More
-
-**"More" bottom sheet** — secondary items (extensible `MORE_ITEMS` array):
-
-- Billing & Tokens, Job History, Profile & Settings
+Destinations come from the registry in `src/lib/navigation/destinations.ts`, gated by product capabilities.
 
 Includes `env(safe-area-inset-bottom)` for iPhone home indicator.
 
@@ -349,52 +345,27 @@ pnpm gen:api                 # also emits generated enum-value arrays
 pnpm check
 ```
 
-The `docs/BACKEND_API_REFERENCE.md` document in this project's Claude Project knowledge provides a stable reference for the full API surface, enums, and auth model.
+`docs/BACKEND_API_REFERENCE.md` provides a stable reference for the full API surface, enums, and auth model.
 
 ---
-
-### Content Proxy URLs
-
-All gallery image/video URLs are `/v1/content/...` paths (auth-gated, `Cache-Control: immutable`). No more expiring presigned URLs in the gallery context.
-
-- `staleTime: 5 * 60 * 1000` for list queries (5 min)
-- `staleTime: 10 * 60 * 1000` for detail queries (10 min) — see `GALLERY_CONTENT_STALE_MS`
-
-### Filtering
-
-Server-side `media_type` query param replaces client-side filtering. `GalleryMediaFilter` type in `GalleryFilters.svelte`: `'all' | 'image' | 'video'`.
 
 ### Pagination
 
 Cursor-based: `{ items, limit, has_more, next_cursor }` — no `total` field.
 
-### Query Layer
-
-`src/lib/queries/gallery.ts` exports `galleryKeys`, `galleryListInfiniteQueryOptions(params)`, and `galleryDetailQueryOptions(jobId)`.
-
 ---
 
 ## Re-Generate Workflow
 
-Users can re-use a generated image as the source for a new I2I generation via two entry points:
-
-### Lightbox — Re-Generate Button
-
-The Lightbox metadata panel has a single accent-styled **Re-Generate** button (replaces the old separate Remix + Re-generate pair). Clicking it calls `handleRemix`, which:
-
-- **Image outputs**: calls `generationStore.prefill(...)` with the original prompt, model, aspect ratio, and negative prompt in `i2i` mode, then calls `generationStore.setSourceOutputId(output.id, output.url)` _after_ prefill (prefill would otherwise reset image source fields). Navigates to `/app/create` with the image pre-loaded in I2I mode.
-- **Video outputs**: falls back to `handleRegenerate` — copies prompt + model only and navigates to `/app/create` in T2I mode.
-
-The button is always visible regardless of output type.
+Generated images can be reused as I2I sources from the ResultsPanel or Library.
 
 ### ResultsPanel — "Use as I2I input" Hover Action
 
 Each image output thumbnail in the ResultsPanel has a third hover action button (Repeat2 icon) that:
 
-1. Calls `generationStore.setMode('i2i')`
-2. Calls `generationStore.setSourceOutputId(output.id, output.url)`
+1. Calls `prefillSourceForGeneration` with the current model, I2I mode, and an ordered `output:<id>` source draft
 
-The user stays on the Create page; the mode switches to I2I and the image appears in the upload zone.
+The user stays on the Create page, and the selected image appears in the source-media draft.
 
 ### SourceMediaInput — External Source Sync
 
@@ -404,40 +375,29 @@ The user stays on the Create page; the mode switches to I2I and the image appear
 
 ## Content Deletion
 
-Users can permanently delete individual outputs from the Gallery and uploaded images from the Image Picker.
+Users can permanently delete outputs and uploads as Library assets.
 
 ### Backend Endpoint
 
-```
-DELETE /v1/content/{content_id}
-
-Path:     content_id (UUID) — generation output ID or upload ID
-Response: 204 No Content
-Errors:   404 not_found
-Note:     Checks generation_outputs first, then user_images.
-          Lineage references (source_output_id, input_image_id) SET NULL automatically.
-```
-
-TypeScript operation: `V1ContentContentIdDeleteContent`
+`DELETE /v1/library/assets/{asset_ref}` deletes a Library asset; its generated operation is `V1LibraryAssetsAssetRefDeleteAsset`.
 
 ### Unified Mutation
 
-A single `deleteContentMutationOptions(queryClient)` in `src/lib/queries/gallery.ts` handles both output and upload deletion. On success it invalidates `galleryKeys.all`, `storageKeys.all`, `['jobs']`, and `['user']` query keys.
+`deleteAssetMutationOptions(queryClient)` in `src/lib/queries/library.ts` handles deletion. On success it removes the asset from cached Library list pages, then invalidates `libraryKeys.all`, `storageKeys.all`, `['jobs']`, and `['user']`.
 
 ### UX Entry Points
 
-| Surface                      | Interaction                                            | Scope                                                            |
-| ---------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------- |
-| **Gallery Card** (mobile)    | Swipe left → red "Delete" action                       | Single-output jobs: confirm dialog; multi-output: opens Lightbox |
-| **Gallery Card** (desktop)   | Right-click context menu                               | Same as above                                                    |
-| **Lightbox** metadata panel  | Trash icon button next to Re-Generate                  | Deletes currently viewed output                                  |
-| **Image Picker** uploads tab | Hover trash icon (desktop) / long-press 500ms (mobile) | Deletes the upload                                               |
+| Surface                 | Interaction                | Scope                                   |
+| ----------------------- | -------------------------- | --------------------------------------- |
+| **AssetCard** (mobile)  | Swipe left → Delete action | Parent opens confirmation dialog        |
+| **AssetCard** (desktop) | Right-click context menu   | Offers Delete when the asset allows it  |
+| **AssetDetailsSheet**   | Trash button               | Confirms then deletes the current asset |
 
 ### Shared Components
 
-- **`ConfirmDeleteModal`** — scoped CSS, no Tailwind, z-index 200. Does NOT own the mutation; calls `onconfirm`/`oncancel`. Does NOT lock body scroll.
-- **`SwipeToDelete`** — mobile-only (`< 768px`). Uses touch events (not pointer events). Module-level `activeSwipeId` singleton ensures only one card open at a time. 60px snap threshold, 120px auto-trigger.
-- **`ContextMenu`** — desktop-only (`≥ 768px`). Intercepts `contextmenu` event, stays within viewport. z-index 100.
+- **`ConfirmDeleteModal`** — confirmation UI; the parent owns the mutation.
+- **`SwipeToDelete`** — uses touch events and only wraps an item when its caller enables deletion.
+- **`ContextMenu`** — handles desktop right-click menus and keeps them within the viewport.
 
 ---
 
@@ -451,10 +411,10 @@ Triggered from `SourceMediaInput.svelte` via a **"Choose from library"** button.
 
 ### Tabs
 
-| Tab           | Endpoint                        | Key field                          |
-| ------------- | ------------------------------- | ---------------------------------- |
-| **Uploads**   | `GET /v1/library?source=upload` | asset ref → ordered `source_media` |
-| **Generated** | `GET /v1/library?source=output` | asset ref → ordered `source_media` |
+| Tab           | Endpoint                                                | Key field                          |
+| ------------- | ------------------------------------------------------- | ---------------------------------- |
+| **Uploads**   | `libraryListInfiniteQueryOptions({ source: 'upload' })` | asset ref → ordered `source_media` |
+| **Generated** | `libraryListInfiniteQueryOptions({ source: 'output' })` | asset ref → ordered `source_media` |
 
 ### Selection Behaviour
 
@@ -467,14 +427,13 @@ The picker emits a `MediaPickerSelection` (`assetRef`, `mediaType`, `previewUrl`
 
 ### Store Fields (GenerationState)
 
-| Field           | Type                 | Purpose                              |
-| --------------- | -------------------- | ------------------------------------ |
-| `sourceMedia`   | `SourceMediaDraft[]` | canonical ordered request sources    |
-| `inputVideoUrl` | `string \| null`     | temporary legacy v2v input transport |
+| Field         | Type                 | Purpose                           |
+| ------------- | -------------------- | --------------------------------- |
+| `sourceMedia` | `SourceMediaDraft[]` | canonical ordered request sources |
 
 ### Query Layer
 
-`src/lib/queries/storage.ts` exports `storageKeys` and `uploadsInfiniteQueryOptions()` for cursor-based pagination of uploads.
+The picker reads uploads and generated assets through `libraryListInfiniteQueryOptions()` in `src/lib/queries/library.ts`.
 
 ---
 
@@ -552,8 +511,11 @@ pnpm knip                   # No unused files, exports, types, dependencies or b
 pnpm format                 # Prettier
 
 # Testing
-pnpm test                   # Vitest
-pnpm test:watch             # Watch mode
+pnpm test:unit              # Vitest
+pnpm test:unit:watch        # Watch mode
+pnpm verify                 # Local quality, unit, and build gate
+pnpm build:vex              # Build Vex product
+pnpm build:synthara         # Build Synthara product
 
 # API Types
 pnpm gen:api                # Regenerate types from schema.json
@@ -575,16 +537,7 @@ VITE_API_BASE_URL=https://api.apex.example.com
 
 ## Build & Deploy
 
-### Cloudflare Pages
-
-- Build command: `pnpm install --frozen-lockfile && pnpm build`
-- Output directory: `build`
-- Node.js: `24.18.0` LTS (minimum compatible patch: `24.15.0`); `.node-version` is the source of truth
-- pnpm: `10.32.0`
-- Configure both Production and Preview environments with `NODE_VERSION=24.18.0` and
-  `PNPM_VERSION=10.32.0`. Cloudflare Pages does not infer either value from `package.json`.
-- No server-side functions — pure static SPA
-- CORS handled by backend (`allow_origins` in Litestar config)
+Deployment, Node and pnpm versions: `docs/cloudflare-pages-build.md` (canonical) and `.node-version`.
 
 ---
 
@@ -660,7 +613,6 @@ pnpm test:all           # Unit + E2E (use before pushing)
 
 - **Prettier** with Svelte plugin — `printWidth: 100`, `singleQuote: true`
 - **ESLint** — `eslint-plugin-svelte` strict rules
-- **No inline styles** — Tailwind utility classes only
 - **Import convention:** relative imports within `$lib/`, `$app/` for SvelteKit internals
 - **File naming:** `PascalCase.svelte` for components, `camelCase.ts` for modules
 
