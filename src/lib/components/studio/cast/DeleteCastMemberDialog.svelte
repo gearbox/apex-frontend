@@ -10,7 +10,6 @@
     memberId,
     referenceCount,
     artists = [],
-    artistsFailed = false,
     blockers = null,
     isPending = false,
     blocked = false,
@@ -22,7 +21,6 @@
     memberId: string;
     referenceCount: number;
     artists?: Artist[];
-    artistsFailed?: boolean;
     blockers?: number | null;
     isPending?: boolean;
     blocked?: boolean;
@@ -57,7 +55,7 @@
           </li>
         {/each}
       </ul>
-    {:else if artistsFailed && blockers !== null}
+    {:else if blockers !== null}
       <p class="mt-2">{m.studio_cast_artists_count({ count: String(blockers) })}</p>
     {/if}
   {/if}

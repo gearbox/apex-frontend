@@ -24,4 +24,43 @@ describe('create performer flow', () => {
     expect(link).toHaveBeenLastCalledWith(member.id);
     expect(flow.state.step).toBe('done');
   });
+
+  it.each(['success', 'failure'] as const)('left page: toast only (%s)', async (result) => {
+    const member = makeCastMember({ id: `cast-late-${result}` });
+    const session = createSessionTracker();
+    const onDone = vi.fn();
+    const onLateDone = vi.fn();
+    const onError = vi.fn();
+    const onLateError = vi.fn();
+    let finishLink!: () => void;
+    let failLink!: (error: Error) => void;
+    const link = vi.fn(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          finishLink = resolve;
+          failLink = reject;
+        }),
+    );
+    const flow = createPerformerFlow({
+      artistId: 'artist-a',
+      session,
+      mutations: { create: vi.fn(async () => member), link },
+      onDone,
+      onLateDone,
+      onError,
+      onLateError,
+    });
+
+    const submitted = flow.submit({ name: member.name, appearance: null, description: null });
+    await vi.waitFor(() => expect(flow.state.step).toBe('linking'));
+    session.invalidate();
+    if (result === 'success') finishLink();
+    else failLink(new Error('offline'));
+    await submitted;
+
+    expect(onDone).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+    expect(onLateDone).toHaveBeenCalledTimes(result === 'success' ? 1 : 0);
+    expect(onLateError).toHaveBeenCalledTimes(result === 'failure' ? 1 : 0);
+  });
 });

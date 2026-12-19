@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { QueryClient } from '@tanstack/svelte-query';
 import { http, HttpResponse } from 'msw';
 import { server } from '../../../../../../mocks/server';
 import { MOCK_BASE_URL as BASE } from '../../../../../../mocks/config';
-import { makeCastMember, makeCastReference } from '../../../../../../mocks/factories/studio';
+import {
+  makeCastLook,
+  makeCastMember,
+  makeCastReference,
+} from '../../../../../../mocks/factories/studio';
 import QueryHarness from '../../../../../../tests/QueryHarness.svelte';
 import type { Component } from 'svelte';
 import * as m from '$paraglide/messages';
@@ -87,6 +91,53 @@ describe('cast member page', () => {
     await waitFor(() => expect(screen.queryByText(m.studio_cast_saved_earlier())).toBeNull());
   });
 
+  it('typing during save survives', async () => {
+    const member = makeCastMember({
+      id: 'cast-save-snapshot',
+      name: 'Mira',
+      appearance: 'Tall',
+      description: 'Original',
+    });
+    let releasePatch!: (response: Response) => void;
+    let patchBody: unknown;
+    let resolveRequestSeen!: () => void;
+    const requestSeen = new Promise<void>((resolve) => {
+      resolveRequestSeen = resolve;
+    });
+    const pendingPatch = new Promise<Response>((resolve) => {
+      releasePatch = resolve;
+    });
+    server.use(
+      http.get(`${BASE}/v1/studio/cast/${member.id}`, () => HttpResponse.json(member)),
+      http.patch(`${BASE}/v1/studio/cast/${member.id}`, async ({ request }) => {
+        patchBody = await request.json();
+        resolveRequestSeen();
+        return pendingPatch;
+      }),
+    );
+    mount(CastMemberPage as Component<object>, { id: member.id });
+    await screen.findByRole('heading', { name: member.name });
+    await fireEvent.click(screen.getByRole('button', { name: m.common_edit() }));
+    const appearance = screen.getByLabelText(m.studio_cast_appearance_label());
+    await fireEvent.input(appearance, { target: { value: 'Silver hair' } });
+    await fireEvent.click(screen.getByRole('button', { name: m.common_save() }));
+    await requestSeen;
+    expect(patchBody).toEqual({ appearance: 'Silver hair' });
+
+    await fireEvent.input(appearance, { target: { value: 'Darker silver' } });
+    releasePatch(
+      new Response(JSON.stringify({ ...member, appearance: 'Silver hair' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    await screen.findByText(m.studio_cast_saved_earlier());
+    expect(
+      (screen.getByLabelText(m.studio_cast_appearance_label()) as HTMLTextAreaElement).value,
+    ).toBe('Darker silver');
+  });
+
   it('keeps the member page content after an invalid reorder response', async () => {
     const member = makeCastMember({
       id: 'cast-order',
@@ -116,6 +167,42 @@ describe('cast member page', () => {
     await screen.findByText(m.studio_cast_order_changed());
     expect(screen.getByText('Face')).toBeTruthy();
     expect(screen.getByText('Profile')).toBeTruthy();
+  });
+
+  it('remove confirm counts looks only when the reference is in a look', async () => {
+    const used = makeCastReference({ id: 'ref-used-in-look', position: 0, label: 'Face' });
+    const unused = makeCastReference({ id: 'ref-not-in-look', position: 1, label: 'Profile' });
+    const member = makeCastMember({
+      id: 'cast-reference-look-count',
+      references: [used, unused],
+      looks: [makeCastLook({ reference_ids: [used.id] })],
+    });
+    server.use(http.get(`${BASE}/v1/studio/cast/${member.id}`, () => HttpResponse.json(member)));
+    mount(CastMemberPage as Component<object>, { id: member.id });
+    await screen.findByText('Face');
+
+    await fireEvent.click(
+      screen.getByRole('button', { name: m.studio_cast_reference_actions({ label: 'Face' }) }),
+    );
+    await fireEvent.click(
+      await screen.findByRole('menuitem', { name: m.studio_cast_reference_remove() }),
+    );
+    let dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toContain(
+      m.studio_cast_reference_removed_from_looks({ count: '1' }),
+    );
+    await fireEvent.click(within(dialog).getByRole('button', { name: m.common_cancel() }));
+
+    await fireEvent.click(
+      screen.getByRole('button', { name: m.studio_cast_reference_actions({ label: 'Profile' }) }),
+    );
+    await fireEvent.click(
+      await screen.findByRole('menuitem', { name: m.studio_cast_reference_remove() }),
+    );
+    dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).not.toContain(
+      m.studio_cast_reference_removed_from_looks({ count: '1' }),
+    );
   });
 
   it('remounts when the route member id changes', async () => {

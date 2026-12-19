@@ -1,14 +1,18 @@
 import type { UploadResponse } from '$lib/api/upload';
 import type { SessionTracker } from '$lib/utils/sessionTracker';
 
-type ReferenceFlowStep = 'idle' | 'uploading' | 'attaching' | 'attach_failed' | 'done' | 'error';
+type ReferenceFlowStep =
+  'idle' | 'uploading' | 'attaching' | 'attach_failed' | 'upload_failed' | 'done';
 export type ReferenceFlowMode =
   { kind: 'add'; label: string } | { kind: 'replace'; referenceId: string };
+export type ReferenceSource =
+  { kind: 'library'; assetRef: string } | { kind: 'device'; file: File };
 
 interface ReferenceFlowState {
   step: ReferenceFlowStep;
   error: unknown;
-  lastUploadedRef: string | null;
+  uploaded: { file: File; assetRef: string } | null;
+  lastSource: ReferenceSource['kind'] | null;
 }
 
 interface ReferenceFlowOptions {
@@ -24,11 +28,15 @@ interface ReferenceFlowOptions {
   onLateError?: (error: unknown) => void;
 }
 
-/** Owns device upload → reference attach and retries only the attach step. */
+/** Owns reference uploads and attaches, reusing a device upload after attach failure. */
 export function createReferenceFlow(options: ReferenceFlowOptions) {
   const memberId = options.memberId;
-  const state = $state<ReferenceFlowState>({ step: 'idle', error: null, lastUploadedRef: null });
-  let pendingMode: ReferenceFlowMode | null = null;
+  const state = $state<ReferenceFlowState>({
+    step: 'idle',
+    error: null,
+    uploaded: null,
+    lastSource: null,
+  });
 
   function getAssetRef(result: UploadResponse): string | null {
     return result.media.asset_ref ?? null;
@@ -39,78 +47,93 @@ export function createReferenceFlow(options: ReferenceFlowOptions) {
   }
 
   function finish(session: { active: boolean }): void {
-    state.step = 'done';
     if (session.active) options.onDone?.();
     else options.onLateDone?.();
   }
 
-  async function send(assetRef: string, mode: ReferenceFlowMode, session: { active: boolean }) {
-    state.step = 'attaching';
+  async function send(
+    assetRef: string,
+    mode: ReferenceFlowMode,
+    source: ReferenceSource['kind'],
+    session: { active: boolean },
+  ): Promise<void> {
+    if (session.active) {
+      state.step = 'attaching';
+      state.lastSource = source;
+    }
     try {
       if (mode.kind === 'add')
         await options.mutations.attach({ label: mode.label, asset: assetRef });
       else await options.mutations.replace(mode.referenceId, assetRef);
-      state.error = null;
+      if (session.active) {
+        state.error = null;
+        state.step = 'done';
+      }
       finish(session);
-      return true;
     } catch (error) {
       if (session.active) {
         state.step = 'attach_failed';
         state.error = error;
+        state.lastSource = source;
       } else {
-        state.step = 'attach_failed';
-        state.error = error;
         options.onLateError?.(error);
       }
-      return false;
     }
   }
 
-  async function submitDevice(file: File, mode: ReferenceFlowMode): Promise<void> {
+  async function submit(source: ReferenceSource, mode: ReferenceFlowMode): Promise<void> {
     if (isBusy()) return;
     const session = options.session.capture();
-    const modeSnapshot = { ...mode } as ReferenceFlowMode;
-    pendingMode = modeSnapshot;
-    state.error = null;
-    state.lastUploadedRef = null;
-    state.step = 'uploading';
-    const controller = new AbortController();
-    try {
-      const uploaded = await options.mutations.upload(file, controller.signal);
-      const assetRef = getAssetRef(uploaded);
-      if (!assetRef) throw new Error('cast_upload_missing_asset');
-      state.lastUploadedRef = assetRef;
-      await send(assetRef, modeSnapshot, session);
-    } catch (error) {
-      state.error = error;
-      state.step = 'error';
-      if (!session.active) options.onLateError?.(error);
-    }
-  }
+    const sourceSnapshot: ReferenceSource =
+      source.kind === 'device'
+        ? { kind: 'device', file: source.file }
+        : { kind: 'library', assetRef: source.assetRef };
+    const modeSnapshot: ReferenceFlowMode = { ...mode };
+    if (session.active) state.error = null;
 
-  async function attachExisting(assetRef: string, mode: ReferenceFlowMode): Promise<void> {
-    if (isBusy()) return;
-    const session = options.session.capture();
-    pendingMode = { ...mode } as ReferenceFlowMode;
-    state.error = null;
-    state.lastUploadedRef = assetRef;
-    await send(assetRef, pendingMode, session);
-  }
-
-  async function retryAttach(): Promise<void> {
-    if (isBusy() || state.step !== 'attach_failed' || !pendingMode || !state.lastUploadedRef)
+    if (sourceSnapshot.kind === 'library') {
+      await send(sourceSnapshot.assetRef, modeSnapshot, 'library', session);
       return;
-    const session = options.session.capture();
-    state.error = null;
-    await send(state.lastUploadedRef, pendingMode, session);
+    }
+
+    let assetRef: string;
+    if (state.uploaded?.file === sourceSnapshot.file) {
+      assetRef = state.uploaded.assetRef;
+    } else {
+      if (session.active) {
+        state.uploaded = null;
+        state.lastSource = 'device';
+        state.step = 'uploading';
+      }
+      try {
+        const uploaded = await options.mutations.upload(
+          sourceSnapshot.file,
+          new AbortController().signal,
+        );
+        assetRef = getAssetRef(uploaded) ?? '';
+        if (!assetRef) throw new Error('cast_upload_missing_asset');
+        if (session.active) state.uploaded = { file: sourceSnapshot.file, assetRef };
+      } catch (error) {
+        if (session.active) {
+          state.error = error;
+          state.step = 'upload_failed';
+          state.uploaded = null;
+          state.lastSource = 'device';
+        } else {
+          options.onLateError?.(error);
+        }
+        return;
+      }
+    }
+    await send(assetRef, modeSnapshot, 'device', session);
   }
 
   function reset(): void {
     if (isBusy()) return;
     state.step = 'idle';
     state.error = null;
-    state.lastUploadedRef = null;
-    pendingMode = null;
+    state.uploaded = null;
+    state.lastSource = null;
   }
 
   return {
@@ -119,9 +142,7 @@ export function createReferenceFlow(options: ReferenceFlowOptions) {
     get busy() {
       return isBusy();
     },
-    submitDevice,
-    attachExisting,
-    retryAttach,
+    submit,
     reset,
   };
 }

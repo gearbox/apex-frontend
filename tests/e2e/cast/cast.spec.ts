@@ -56,13 +56,14 @@ function mediaFor(asset: string) {
 /** Install stateful API routes for the member/reference and performer flows. */
 async function installCastApi(
   page: import('@playwright/test').Page,
-  options: { artists?: Artist[] } = {},
+  options: { artists?: Artist[]; duplicateLabelOnce?: string } = {},
 ) {
   const members: CastMember[] = [];
   const artists = options.artists ?? [];
   let nextMember = 91;
   let nextReference = 91;
   let uploads = 0;
+  let duplicateLabel = options.duplicateLabelOnce;
 
   await page.route('**/v1/auth/product-info', jsonRoute(product));
   await page.route('**/v1/integrations/suno', jsonRoute({ error: 'not_found' }, 404));
@@ -156,6 +157,17 @@ async function installCastApi(
 
       if (suffix === 'references' && request.method() === 'POST') {
         const body = request.postDataJSON() as { label: string; asset: string };
+        if (duplicateLabel === body.label) {
+          duplicateLabel = undefined;
+          return jsonRoute(
+            {
+              error: 'cast_label_taken',
+              message: 'This label is already in use.',
+              status_code: 409,
+            },
+            409,
+          )(route);
+        }
         const reference = makeCastReference({
           id: `00000000-0000-4000-8001-${String(nextReference++).padStart(12, '0')}`,
           label: body.label,
@@ -239,14 +251,22 @@ test('cast member lifecycle: create, add and manage references, then delete @cro
   await expect(page.getByRole('heading', { name: 'Iris Vale', level: 1 })).toBeVisible();
   await expectNoSeriousAxeViolations(page);
 
+  await page.goto('/app/cast');
+  await expect(page.getByRole('link', { name: 'Iris Vale' })).toBeVisible();
+  await expectNoSeriousAxeViolations(page);
+  await page.goto('/app/cast/00000000-0000-4000-8000-000000000091');
+  await expect(page.getByRole('heading', { name: 'Iris Vale', level: 1 })).toBeVisible();
+
   await page.getByRole('button', { name: 'Add reference' }).click();
   let sheet = page.getByRole('dialog', { name: 'Add reference' });
+  await expectNoSeriousAxeViolations(page);
   await expect(sheet.getByRole('button', { name: 'Choose library-reference.png' })).toBeVisible();
   await sheet.getByRole('button', { name: 'Choose library-reference.png' }).click();
   await expect(sheet.getByLabel('Reference label')).toHaveValue('Face');
   await sheet.getByRole('button', { name: 'Add reference' }).click();
   await expect(sheet).toHaveCount(0);
   await expect(page.getByText('Face', { exact: true })).toBeVisible();
+  await expectNoSeriousAxeViolations(page);
 
   await page.getByRole('button', { name: 'Add reference' }).click();
   sheet = page.getByRole('dialog', { name: 'Add reference' });
@@ -289,6 +309,36 @@ test('cast member lifecycle: create, add and manage references, then delete @cro
   await expect(page).toHaveURL(/\/app\/cast$/u);
   await expect(page.getByRole('heading', { name: 'Cast', level: 1 })).toBeVisible();
   expect(api.members).toHaveLength(0);
+});
+
+test('device label retry reuses the single upload @cross-browser', async ({
+  authenticatedPage: page,
+}) => {
+  const api = await installCastApi(page, { duplicateLabelOnce: 'Face' });
+
+  await page.goto('/app/cast/new');
+  await page.getByLabel('Name').fill('Iris Vale');
+  await page.getByRole('button', { name: 'New cast member' }).click();
+  await expect(page).toHaveURL(/\/app\/cast\/00000000-0000-4000-8000-000000000091$/u);
+  await page.getByRole('button', { name: 'Add reference' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Add reference' });
+  await sheet.getByRole('button', { name: 'Device' }).click();
+  await sheet.getByLabel('Choose an image from your device').setInputFiles({
+    name: 'device-reference.png',
+    mimeType: 'image/png',
+    buffer: png,
+  });
+  await expect(sheet.getByLabel('Reference label')).toHaveValue('Face');
+  await sheet.getByRole('button', { name: 'Add reference' }).click();
+  await expect(
+    sheet.getByText('This member already has a reference with this label.'),
+  ).toBeVisible();
+  await sheet.getByLabel('Reference label').fill('Hair');
+  await sheet.getByRole('button', { name: 'Add reference' }).click();
+  await expect(sheet).toHaveCount(0);
+
+  expect(api.uploads).toBe(1);
+  expect(api.members[0]?.references.map((reference) => reference.label)).toEqual(['Hair']);
 });
 
 test('creating an artist performer links the member and prevents its deletion @cross-browser', async ({

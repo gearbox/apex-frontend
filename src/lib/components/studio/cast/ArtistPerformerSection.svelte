@@ -4,6 +4,7 @@
   import type { components } from '$lib/api/types';
   import { updateArtistMutationOptions } from '$lib/queries/studio';
   import { castMemberQueryOptions } from '$lib/queries/studioCast';
+  import { castCover } from '$lib/studio/cast/castCover';
   import { castMember, castNew } from '$lib/studio/paths';
   import { isCastMemberNotFound, performerLinkError } from '$lib/studio/castErrors';
   import { componentSession } from '$lib/utils/sessionTracker';
@@ -26,6 +27,7 @@
   let message = $state('');
   let pickerButton: HTMLButtonElement | undefined = $state();
   let busy = $derived(updateMutation.isPending);
+  let performerCover = $derived(memberQuery.data ? castCover(memberQuery.data) : null);
   let unavailable = $derived(
     !!artist.performer_cast_member_id && isCastMemberNotFound(memberQuery.error),
   );
@@ -128,9 +130,9 @@
     </div>
   {:else if memberQuery.data}
     <div class="flex flex-wrap items-center gap-3">
-      {#if memberQuery.data.references[0]}
+      {#if performerCover}
         <Media
-          media={memberQuery.data.references[0].media}
+          media={performerCover}
           alt=""
           sizes="3rem"
           class="h-12 w-12 rounded-lg object-cover"

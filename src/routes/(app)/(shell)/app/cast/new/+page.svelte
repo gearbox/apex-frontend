@@ -171,7 +171,7 @@
       {notice}
     </p>{/if}
 
-  {#if createFlow?.state.step === 'link_failed' && linkedMember}
+  {#if (createFlow?.state.step === 'link_failed' || createFlow?.state.step === 'linking') && linkedMember}
     <section class="space-y-4 rounded-2xl border border-border bg-surface p-5 md:p-7">
       <p role="alert" class="text-sm text-danger">
         {performerLinkError(createFlow.state.error) || m.studio_cast_performer_error()}
@@ -180,9 +180,13 @@
         <button
           type="button"
           class="min-h-11 rounded-xl bg-accent px-4 text-sm font-semibold text-bg"
+          disabled={createFlow.state.step === 'linking'}
+          aria-busy={createFlow.state.step === 'linking' ? 'true' : undefined}
           onclick={() => void retryLink()}
         >
-          {m.studio_cast_try_linking_again()}
+          {createFlow.state.step === 'linking'
+            ? m.studio_cast_linking()
+            : m.studio_cast_try_linking_again()}
         </button>
         <a
           href={castMember(linkedMember.id)}

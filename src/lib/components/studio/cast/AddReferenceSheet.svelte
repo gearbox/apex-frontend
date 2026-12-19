@@ -85,9 +85,7 @@
   let errorFields = $state<Partial<Record<'label' | 'asset', string>>>({});
   let labelError = $derived(errorFields.label ?? '');
   let assetError = $derived(errorFields.asset ?? '');
-  let usedSuggestions = $derived(
-    availableReferenceLabels(member.references.map((ref) => ref.label)),
-  );
+  let suggestions = $derived(availableReferenceLabels(member.references.map((ref) => ref.label)));
   let busy = $derived(flow.busy || addMutation.isPending || patchMutation.isPending);
 
   onDestroy(() => revokePreview());
@@ -98,13 +96,19 @@
     objectUrl = null;
   }
 
-  function setDeviceFile(next: File | null): void {
+  function resetAttempt(): void {
+    flow.reset();
     revokePreview();
-    file = next;
-    if (next) objectUrl = URL.createObjectURL(next);
-    if (next) selectedAsset = null;
+    file = null;
+    selectedAsset = null;
     errorMessage = '';
     errorFields = {};
+  }
+
+  function setDeviceFile(next: File | null): void {
+    resetAttempt();
+    file = next;
+    if (next) objectUrl = URL.createObjectURL(next);
     if (mode.kind === 'add' && next) step = 'label';
   }
 
@@ -114,11 +118,9 @@
 
   function chooseLibrary(item: LibraryAssetItem): void {
     if (busy) return;
-    errorMessage = '';
-    errorFields = {};
+    resetAttempt();
     selectedAsset = { assetRef: item.asset_ref, item };
     if (mode.kind === 'add') {
-      setDeviceFile(null);
       step = 'label';
     } else {
       void replaceExisting(item.asset_ref);
@@ -166,14 +168,14 @@
     errorMessage = '';
     errorFields = {};
     const currentMode: ReferenceFlowMode = { kind: 'add', label: normalizedLabel };
+    const currentSource = file
+      ? { kind: 'device' as const, file }
+      : selectedAsset
+        ? { kind: 'library' as const, assetRef: selectedAsset.assetRef }
+        : null;
+    if (!currentSource) return;
     const sessionSnapshot = session.capture();
-    if (file) {
-      await flow.submitDevice(file, currentMode);
-      if (flow.state.error && sessionSnapshot.active) applyError(flow.state.error);
-      return;
-    }
-    if (!selectedAsset) return;
-    await flow.attachExisting(selectedAsset.assetRef, currentMode);
+    await flow.submit(currentSource, currentMode);
     if (flow.state.error && sessionSnapshot.active) applyError(flow.state.error);
   }
 
@@ -183,19 +185,24 @@
     input.value = '';
     if (!selected || busy) return;
     setDeviceFile(selected);
-    errorMessage = '';
     if (mode.kind === 'replace') {
-      await flow.submitDevice(selected, { kind: 'replace', referenceId: mode.reference.id });
+      await flow.submit(
+        { kind: 'device', file: selected },
+        { kind: 'replace', referenceId: mode.reference.id },
+      );
       if (flow.state.error && session.capture().active) applyError(flow.state.error);
     }
   }
 
-  function retryAttach(): void {
-    if (busy) return;
+  function retryReplace(): void {
+    if (busy || mode.kind !== 'replace' || !file) return;
     errorMessage = '';
-    void flow.retryAttach().then(() => {
-      if (flow.state.error && session.capture().active) applyError(flow.state.error);
-    });
+    errorFields = {};
+    void flow
+      .submit({ kind: 'device', file }, { kind: 'replace', referenceId: mode.reference.id })
+      .then(() => {
+        if (flow.state.error && session.capture().active) applyError(flow.state.error);
+      });
   }
 </script>
 
@@ -206,6 +213,12 @@
   onclose={close}
 >
   <div class="space-y-4">
+    {#snippet sheetErrors()}
+      {#if assetError}<p id="cast-reference-asset-error" role="alert" class="text-sm text-danger">
+          {assetError}
+        </p>{/if}
+      {#if errorMessage}<p role="alert" class="text-sm text-danger">{errorMessage}</p>{/if}
+    {/snippet}
     <header class="flex items-start justify-between gap-4">
       <div>
         <h2 class="font-display text-xl font-semibold text-text">
@@ -260,9 +273,9 @@
           >
             {labelError}
           </p>{/if}
-        {#if usedSuggestions.length}
+        {#if suggestions.length}
           <div class="mt-3 flex flex-wrap gap-2" aria-label={m.studio_cast_label_suggestions()}>
-            {#each usedSuggestions as suggestion (suggestion)}
+            {#each suggestions as suggestion (suggestion)}
               <button
                 type="button"
                 class="min-h-11 rounded-full border border-border px-3 text-xs text-text-muted"
@@ -273,20 +286,12 @@
           </div>
         {/if}
       </div>
-      {#if assetError}<p role="alert" class="text-sm text-danger">{assetError}</p>{/if}
-      {#if assetError}<p role="alert" class="text-sm text-danger">{assetError}</p>{/if}
-      {#if errorMessage}<p role="alert" class="text-sm text-danger">{errorMessage}</p>{/if}
-      {#if flow.state.step === 'attach_failed'}
+      {@render sheetErrors()}
+      {#if flow.state.step === 'attach_failed' && flow.state.lastSource === 'device'}
         <div
           class="space-y-2 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm text-text"
         >
-          <p>{m.studio_cast_upload_kept()}</p>
-          <button
-            type="button"
-            class="min-h-11 font-semibold text-accent"
-            disabled={busy}
-            onclick={retryAttach}>{m.studio_cast_try_again()}</button
-          >
+          <p>{m.studio_cast_upload_kept_add()}</p>
         </div>
       {/if}
       <div
@@ -298,7 +303,7 @@
           disabled={busy}
           onclick={() => {
             step = 'choose';
-            errorMessage = '';
+            resetAttempt();
           }}>{m.common_back()}</button
         >
         <button
@@ -372,18 +377,18 @@
           />
         </label>
       {/if}
-      {#if errorMessage}<p role="alert" class="text-sm text-danger">{errorMessage}</p>{/if}
-      {#if flow.state.step === 'attach_failed'}
+      {@render sheetErrors()}
+      {#if flow.state.step === 'attach_failed' && flow.state.lastSource === 'device'}
         <div
           class="space-y-2 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm text-text"
         >
-          {#if mode.kind === 'add'}<p>{m.studio_cast_upload_kept()}</p>{/if}
-          <button
-            type="button"
-            class="min-h-11 font-semibold text-accent"
-            disabled={busy}
-            onclick={retryAttach}>{m.studio_cast_try_again()}</button
-          >
+          <p>{m.studio_cast_upload_kept()}</p>
+          {#if mode.kind === 'replace'}<button
+              type="button"
+              class="min-h-11 font-semibold text-accent"
+              disabled={busy}
+              onclick={retryReplace}>{m.studio_cast_try_again()}</button
+            >{/if}
         </div>
       {/if}
       <div class="border-t border-border pt-3 pb-[env(safe-area-inset-bottom)]">

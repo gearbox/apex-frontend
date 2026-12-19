@@ -9,7 +9,7 @@
     footer,
   }: {
     items: LibraryAssetItem[];
-    action: import('svelte').Snippet<[LibraryAssetItem]>;
+    action: Snippet<[LibraryAssetItem]>;
     footer?: Snippet;
   } = $props();
 </script>

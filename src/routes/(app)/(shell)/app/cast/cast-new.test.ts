@@ -128,4 +128,52 @@ describe('cast create route', () => {
     await waitFor(() => expect(linkBody).toEqual({ performer_cast_member_id: member.id }));
     await waitFor(() => expect(goto).toHaveBeenCalledWith(`/app/cast/${member.id}`));
   });
+
+  it('keeps the link-failed panel while retrying', async () => {
+    const artistId = '00000000-0000-4000-8000-000000000084';
+    const artist = makeArtist({ id: artistId, name: 'Mira Vale' });
+    const member = makeCastMember({
+      id: '00000000-0000-4000-8000-000000000085',
+      name: 'Mira Vale',
+    });
+    let linkRequests = 0;
+    let releaseLink!: (response: Response) => void;
+    const retryResponse = new Promise<Response>((resolve) => {
+      releaseLink = resolve;
+    });
+    server.use(
+      http.get(`${BASE}/v1/studio/artists/${artistId}`, () => HttpResponse.json(artist)),
+      http.post(`${BASE}/v1/studio/cast`, () => HttpResponse.json(member, { status: 201 })),
+      http.patch(`${BASE}/v1/studio/artists/${artistId}`, () => {
+        linkRequests += 1;
+        if (linkRequests === 1)
+          return HttpResponse.json(
+            { error: 'temporarily_unavailable', message: 'offline', status_code: 503 },
+            { status: 503 },
+          );
+        return retryResponse;
+      }),
+    );
+    state.setUrl(new URL(`http://localhost/app/cast/new?performer_for=${artistId}`));
+    mount();
+    await screen.findByText(m.studio_cast_performer_hint());
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_cast_new_member() }));
+    await screen.findByRole('button', { name: m.studio_cast_try_linking_again() });
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_cast_try_linking_again() }));
+
+    const linking = await screen.findByRole('button', { name: m.studio_cast_linking() });
+    expect((linking as HTMLButtonElement).disabled).toBe(true);
+    expect(linking.getAttribute('aria-busy')).toBe('true');
+    expect(screen.getByRole('link', { name: m.studio_cast_open_member() })).toBeTruthy();
+    expect(screen.queryByLabelText(m.studio_cast_name_label())).toBeNull();
+
+    releaseLink(
+      new Response(JSON.stringify({ ...artist, performer_cast_member_id: member.id }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    await waitFor(() => expect(goto).toHaveBeenCalledWith(`/app/cast/${member.id}`));
+    expect(linkRequests).toBe(2);
+  });
 });

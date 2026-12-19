@@ -53,7 +53,7 @@ describe('ArtistPerformerSection', () => {
     client.clear();
   });
 
-  it('offers unlink when the linked member no longer exists', async () => {
+  it('unlink patches null', async () => {
     const artist = makeArtist({
       id: 'artist-cast-missing',
       performer_cast_member_id: 'missing-cast',

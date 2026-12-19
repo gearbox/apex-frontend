@@ -28,7 +28,11 @@
     castMemberSaveError,
     castReferenceError,
     castReorderError,
+    isCastMemberInUse,
+    isCastReferenceNotFound,
+    isInvalidOrder,
   } from '$lib/studio/castErrors';
+  import { castCover } from '$lib/studio/cast/castCover';
   import { artistMonogram } from '$lib/studio/artists';
   import { artistProfile } from '$lib/studio/paths';
   import { normalizeBlock, normalizeText } from '$lib/studio/normalize';
@@ -208,7 +212,7 @@
         if (message) addToast({ type: 'error', message });
         return;
       }
-      if (message === m.studio_cast_order_changed()) {
+      if (isInvalidOrder(error)) {
         await memberQuery.refetch().catch(() => undefined);
         if (session.active) reorderMessage = message;
       } else {
@@ -232,7 +236,7 @@
         if (mapped) addToast({ type: 'error', message: mapped });
         return;
       }
-      if (mapped === m.studio_cast_reference_removed()) {
+      if (isCastReferenceNotFound(error)) {
         addToast({ type: 'info', message: mapped });
         removeReference = null;
       } else {
@@ -258,21 +262,20 @@
       await goto(ROUTES.cast);
     } catch (error) {
       const mapped = castDeleteError(error);
+      if (session.active && isCastMemberInUse(error)) {
+        await artistsQuery.refetch().catch(() => undefined);
+      }
       if (!session.active) {
         if (mapped.message) addToast({ type: 'error', message: mapped.message });
         return;
       }
-      deleteBlocked =
-        mapped.blockers !== null ||
-        (error instanceof Error && 'error' in error && error.error === 'cast_member_in_use');
+      deleteBlocked = isCastMemberInUse(error);
       deleteBlockers = mapped.blockers;
       deleteError = mapped.message;
     }
   }
 
-  let cover = $derived(
-    member?.references.find((reference) => reference.position === 0)?.media ?? null,
-  );
+  let cover = $derived(member ? castCover(member) : null);
   let usedLooks = $derived.by(() => {
     const target = removeReference;
     const current = member;
@@ -528,7 +531,7 @@
   >
     <p>{m.studio_cast_reference_stays_in_library()}</p>
     {#if usedLooks > 0}<p class="mt-2">
-        {m.studio_cast_looks_count({ count: String(usedLooks) })}
+        {m.studio_cast_reference_removed_from_looks({ count: String(usedLooks) })}
       </p>{/if}
   </ConfirmDialog>
 {/if}
@@ -539,7 +542,6 @@
     memberId={member.id}
     referenceCount={member.references.length}
     {artists}
-    artistsFailed={artistsQuery.isError}
     blockers={deleteBlockers}
     blocked={deleteBlocked}
     isPending={deleteMutation.isPending}

@@ -140,6 +140,19 @@ export function castReorderError(error: unknown): string {
     : m.studio_cast_reference_error();
 }
 
+export function isInvalidOrder(error: unknown): boolean {
+  return code(error) === 'invalid_order';
+}
+
+export function isCastReferenceNotFound(error: unknown): boolean {
+  return code(error) === 'cast_reference_not_found';
+}
+
+export function isCastMemberInUse(error: unknown): boolean {
+  const apiError = studioError(error);
+  return apiError?.status_code === 409 && apiError.error === 'cast_member_in_use';
+}
+
 export function performerLinkError(error: unknown): string {
   if (error == null || isHandledGlobally(error)) return '';
   return code(error) === 'cast_member_not_found'

@@ -28,7 +28,7 @@ describe('DeleteCastMemberDialog', () => {
     );
   });
 
-  it('uses the blocker count if the artists query failed', () => {
+  it('falls back to the count when no listed artist matches', () => {
     render(DeleteCastMemberDialog, {
       props: {
         name: 'Mira',
@@ -36,7 +36,7 @@ describe('DeleteCastMemberDialog', () => {
         referenceCount: 0,
         blocked: true,
         blockers: 3,
-        artistsFailed: true,
+        artists: [makeArtist({ id: 'artist-other', performer_cast_member_id: 'cast-other' })],
         onconfirm: vi.fn(),
         oncancel: vi.fn(),
       },
