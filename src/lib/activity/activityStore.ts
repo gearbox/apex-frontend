@@ -1,7 +1,7 @@
 type ActivityRunKind = 'plan' | 'lyrics' | 'revise_lyrics';
 type ActivityRunStatus = 'succeeded' | 'failed' | 'cancelled';
 
-export interface ActivityRunEntry {
+interface ActivityRunEntry {
   id: string;
   kind: 'studio_run';
   at: string;
@@ -15,7 +15,7 @@ export interface ActivityRunEntry {
   trackTitle: string;
 }
 
-export interface ActivitySunoGenerationEntry {
+interface ActivitySunoGenerationEntry {
   id: string;
   kind: 'suno_generation';
   at: string;

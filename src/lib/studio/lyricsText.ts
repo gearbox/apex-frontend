@@ -10,7 +10,7 @@ import {
 } from './normalize';
 import { STUDIO_LIMITS } from './limits';
 import type { LyricLine } from './songDraft';
-export type LyricRowCode =
+type LyricRowCode =
   | 'reserved_characters'
   | 'looks_like_header'
   | 'delivery_without_line'

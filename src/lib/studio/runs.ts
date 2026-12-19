@@ -21,18 +21,18 @@ export interface CommonRunForm {
   memoryIds: string[];
   autoFill: boolean;
 }
-export interface PlanRunForm extends CommonRunForm {
+interface PlanRunForm extends CommonRunForm {
   brief: string;
   language: string;
 }
-export interface LyricsRunForm extends CommonRunForm {
+interface LyricsRunForm extends CommonRunForm {
   brief: string;
   language: string;
   minSyllables: string;
   maxSyllables: string;
   avoidWords: string[];
 }
-export interface ReviseRunForm extends CommonRunForm {
+interface ReviseRunForm extends CommonRunForm {
   instruction: string;
   minSyllables: string;
   maxSyllables: string;

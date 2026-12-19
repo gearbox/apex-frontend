@@ -10,7 +10,7 @@ type ModelInfo = components['schemas']['ModelInfo'];
 type PricingRuleResponse = components['schemas']['PricingRuleResponse'];
 type VideoResolution = components['schemas']['VideoResolution'];
 
-export type ModelModePricing =
+type ModelModePricing =
   | {
       readonly kind: 'flat';
       readonly mode: GenerationMode;

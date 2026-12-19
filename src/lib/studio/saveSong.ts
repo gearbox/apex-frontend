@@ -3,8 +3,8 @@ import type { components } from '$lib/api/types';
 import type { BuiltSong, LyricsDocument, Pair, PlanDocument } from './songDraft';
 import { sameLyrics, samePlan } from './songDraft';
 
-export type PlanVersionCreate = components['schemas']['PlanVersionCreate'];
-export type LyricsVersionCreate = components['schemas']['LyricsVersionCreate'];
+type PlanVersionCreate = components['schemas']['PlanVersionCreate'];
+type LyricsVersionCreate = components['schemas']['LyricsVersionCreate'];
 
 export interface SongSaveApi {
   fetchServerPair(): Promise<Pair>;

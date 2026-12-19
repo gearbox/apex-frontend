@@ -3,7 +3,7 @@ import type { components } from '$lib/api/types';
 export const ARTWORK_MIN_EDGE = 800;
 export const ARTWORK_OUTPUT_MAX_EDGE = 3000;
 export const SOUNDCLOUD_MAX_BYTES = 2_000_000;
-export const ARTWORK_CONTENT_TYPES = ['image/jpeg', 'image/png'] as const;
+const ARTWORK_CONTENT_TYPES = ['image/jpeg', 'image/png'] as const;
 
 export type ArtworkFit = 'ok' | 'needs_crop' | 'too_small' | 'unknown';
 export type ArtworkIneligibleReason =

@@ -40,7 +40,7 @@ export type ReleaseForm = {
 };
 
 export type ReleaseField = keyof ReleaseForm | 'form';
-export type ReleaseIssueCode =
+type ReleaseIssueCode =
   | 'required'
   | 'label_required'
   | 'label_too_long'

@@ -48,7 +48,7 @@ export function importOutcome(result: SunoImportResult): ImportOutcome {
   return { kind: 'lyrics', lyrics: requiredVersionNumber(result.lyrics_version, 'lyrics') };
 }
 
-export type ImportOptionsChoice =
+type ImportOptionsChoice =
   | { mode: 'keep' }
   | { mode: 'set'; value: SunoOptions; maxMode: boolean; songTitle: string | null }
   | { mode: 'clear' };

@@ -35,7 +35,6 @@ import type { OAuthSignupInfo } from '$lib/api/oauth';
 
 // Re-export so existing callers (login/register pages) don't need to change their imports
 export { AuthError };
-export type { AuthFailureReason };
 
 /* ─── Types matching backend responses ─── */
 interface AuthResponse {
