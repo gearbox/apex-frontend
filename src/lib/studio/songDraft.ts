@@ -14,7 +14,7 @@ export type SectionKind = components['schemas']['StudioSectionKind'];
 export type Pair = { plan: string | null; lyrics: string | null };
 export type DocumentPair = { plan: PlanDocument | null; lyrics: LyricsDocument | null };
 
-export interface StyleSpec {
+interface StyleSpec {
   tags: string[];
   avoid: string[];
 }

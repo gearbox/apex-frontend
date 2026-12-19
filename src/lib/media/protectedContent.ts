@@ -1,7 +1,7 @@
 import { BUILD_PRODUCT_ID } from '$lib/product/build';
 import { API_BASE_URL } from '$lib/utils/constants';
 
-export type ProtectedContentSource = 'output' | 'upload';
+type ProtectedContentSource = 'output' | 'upload';
 
 declare const protectedContentBrand: unique symbol;
 

@@ -4,7 +4,7 @@ import { NavDestinationId as D, type NavDestinationId } from '$lib/navigation/de
 import type { ProductId } from './ids';
 import type { Capability } from './capabilities';
 
-export type MobileTabSlot =
+type MobileTabSlot =
   | { readonly kind: 'destination'; readonly id: NavDestinationId }
   | { readonly kind: 'library' }
   | { readonly kind: 'more' };

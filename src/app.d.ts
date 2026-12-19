@@ -10,7 +10,7 @@ declare namespace App {
 
 // vite-plugin-pwa virtual modules — declared inline because vite-plugin-pwa is
 // only a transitive dependency (via @vite-pwa/sveltekit) and isn't hoisted by pnpm,
-// so `/// <reference types="vite-plugin-pwa/..." />` can't resolve.
+// so a triple-slash types reference to its subpaths can't resolve.
 declare module 'virtual:pwa-info' {
   export interface PwaInfo {
     webManifest: {

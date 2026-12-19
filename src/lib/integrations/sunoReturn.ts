@@ -1,4 +1,4 @@
-export type SunoLinkErrorCode =
+type SunoLinkErrorCode =
   | 'access_denied'
   | 'suno_scope_denied'
   | 'invalid_state'
