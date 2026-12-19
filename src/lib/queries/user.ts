@@ -1,12 +1,15 @@
+import { type QueryClient } from '@tanstack/svelte-query';
 import {
   fetchUserStats,
   changePassword,
   logoutAllDevices,
   deleteAccount,
   resendVerificationEmail,
+  updateUserLocaleProfile,
   type ChangePasswordRequest,
 } from '$lib/api/user';
 import { forgotPassword } from '$lib/api/auth';
+import type { Locale } from '$lib/stores/locale';
 
 export const userKeys = {
   all: ['user'] as const,
@@ -47,5 +50,12 @@ export function logoutAllMutationOptions() {
 export function deleteAccountMutationOptions() {
   return {
     mutationFn: () => deleteAccount(),
+  };
+}
+
+export function updateLocaleMutationOptions(queryClient: QueryClient) {
+  return {
+    mutationFn: (locale: Locale) => updateUserLocaleProfile(locale),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: userKeys.all }),
   };
 }

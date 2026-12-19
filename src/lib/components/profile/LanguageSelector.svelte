@@ -2,12 +2,10 @@
   import { locale, SUPPORTED_LOCALES, type Locale } from '$lib/stores/locale';
   import * as m from '$paraglide/messages';
   import { useQueryClient, createMutation } from '@tanstack/svelte-query';
-  import apiClient from '$lib/api/client';
-  import type { components } from '$lib/api/types';
-
-  type UserResponse = components['schemas']['UserProfileResponse'];
+  import { updateLocaleMutationOptions } from '$lib/queries/user';
 
   const queryClient = useQueryClient();
+  const localeMutationOptions = updateLocaleMutationOptions(queryClient);
 
   const LOCALE_LABELS: Record<Locale, () => string> = {
     en: () => m.profile_language_en(),
@@ -16,16 +14,10 @@
   };
 
   const updateLocale = createMutation(() => ({
-    mutationFn: async (newLocale: Locale): Promise<UserResponse> => {
-      const { data, error } = await apiClient.PATCH('/v1/users/me', {
-        body: { locale: newLocale },
-      });
-      if (error) throw error;
-      return data as UserResponse;
-    },
-    onSuccess: (data) => {
+    ...localeMutationOptions,
+    onSuccess: async (data) => {
       if (data.locale) locale.hydrate(data.locale);
-      queryClient.invalidateQueries({ queryKey: ['user'] });
+      await localeMutationOptions.onSuccess();
     },
   }));
 
