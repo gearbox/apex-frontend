@@ -13,6 +13,9 @@ export const studioTrackEdit = (projectId: string, trackId: string) =>
 export const studioTrackHistory = (projectId: string, trackId: string) =>
   `${studioTrack(projectId, trackId)}/history`;
 export const artistProfile = (id: string) => `${ROUTES.artists}/${encodeURIComponent(id)}/profile`;
+export const castMember = (id: string) => `${ROUTES.cast}/${encodeURIComponent(id)}`;
+export const castNew = (performerFor?: string) =>
+  `${ROUTES.cast}/new${performerFor ? `?performer_for=${encodeURIComponent(performerFor)}` : ''}`;
 export const artistInterview = (id: string) =>
   `${ROUTES.artists}/${encodeURIComponent(id)}/interview`;
 export const artistInterviewNew = (id: string) => `${artistInterview(id)}/new`;

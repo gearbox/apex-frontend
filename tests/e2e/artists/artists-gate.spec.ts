@@ -80,7 +80,10 @@ test.describe('Artists capability gate', () => {
       await expect(page.getByText('Artists are coming soon.')).toHaveCount(0);
       if (testInfo.project.name.startsWith('mobile'))
         await page.getByRole('button', { name: 'More' }).click();
-      await expect(page.getByRole('link', { name: 'Artists' })).toBeVisible();
+      const navigation = testInfo.project.name.startsWith('mobile')
+        ? page.getByLabel('More')
+        : page.getByLabel('Main navigation');
+      await expect(navigation.getByRole('link', { name: 'Artists' })).toBeVisible();
     },
   );
 

@@ -11,6 +11,7 @@
   import TagListInput from '$lib/components/shared/TagListInput.svelte';
   import ConfirmDeleteModal from '$lib/components/shared/ConfirmDeleteModal.svelte';
   import ArtistSunoVoiceSection from '$lib/components/studio/ArtistSunoVoiceSection.svelte';
+  import ArtistPerformerSection from '$lib/components/studio/cast/ArtistPerformerSection.svelte';
   import Spinner from '$lib/components/ui/Spinner.svelte';
   import { addToast } from '$lib/stores/toasts';
   import {
@@ -358,6 +359,10 @@
 
     {#key artistQuery.data.id}
       <ArtistSunoVoiceSection artist={artistQuery.data} />
+    {/key}
+
+    {#key artistQuery.data.id}
+      <ArtistPerformerSection artist={artistQuery.data} />
     {/key}
 
     <section class="rounded-2xl border border-danger/30 bg-surface p-5 md:p-7">
