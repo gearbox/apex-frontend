@@ -5,3 +5,7 @@ strictDepBuilds: true
 allowBuilds:
   esbuild: false
   msw: false
+
+overrides:
+  # In range of openapi-typescript 7.13 (^1.34.6); 1.34.25 moves js-yaml to 4.3.x.
+  '@redocly/openapi-core': ^1.34.25
