@@ -19,7 +19,7 @@ describe('product profile resolution', () => {
     expect(resolve('acme', 'vex').id).toBe('vex');
     expect(error).toHaveBeenCalledOnce();
     expect(error).toHaveBeenCalledWith('product.profile.unknown', { product: 'acme' });
-  });
+  }, 10_000); // Module reset and dynamic import exceed the 5 s default under coverage.
   it('reports a build mismatch once and ignores matches and unknown IDs', async () => {
     vi.resetModules();
     const { checkBuildProduct } = await import('./profile');
@@ -34,7 +34,7 @@ describe('product profile resolution', () => {
       build: BUILD_PRODUCT_ID,
       runtime: other,
     });
-  });
+  }, 10_000); // Module reset and dynamic import exceed the 5 s default under coverage.
   it('follows runtime product info and defaults to the build', () => {
     productInfo.set(null);
     expect(get(productProfile).id).toBe(BUILD_PRODUCT_ID);

@@ -371,7 +371,7 @@ describe('song editor page', () => {
       plan_version_id: 'plan-v1',
       lyrics_version_id: 'lyrics-v1',
     });
-  });
+  }, 15_000); // Multi-step version creation exceeds the 5 s default under coverage.
 
   it('hides instrumental lyrics without discarding their text', async () => {
     setupStudio();
@@ -1024,7 +1024,7 @@ describe('editor resilience and concurrency', () => {
     await restoreWhenReady();
     expect(lyricsFields()[0]!.value).toBe('Words of t2');
     expect(stored('t1')?.draft.sections[0]!.lyrics).toBe('Words of t1');
-  });
+  }, 15_000); // Route remount and draft restoration exceed the 5 s default under coverage.
 
   it('a track refetch error keeps the editor and the draft', async () => {
     const { client } = await openServerSong();
