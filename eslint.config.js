@@ -41,6 +41,31 @@ export default ts.config(
     },
   },
   {
+    files: ['src/lib/components/**/*.svelte', 'src/lib/components/**/*.ts'],
+    ignores: ['src/**/*.test.ts', 'src/**/*.test.svelte'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '$lib/api/client',
+              importNames: ['default'],
+              message:
+                'Components do not call the openapi-fetch client. Add an option factory in src/lib/queries/ (AGENTS.md, Architecture & state).',
+            },
+          ],
+          patterns: [
+            {
+              group: ['**/testing/**'],
+              message: 'Testing support modules must only be imported by test files.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['src/**/*.ts', 'src/**/*.svelte'],
     ignores: ['src/lib/product/**', 'src/**/*.test.ts', 'src/mocks/**'],
     rules: {
@@ -73,6 +98,7 @@ export default ts.config(
       'node_modules/',
       'playwright-report/',
       'test-results/',
+      'coverage/',
       'src/paraglide/',
     ],
   },

@@ -35,5 +35,16 @@ export default defineConfig({
         url: 'http://localhost',
       },
     },
+    coverage: {
+      provider: 'v8',
+      include: ['src/lib/api/auth.ts', 'src/lib/api/client.ts', 'src/lib/stores/auth.ts'],
+      reporter: ['text'],
+      thresholds: {
+        // Floors measured on Node 24 at c6839d8. Raise them with new tests; never lower them.
+        'src/lib/api/auth.ts': { statements: 86, branches: 76, functions: 84, lines: 91 },
+        'src/lib/api/client.ts': { statements: 96, branches: 90, functions: 100, lines: 98 },
+        'src/lib/stores/auth.ts': { statements: 94, branches: 71, functions: 100, lines: 96 },
+      },
+    },
   },
 });

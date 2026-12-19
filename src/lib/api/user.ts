@@ -89,6 +89,14 @@ export async function verifyAge(dateOfBirth: string): Promise<UserProfile> {
   return data;
 }
 
+/** Persist a locale selection and return the updated user profile. */
+export async function updateUserLocaleProfile(locale: Locale): Promise<UserProfileResponse> {
+  const { data, error } = await apiClient.PATCH('/v1/users/me', { body: { locale } });
+  if (error || !data) throwApiError(error, 'Failed to update profile locale');
+  if ('error' in data) throwApiError(data, 'Failed to update profile locale');
+  return data;
+}
+
 /**
  * Best-effort locale sync to backend.
  * Requires a valid access token already stored in the auth store.

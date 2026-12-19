@@ -1,3 +1,4 @@
+<!-- Public sensitive-data consent is versioned and reachable through “Read” links; it is not in navigation. -->
 <script lang="ts">
   import { page } from '$app/state';
   import LegalDocumentView from '$lib/components/legal/LegalDocumentView.svelte';
