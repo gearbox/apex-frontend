@@ -1,0 +1,42 @@
+# Cast
+
+Scope: `src/lib/queries/studioCast.ts`, `src/lib/studio/cast/`, `src/lib/components/studio/cast/`, the cast routes, and `docs/contracts/studio-contract.md` §14 Cast.
+
+A cast member is a person or character with optional appearance and description text. Its labelled
+references point to images in the Library and hold those assets against retention and deletion.
+Removing a reference or deleting a member releases its holds. Every hold-changing write calls
+`invalidateLibraryAssetMetadata` so the Library's held state stays current.
+
+References can be attached from the Library or from a device. Device files upload first and then
+attach; when attach fails, retry sends only the attach request with the uploaded asset reference.
+The sheet stays inert while uploading or attaching. Reference positions are dense and owned by the
+server; reorder builds its full permutation from the cached member when the request runs.
+
+Writes to one member share its mutation scope. Successful responses merge into the member cache,
+then the member and cast list reconcile after the last queued write settles. The performer link is an
+immediate patch containing only `performer_cast_member_id` in the artist scope. Creating a performer
+for an artist creates the member and then links it; a retry after link failure patches only the
+artist. Deletion is refused while an artist names the member, and the client never unlinks it
+automatically.
+
+The artwork and reference sheets share `LibraryImageSource` for image-only library paging. Its next
+page failure waits for an explicit Retry tap; it does not restart the request by itself.
+
+## Tests that guard this
+
+- `src/lib/navigation/destinations.test.ts`
+- `src/lib/studio/cast/referenceLabels.test.ts`
+- `src/lib/studio/cast/referenceFlow.test.ts`
+- `src/lib/studio/cast/createPerformerFlow.test.ts`
+- `src/lib/studio/castErrors.test.ts`
+- `src/lib/queries/studioCast.test.ts`
+- `src/mocks/handlers/studio-cast.test.ts`
+- `src/lib/components/studio/cast/ArtistsCastSwitch.test.ts`
+- `src/lib/components/studio/cast/CastMemberForm.test.ts`
+- `src/lib/components/studio/cast/AddReferenceSheet.test.ts`
+- `src/lib/components/studio/cast/ArtistPerformerSection.test.ts`
+- `src/lib/components/studio/cast/DeleteCastMemberDialog.test.ts`
+- `src/routes/(app)/(shell)/app/cast/cast-index.test.ts`
+- `src/routes/(app)/(shell)/app/cast/cast-new.test.ts`
+- `src/routes/(app)/(shell)/app/cast/[id]/cast-member-page.test.ts`
+- `tests/e2e/cast/cast.spec.ts`
