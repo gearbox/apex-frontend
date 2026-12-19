@@ -33,6 +33,20 @@ const read = (rel: string): string => readFileSync(join(ROOT, rel), 'utf8');
 const bytes = (rel: string): number => statSync(join(ROOT, rel)).size;
 const posix = (path: string): string => path.split(sep).join('/');
 
+function codeMapSection(): string {
+  const text = read(ROOT_DOC);
+  const start = text.indexOf('\n## Code map\n');
+  expect(start, 'AGENTS.md has a "## Code map" section').toBeGreaterThan(-1);
+  const end = text.indexOf('\n## ', start + 1);
+  return text.slice(start, end === -1 ? undefined : end);
+}
+
+const childDirs = (rel: string): string[] =>
+  readdirSync(join(ROOT, rel), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+
 function findNamed(name: string, top: string): string[] {
   const found: string[] = [];
   const walk = (dir: string): void => {
@@ -85,6 +99,14 @@ function matchesAnyFile(pattern: string): boolean {
 }
 
 describe('agent docs', () => {
+  it('names every src/lib directory and top-level route entry in the code map', () => {
+    const named = new Set(
+      [...codeMapSection().matchAll(/`([^`]+)`/g)].flatMap((match) => match[1].split('/')),
+    );
+    const expected = [...childDirs('src/lib'), ...childDirs('src/routes')];
+    expect(expected.filter((dir) => !named.has(dir))).toEqual([]);
+  });
+
   it('keeps the root doc within its budget', () => {
     const size = bytes(ROOT_DOC);
     expect(size, `${ROOT_DOC} is ${size} B: move area rules to a feature doc`).toBeLessThanOrEqual(

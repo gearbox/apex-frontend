@@ -10,9 +10,13 @@ source. The picker stays available until the model-advertised source limit is re
 resolve a capable model before writing the draft; ResultsPanel's **Use as I2I input** action uses the
 current model and stays on the Create page.
 
-Build a submit payload from the visible values before the first `await` and record that snapshot;
-`U1` governs snapshot and save-state claims. Reused page or form state follows `U2` and `U3`, a
-background failure with visible data follows `U4`, and responsive views share drafts under `U5`.
+Submit and save state follow `U1`–`U5`.
+
+## Layout
+
+On mobile, Create uses a single column with a sticky bottom bar for Generate and the cost preview.
+On desktop, a 400 px control panel sits left of the results. The "Choose from library" picker is a
+bottom sheet below 768 px and a centered modal at 768 px and above.
 
 ## Media picker
 

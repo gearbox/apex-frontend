@@ -87,7 +87,9 @@ start, pause/resume, additive deployment attach/remove, and stop with a non-dest
 - `src/lib/queries/sessions.test.ts`
 - `src/lib/queries/operations.test.ts`
 - `src/lib/components/sessions/OperationProgress.fallback.test.ts`
+- `src/lib/components/sessions/SessionCard.test.ts` (failed attach)
 - `src/lib/services/eventStream.test.ts`
+- `tests/e2e/create/card-state-machine.spec.ts` (stale or unreachable session on Create)
 - `tests/e2e/sessions/gpu-session-lifecycle.spec.ts`
 - `tests/e2e/sessions/sessions-mobile.spec.ts`
 

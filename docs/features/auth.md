@@ -20,6 +20,9 @@ are redeemed once; signup details are kept in `sessionStorage` under
 `apex:oauth:pending-signup` while the user reads legal documents. Opaque codes and tickets are never
 logged or put in URLs after dispatch.
 
+Both token-producing OAuth endpoints reuse `completeFreshAuth()` in `src/lib/api/auth.ts`; this keeps
+auth transitions, profiles, app-state reset and credentialed requests identical to password login.
+
 ## Sensitive values
 
 Access and refresh tokens, OAuth codes and tickets, and user-provided credentials are never logged.

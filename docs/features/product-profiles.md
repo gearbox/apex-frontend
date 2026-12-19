@@ -13,8 +13,10 @@ Labels are functions so they reflect the current locale. The Library mobile slot
 compound control; role- and legal-dependent entries remain in shell components.
 
 To vary behavior by product, add a typed field to `ProductProfile` and set it for every profile.
-ESLint blocks product ID comparisons and switch cases outside `src/lib/product/`. Theme defaults are
-applied in memory and never overwrite a stored user choice.
+ESLint blocks product ID comparisons and switch cases outside `src/lib/product/` (tests and
+`src/mocks/` are exempt). Theme defaults are applied in memory and never overwrite a stored user
+choice. User-facing copy names the product from the profile; 'Apex' appears only in admin strings
+(`admin_*` keys).
 
 Destinations can declare a runtime capability requirement in `NAV_DESTINATIONS`. The shared
 navigation resolver removes those destinations until the capability probe reports `available`,

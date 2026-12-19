@@ -15,8 +15,8 @@
 
 ## Code map
 
-- `src/lib/`: `api`, `queries`, `stores`, `services`, `components/<area>`, `studio`, `media`, `library`, `product`, `navigation`, `integrations`, `legal`, `i18n`, `themes`, `utils`, `pwa`.
-- `src/routes/`: `(auth)`, `(legal)`, `(connect)`, `(app)/(shell)` for standard pages, `(app)/(workspace)` for full-height Studio and interview workspaces.
+- `src/lib/`: `actions`, `activity`, `api`, `content`, `queries`, `stores`, `services`, `components/<area>`, `studio`, `media`, `library`, `product`, `navigation`, `integrations`, `legal`, `i18n`, `themes`, `utils`, `pwa`.
+- `src/routes/`: `(auth)`, `(legal)`, `(connect)`, `(app)/(shell)` for standard pages, `(app)/(workspace)` for full-height Studio and interview workspaces, plus `billing` and `offline`.
 - `src/mocks/`: MSW handlers, factories and fixtures; `tests/e2e/`: Playwright specs and fixtures.
 - `messages/`: Paraglide catalogs; `docs/features/`: area rules; `docs/contracts/`: frontend/backend contracts.
 
@@ -24,7 +24,7 @@ Find a file with Glob/grep; the directory tells you its layer.
 
 ## Architecture & state
 
-Server reads and cache writes go through option factories in `src/lib/queries/`. Components may import error types and guards from `$lib/api/*` and call one-shot action wrappers (upload, OAuth start, legal accept, admin actions); components never construct requests with the `openapi-fetch` client. Use runes for local/page state and legacy stores for app-wide state.
+Server reads and cache writes go through option factories in `src/lib/queries/`. Components may import error types and guards from `$lib/api/*` and call one-shot action wrappers (upload, OAuth start, legal accept, admin actions); components do not call the `openapi-fetch` client (ESLint `no-restricted-imports`). The only `openapi-fetch` instance is `src/lib/api/client.ts`; never create another. Use runes for local/page state and legacy stores for app-wide state.
 
 With TanStack Svelte Query v6, pass an accessor to `createQuery` and `createMutation` (for example, `createQuery(() => options)`). Read query and mutation result fields directly, without `$`. Use `untrack(() => value)` when taking stable snapshots of props in modals or components.
 
@@ -50,6 +50,7 @@ Use these in implementation and review; feature prompts may cite them by number.
 - **Paging:** use cursors (`has_more`, `next_cursor`); there is no total.
 - **Idempotency:** mutation endpoints that take an idempotency key get `generateIdempotencyKey()`.
 - **Layout:** mobile first; `md:` (768 px) is desktop.
+- **Browsers:** `docs/contracts/browser-support.md` is the support floor; features add no exceptions.
 
 ## Conventions & style
 
@@ -64,12 +65,15 @@ Use these in implementation and review; feature prompts may cite them by number.
 - New API interaction: add an MSW handler and a Vitest success and likely-failure test. Unhandled MSW requests fail the test; do not allow real network requests.
 - New store: test exported functions, initial state, transitions and persistence. New utility: test all branches.
 - Vitest picks up `src/**/*.test.ts`; E2E specs live in `tests/e2e/<feature>/` and run against the production build with `pnpm preview`.
+- PRs that reduce coverage or break existing tests must not be merged. Critical E2E journeys are login, auth guard, token refresh, generate and library.
 - Coverage floors for the auth modules are enforced in `vitest.config.ts` (`pnpm test:coverage`, part of `verify` and CI); raise them with tests, never lower them.
 
 ## Commands & gate
 
 - `pnpm verify` runs the local quality, coverage, unit and build gate; `pnpm test:unit` is coverage-free; `pnpm test:e2e:chromium`, `pnpm test:e2e:mobile`, `pnpm test:pwa` run browser checks.
 - `pnpm build:vex` / `pnpm build:synthara` build products; `pnpm gen:api` regenerates API types after updating `src/lib/api/schema.json` (then run `pnpm check`).
+- Refresh `src/lib/api/schema.json` from a running backend's `/docs/openapi.json`, then run `pnpm gen:api` and `pnpm check`.
+- `docs/BACKEND_API_REFERENCE.md` is the stable reference for the API surface, enums and auth model.
 - API base URL: `VITE_API_BASE_URL`, default `http://localhost:8000` in `src/lib/utils/constants.ts`. Deployment and Node/pnpm versions: `docs/cloudflare-pages-build.md` and `.node-version`.
 
 ## Read before changing an area
