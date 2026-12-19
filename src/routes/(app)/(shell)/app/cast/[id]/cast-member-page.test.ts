@@ -1,0 +1,139 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { QueryClient } from '@tanstack/svelte-query';
+import { http, HttpResponse } from 'msw';
+import { server } from '../../../../../../mocks/server';
+import { MOCK_BASE_URL as BASE } from '../../../../../../mocks/config';
+import { makeCastMember, makeCastReference } from '../../../../../../mocks/factories/studio';
+import QueryHarness from '../../../../../../tests/QueryHarness.svelte';
+import type { Component } from 'svelte';
+import * as m from '$paraglide/messages';
+import CastMemberPage from '../../../../../../lib/components/studio/cast/CastMemberPage.svelte';
+
+const routeState = vi.hoisted(() => ({
+  page: { params: { id: 'cast-a' }, url: new URL('http://localhost/app/cast/cast-a') },
+  listeners: [] as Array<(value: { params: { id: string }; url: URL }) => void>,
+  setPage(id: string) {
+    this.page = { params: { id }, url: new URL(`http://localhost/app/cast/${id}`) };
+    for (const listener of this.listeners) listener(this.page);
+  },
+}));
+vi.mock('$app/stores', () => ({
+  page: {
+    subscribe: (run: (value: typeof routeState.page) => void) => {
+      routeState.listeners.push(run);
+      run(routeState.page);
+      return () => {
+        routeState.listeners = routeState.listeners.filter((listener) => listener !== run);
+      };
+    },
+  },
+}));
+
+import RoutePage from './+page.svelte';
+
+afterEach(() => {
+  cleanup();
+  server.resetHandlers();
+});
+beforeEach(() => routeState.setPage('cast-a'));
+
+function mount(component: Component<object>, componentProps: object = {}) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  render(QueryHarness, { props: { component, componentProps, client } });
+  return client;
+}
+
+describe('cast member page', () => {
+  it('shows a specific not-found state for unknown members', async () => {
+    server.use(
+      http.get(`${BASE}/v1/studio/cast/unknown`, () =>
+        HttpResponse.json(
+          { error: 'cast_member_not_found', message: 'missing', status_code: 404 },
+          { status: 404 },
+        ),
+      ),
+    );
+    mount(CastMemberPage as Component<object>, { id: 'unknown' });
+    await screen.findByRole('heading', { name: m.studio_cast_not_found() });
+    expect(screen.queryByText(m.studio_cast_load_error())).toBeNull();
+  });
+
+  it('patches only fields changed against the cached member', async () => {
+    const member = makeCastMember({
+      id: 'cast-edit',
+      name: 'Mira',
+      appearance: 'Tall',
+      description: 'Original',
+    });
+    let patch: unknown;
+    server.use(
+      http.get(`${BASE}/v1/studio/cast/cast-edit`, () => HttpResponse.json(member)),
+      http.patch(`${BASE}/v1/studio/cast/cast-edit`, async ({ request }) => {
+        patch = await request.json();
+        return HttpResponse.json({ ...member, appearance: 'Silver hair' });
+      }),
+    );
+    mount(CastMemberPage as Component<object>, { id: member.id });
+    await screen.findByRole('heading', { name: 'Mira' });
+    await fireEvent.click(screen.getByRole('button', { name: m.common_edit() }));
+    await fireEvent.input(screen.getByLabelText(m.studio_cast_appearance_label()), {
+      target: { value: 'Silver hair' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: m.common_save() }));
+    await waitFor(() => expect(patch).toEqual({ appearance: 'Silver hair' }));
+    await waitFor(() => expect(screen.queryByText(m.studio_cast_saved_earlier())).toBeNull());
+  });
+
+  it('keeps the member page content after an invalid reorder response', async () => {
+    const member = makeCastMember({
+      id: 'cast-order',
+      name: 'Mira',
+      references: [
+        makeCastReference({ id: 'ref-cover', position: 0, label: 'Face' }),
+        makeCastReference({ id: 'ref-second', position: 1, label: 'Profile' }),
+      ],
+    });
+    server.use(
+      http.get(`${BASE}/v1/studio/cast/cast-order`, () => HttpResponse.json(member)),
+      http.put(`${BASE}/v1/studio/cast/cast-order/references/order`, () =>
+        HttpResponse.json(
+          { error: 'invalid_order', message: 'order changed', status_code: 422 },
+          { status: 422 },
+        ),
+      ),
+    );
+    mount(CastMemberPage as Component<object>, { id: member.id });
+    await screen.findByText('Profile');
+    await fireEvent.click(
+      screen.getByRole('button', { name: m.studio_cast_reference_actions({ label: 'Profile' }) }),
+    );
+    await fireEvent.click(
+      await screen.findByRole('menuitem', { name: m.studio_cast_reference_move_earlier() }),
+    );
+    await screen.findByText(m.studio_cast_order_changed());
+    expect(screen.getByText('Face')).toBeTruthy();
+    expect(screen.getByText('Profile')).toBeTruthy();
+  });
+
+  it('remounts when the route member id changes', async () => {
+    const memberA = makeCastMember({ id: 'cast-a', name: 'Member A' });
+    const memberB = makeCastMember({ id: 'cast-b', name: 'Member B' });
+    server.use(
+      http.get(`${BASE}/v1/studio/cast/cast-a`, () => HttpResponse.json(memberA)),
+      http.get(`${BASE}/v1/studio/cast/cast-b`, () => HttpResponse.json(memberB)),
+    );
+    mount(RoutePage as Component<object>);
+    await screen.findByRole('heading', { name: 'Member A' });
+    await fireEvent.click(screen.getByRole('button', { name: m.common_edit() }));
+    await fireEvent.input(screen.getByLabelText(m.studio_cast_name_label()), {
+      target: { value: 'A draft' },
+    });
+    routeState.setPage('cast-b');
+    await screen.findByRole('heading', { name: 'Member B' });
+    expect(screen.queryByText('A draft')).toBeNull();
+    expect(screen.getByText('Member B')).toBeTruthy();
+  });
+});

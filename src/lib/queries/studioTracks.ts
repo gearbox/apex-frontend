@@ -12,6 +12,8 @@ export const studioMutationKeys = {
   trackDocuments: (trackId: string) => ['studio', 'mutation', 'track-documents', trackId] as const,
   trackAudio: (trackId: string) => ['studio', 'mutation', 'track-audio', trackId] as const,
   trackReleases: (trackId: string) => ['studio', 'mutation', 'track-releases', trackId] as const,
+  castList: () => ['studio', 'mutation', 'cast-list'] as const,
+  castMember: (id: string) => ['studio', 'mutation', 'cast-member', id] as const,
 };
 
 /** Re-sort the current list by order, keeping unmentioned tracks at the end. */

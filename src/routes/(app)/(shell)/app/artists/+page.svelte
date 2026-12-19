@@ -6,6 +6,7 @@
   import { artistMonogram } from '$lib/studio/artists';
   import { STUDIO_LIMITS } from '$lib/studio/limits';
   import Spinner from '$lib/components/ui/Spinner.svelte';
+  import ArtistsCastSwitch from '$lib/components/studio/cast/ArtistsCastSwitch.svelte';
   import * as m from '$paraglide/messages';
 
   const artistsQuery = createQuery(artistsQueryOptions);
@@ -31,6 +32,8 @@
     </div>
   {/if}
   {#if artistsQuery.isPending}
+    <h1 class="sr-only">{m.artists_title()}</h1>
+    <ArtistsCastSwitch />
     <div class="flex min-h-64 items-center justify-center" role="status" aria-live="polite">
       <Spinner size="2xl" label={m.common_loading()} />
     </div>
@@ -40,6 +43,7 @@
       role="alert"
     >
       <h1 class="font-display text-2xl font-semibold text-text">{m.artists_load_error_title()}</h1>
+      <div class="mt-4 flex justify-center"><ArtistsCastSwitch /></div>
       <p class="mt-2 text-sm text-text-muted">{m.artists_load_error()}</p>
       <button
         type="button"
@@ -61,6 +65,7 @@
       <h1 class="font-display text-3xl font-semibold tracking-tight text-text md:text-4xl">
         {m.artists_empty_title()}
       </h1>
+      <div class="mt-4"><ArtistsCastSwitch /></div>
       <p class="mt-3 max-w-md text-sm leading-6 text-text-muted">{m.artists_empty_description()}</p>
       <a
         href={`${ROUTES.artists}/new`}
@@ -79,6 +84,7 @@
         <h1 class="font-display text-3xl font-semibold tracking-tight text-text md:text-4xl">
           {m.artists_title()}
         </h1>
+        <div class="mt-4"><ArtistsCastSwitch /></div>
         <p class="mt-2 text-sm text-text-muted">{m.artists_index_description()}</p>
       </div>
       {#if artists.length < STUDIO_LIMITS.artistsPerUser}

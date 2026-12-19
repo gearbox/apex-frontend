@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { QueryClient } from '@tanstack/svelte-query';
 import { http, HttpResponse } from 'msw';
@@ -11,6 +11,22 @@ import { studioKeys } from '$lib/queries/studio';
 import QueryHarness from '../../../../../tests/QueryHarness.svelte';
 import type { Component } from 'svelte';
 import Page from './+page.svelte';
+
+const routePage = vi.hoisted(() => ({
+  value: { url: new URL('http://localhost/app/artists') },
+  listeners: [] as Array<(value: { url: URL }) => void>,
+}));
+vi.mock('$app/stores', () => ({
+  page: {
+    subscribe: (run: (value: typeof routePage.value) => void) => {
+      routePage.listeners.push(run);
+      run(routePage.value);
+      return () => {
+        routePage.listeners = routePage.listeners.filter((listener) => listener !== run);
+      };
+    },
+  },
+}));
 
 beforeEach(() => {
   setAuth(
@@ -41,6 +57,7 @@ describe('artists index', () => {
     render(QueryHarness, {
       props: { component: Page as Component<object>, componentProps: {}, client },
     });
+    expect(await screen.findByRole('navigation', { name: 'Artists and cast' })).toBeTruthy();
     const card = await screen.findByRole('heading', { name: 'Mira Vale' });
     server.use(http.get(`${BASE}/v1/studio/artists`, () => HttpResponse.error()));
     await client.invalidateQueries({ queryKey: studioKeys.artists() });

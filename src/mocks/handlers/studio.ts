@@ -38,6 +38,12 @@ import {
   setMockLibraryAssetHeld,
   setMockLibraryAssetHolders,
 } from '../fixtures/libraryAssets';
+import {
+  getMockCastMember,
+  resetMockCastStore,
+  setMockCastMemberPerformer,
+  setMockCastPerformer,
+} from '../fixtures/studioCast';
 
 type ArtistCreate = components['schemas']['ArtistCreate'];
 type ArtistPatch = components['schemas']['ArtistPatch'];
@@ -207,6 +213,7 @@ export function removeStudioMockProject(projectId: string): void {
 
 export function resetStudioMockStore(): void {
   for (const ref of lastArtworkRefs) setMockLibraryAssetHeld(ref, false);
+  resetMockCastStore();
   artists = [];
   memories = [];
   nextArtistId = 1;
@@ -1966,6 +1973,8 @@ export const studioHandlers = [
 
   http.post(`${BASE}/v1/studio/artists`, async ({ request }) => {
     const body = (await request.json()) as ArtistCreate;
+    if (body.performer_cast_member_id && !getMockCastMember(body.performer_cast_member_id))
+      return apiError(404, 'cast_member_not_found', 'Cast member not found.');
     if (artists.length >= 50) {
       return apiError(409, 'artist_limit_reached', 'The artist limit has been reached.');
     }
@@ -1975,7 +1984,7 @@ export const studioHandlers = [
     const now = new Date().toISOString();
     const artist = makeArtist({
       ...body,
-      id: `artist_mock_${String(nextArtistId++).padStart(3, '0')}`,
+      id: `00000000-0000-4000-8002-${String(nextArtistId++).padStart(12, '0')}`,
       name: body.name,
       persona: body.persona ?? null,
       voice_notes: body.voice_notes ?? null,
@@ -1987,6 +1996,7 @@ export const studioHandlers = [
       updated_at: now,
     });
     artists.push(artist);
+    setMockCastMemberPerformer(artist);
     return HttpResponse.json(artist, { status: 201 });
   }),
 
@@ -2001,6 +2011,8 @@ export const studioHandlers = [
     const index = artists.findIndex((item) => item.id === params.artist_id);
     if (index < 0) return apiError(404, 'artist_not_found', 'Artist not found.');
     const patch = (await request.json()) as ArtistPatch;
+    if (patch.performer_cast_member_id && !getMockCastMember(patch.performer_cast_member_id))
+      return apiError(404, 'cast_member_not_found', 'Cast member not found.');
     if (
       patch.suno_voice_id !== undefined &&
       patch.suno_voice_id !== null &&
@@ -2019,12 +2031,14 @@ export const studioHandlers = [
       return apiError(409, 'artist_name_conflict', 'An artist with this name already exists.');
     }
     artists[index] = { ...artists[index], ...patch, updated_at: new Date().toISOString() };
+    setMockCastMemberPerformer(artists[index]);
     return HttpResponse.json(artists[index]);
   }),
 
   http.delete(`${BASE}/v1/studio/artists/:artist_id`, ({ params }) => {
     const index = artists.findIndex((item) => item.id === params.artist_id);
     if (index < 0) return apiError(404, 'artist_not_found', 'Artist not found.');
+    setMockCastPerformer(String(params.artist_id), null);
     artists.splice(index, 1);
     memories = memories.filter((memory) => memory.artist_id !== params.artist_id);
     return new HttpResponse(null, { status: 204 });
