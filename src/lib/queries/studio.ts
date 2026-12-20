@@ -114,6 +114,14 @@ export function updateArtistMutationOptions(qc: QueryClient, artistId: string) {
     },
   };
 }
+/** Runs an artist PATCH through the mutation cache, bound to `artistId` (scope and cache effects included). */
+export function runArtistUpdate(
+  qc: QueryClient,
+  artistId: string,
+  patch: ArtistPatch,
+): Promise<Artist> {
+  return qc.getMutationCache().build(qc, updateArtistMutationOptions(qc, artistId)).execute(patch);
+}
 export function deleteArtistMutationOptions(qc: QueryClient) {
   return {
     mutationFn: async (id: string) => {

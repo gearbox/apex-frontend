@@ -12,6 +12,7 @@ import {
   deleteArtistMutationOptions,
   deleteMemoryMutationOptions,
   memoriesInfiniteQueryOptions,
+  runArtistUpdate,
   studioScopes,
   studioKeys,
   updateArtistMutationOptions,
@@ -23,6 +24,28 @@ import { makeChat, makeChatMessage } from '../../mocks/factories/chat';
 afterEach(() => vi.restoreAllMocks());
 
 describe('studio query options', () => {
+  it('runs an artist update through the mutation cache with the requested artist id', async () => {
+    const qc = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const artist = makeArtist({ id: 'artist_bound_update', name: 'Bound artist' });
+    let requestPath = '';
+    let requestBody: unknown;
+    server.use(
+      http.patch(`${BASE}/v1/studio/artists/:artist_id`, async ({ params, request }) => {
+        requestPath = String(params.artist_id);
+        requestBody = await request.json();
+        return HttpResponse.json(artist);
+      }),
+    );
+
+    const updated = await runArtistUpdate(qc, artist.id, { performer_cast_member_id: null });
+
+    expect(requestPath).toBe(artist.id);
+    expect(requestBody).toEqual({ performer_cast_member_id: null });
+    expect(updated).toEqual(artist);
+    expect(qc.getQueryData(studioKeys.artist(artist.id))).toEqual(artist);
+    qc.clear();
+  });
+
   it('creates and paginates artists and memories through the studio mocks', async () => {
     const artists = await artistsQueryOptions().queryFn();
     expect(artists.items).toEqual([]);

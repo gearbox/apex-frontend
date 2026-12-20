@@ -11,7 +11,7 @@ interface CreatePerformerOptions {
   session: SessionTracker;
   mutations: {
     create: (body: CastMemberCreate) => Promise<CastMember>;
-    link: (castMemberId: string) => Promise<unknown>;
+    link: (artistId: string, castMemberId: string) => Promise<unknown>;
   };
   onDone?: (member: CastMember) => void;
   onLateDone?: (member: CastMember) => void;
@@ -32,7 +32,7 @@ export function createPerformerFlow(options: CreatePerformerOptions) {
   async function link(member: CastMember, session: { active: boolean }): Promise<void> {
     state.step = 'linking';
     try {
-      await options.mutations.link(member.id);
+      await options.mutations.link(artistId, member.id);
       state.step = 'done';
       state.error = null;
       if (session.active) options.onDone?.(member);

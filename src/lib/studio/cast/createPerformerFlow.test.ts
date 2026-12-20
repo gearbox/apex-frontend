@@ -58,8 +58,27 @@ describe('create performer flow', () => {
     await flow.retryLink();
     expect(create).toHaveBeenCalledOnce();
     expect(link).toHaveBeenCalledTimes(2);
-    expect(link).toHaveBeenLastCalledWith(member.id);
+    expect(link).toHaveBeenLastCalledWith('artist-a', member.id);
     expect(flow.state.step).toBe('done');
+  });
+
+  it('links the captured artist on the first try and retry', async () => {
+    const artistId = 'artist-captured';
+    const member = makeCastMember({ id: 'member-captured' });
+    const link = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(undefined);
+    const flow = createPerformerFlow({
+      artistId,
+      session: createSessionTracker(),
+      mutations: { create: vi.fn(async () => member), link },
+    });
+
+    await flow.submit({ name: member.name, appearance: null, description: null });
+    expect(link).toHaveBeenCalledWith(artistId, member.id);
+    await flow.retryLink();
+    expect(link).toHaveBeenNthCalledWith(2, artistId, member.id);
   });
 
   it.each(['success', 'failure'] as const)('left page: toast only (%s)', async (result) => {

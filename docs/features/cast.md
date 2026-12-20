@@ -22,8 +22,8 @@ Writes to one member share its mutation scope. Successful responses merge into t
 then the member and cast list reconcile after the last queued write settles. The performer link is an
 immediate patch containing only `performer_cast_member_id` in the artist scope. Creating a performer
 for an artist creates the member and then links it; a retry after link failure patches only the
-artist. Deletion is refused while an artist names the member, and the client never unlinks it
-automatically.
+artist. Changing `performer_for` starts a fresh create form and draft for the new route context.
+Deletion is refused while an artist names the member, and the client never unlinks it automatically.
 
 The artwork and reference sheets share `LibraryImageSource` for image-only library paging. Its next
 page failure waits for an explicit Retry tap; it does not restart the request by itself.
@@ -40,6 +40,7 @@ page failure waits for an explicit Retry tap; it does not restart the request by
 - `src/mocks/handlers/studio-cast.test.ts`
 - `src/lib/components/studio/cast/ArtistsCastSwitch.test.ts`
 - `src/lib/components/studio/cast/CastMemberForm.test.ts`
+- `src/lib/components/studio/cast/CastNewPage.test.ts`
 - `src/lib/components/studio/cast/AddReferenceSheet.test.ts`
 - `src/lib/components/studio/cast/CastReferenceGrid.test.ts`
 - `src/lib/components/studio/cast/ArtistPerformerSection.test.ts`
