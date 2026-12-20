@@ -225,10 +225,9 @@
         bind:value
         serverFields={fields}
         serverMessage={message}
-        disabled={createCastMutation.isPending ||
-          createFlow?.busy === true ||
-          (performerFor !== '' &&
-            (artistQuery.isPending || (artistQuery.isLoadingError && !artistMissing)))}
+        disabled={performerFor !== '' &&
+          (artistQuery.isPending || (artistQuery.isLoadingError && !artistMissing))}
+        locked={createCastMutation.isPending || createFlow?.busy === true}
         submitLabel={createCastMutation.isPending || createFlow?.busy
           ? m.studio_saving()
           : m.studio_cast_new_member()}

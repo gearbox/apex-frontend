@@ -3,14 +3,20 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient } from '@tanstack/svelte-query';
 import { http, HttpResponse } from 'msw';
 import type { Component } from 'svelte';
-import { makeArtist, makeCastMemberSummary } from '../../../../mocks/factories/studio';
+import {
+  makeArtist,
+  makeCastMember,
+  makeCastMemberSummary,
+} from '../../../../mocks/factories/studio';
 import { server } from '../../../../mocks/server';
 import { MOCK_BASE_URL as BASE } from '../../../../mocks/config';
 import QueryHarness from '../../../../tests/QueryHarness.svelte';
 import * as m from '$paraglide/messages';
+import { setLocale } from '$paraglide/runtime';
 import ArtistPerformerSection from './ArtistPerformerSection.svelte';
 
 afterEach(() => {
+  setLocale('en', { reload: false });
   cleanup();
   server.resetHandlers();
 });
@@ -177,29 +183,45 @@ describe('ArtistPerformerSection', () => {
     client.clear();
   });
 
-  it('picker buttons name their member', async () => {
-    server.use(
-      http.get(`${BASE}/v1/studio/cast`, () =>
-        HttpResponse.json({
-          items: [
-            makeCastMemberSummary({ id: 'cast-p3-a', name: 'Ada' }),
-            makeCastMemberSummary({ id: 'cast-p3-b', name: 'Bo' }),
-          ],
-          limit: 30,
-          has_more: false,
-          next_cursor: null,
+  for (const locale of ['en', 'ru', 'sr'] as const) {
+    it(`picker button names contain their visible text (${locale})`, async () => {
+      setLocale(locale, { reload: false });
+      const currentMember = makeCastMember({ id: 'cast-p4-a', name: 'Ada' });
+      server.use(
+        http.get(`${BASE}/v1/studio/cast`, () =>
+          HttpResponse.json({
+            items: [
+              makeCastMemberSummary({ id: currentMember.id, name: currentMember.name }),
+              makeCastMemberSummary({ id: 'cast-p4-b', name: 'Bo' }),
+            ],
+            limit: 30,
+            has_more: false,
+            next_cursor: null,
+          }),
+        ),
+        http.get(`${BASE}/v1/studio/cast/${currentMember.id}`, () =>
+          HttpResponse.json(currentMember),
+        ),
+      );
+      mount(
+        makeArtist({
+          id: `artist-picker-names-${locale}`,
+          performer_cast_member_id: currentMember.id,
         }),
-      ),
-    );
-    mount(makeArtist({ id: 'artist-picker-names', performer_cast_member_id: null }));
-    await fireEvent.click(screen.getByRole('button', { name: m.studio_cast_choose_member() }));
-    expect(
-      await screen.findByRole('button', {
-        name: m.studio_cast_use_member_as_performer({ name: 'Ada' }),
-      }),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole('button', { name: m.studio_cast_use_member_as_performer({ name: 'Bo' }) }),
-    ).toBeTruthy();
-  });
+      );
+      await fireEvent.click(await screen.findByRole('button', { name: m.studio_cast_change() }));
+
+      const current = await screen.findByRole('button', {
+        name: m.studio_cast_current_performer_named({ name: 'Ada' }),
+      });
+      const selectable = screen.getByRole('button', {
+        name: m.studio_cast_use_member_as_performer({ name: 'Bo' }),
+      });
+      for (const button of [current, selectable]) {
+        const visible = (button.textContent ?? '').trim().toLowerCase();
+        const accessibleName = (button.getAttribute('aria-label') ?? '').toLowerCase();
+        expect(accessibleName.startsWith(visible)).toBe(true);
+      }
+    });
+  }
 });

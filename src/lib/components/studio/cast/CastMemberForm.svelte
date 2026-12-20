@@ -1,3 +1,5 @@
+<!-- disabled blocks submission while leaving fields editable. -->
+<!-- locked makes fields read-only and marks the form busy during submission. -->
 <script lang="ts">
   import { codePointLength } from '$lib/studio/text';
   import { normalizeBlock, normalizeText } from '$lib/studio/normalize';
@@ -22,6 +24,7 @@
     serverFields = {},
     serverMessage = '',
     disabled = false,
+    locked = false,
     submitLabel = m.common_save(),
     onsubmit,
     onnameinput,
@@ -29,7 +32,10 @@
     value: CastMemberFormValue;
     serverFields?: Partial<Record<CastField, string>>;
     serverMessage?: string;
+    /** Blocks only submission; fields remain editable. */
     disabled?: boolean;
+    /** Makes fields read-only and marks the form busy while submission is in flight. */
+    locked?: boolean;
     submitLabel?: string;
     onsubmit: (payload: CastMemberFormPayload) => void | Promise<void>;
     onnameinput?: () => void;
@@ -55,7 +61,7 @@
 
   function submit(event: SubmitEvent): void {
     event.preventDefault();
-    if (disabled || tooLong || !nameValue) return;
+    if (disabled || locked || tooLong || !nameValue) return;
     void onsubmit({
       name: nameValue,
       appearance: appearanceValue || null,
@@ -64,7 +70,7 @@
   }
 </script>
 
-<form class="space-y-5" onsubmit={submit}>
+<form class="space-y-5" aria-busy={locked ? 'true' : undefined} onsubmit={submit}>
   <div>
     <label for="cast-member-name" class="mb-2 block text-sm font-semibold text-text">
       {m.studio_cast_name_label()}
@@ -72,6 +78,7 @@
     <input
       id="cast-member-name"
       bind:value={value.name}
+      readonly={locked}
       required
       aria-invalid={!!serverFields.name ||
         (nameTouched && !nameValue) ||
@@ -107,6 +114,7 @@
     <textarea
       id="cast-member-appearance"
       bind:value={value.appearance}
+      readonly={locked}
       rows="2"
       aria-invalid={!!appearanceError || appearanceLength > STUDIO_LIMITS.castAppearance}
       aria-describedby={describedBy(
@@ -140,6 +148,7 @@
     <textarea
       id="cast-member-description"
       bind:value={value.description}
+      readonly={locked}
       rows="5"
       aria-invalid={!!descriptionError || descriptionLength > STUDIO_LIMITS.castDescription}
       aria-describedby={describedBy(
@@ -175,7 +184,7 @@
   <div class="flex justify-end border-t border-border pt-4">
     <button
       type="submit"
-      disabled={disabled || tooLong || !nameValue}
+      disabled={disabled || locked || tooLong || !nameValue}
       class="min-h-11 rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-bg disabled:opacity-50"
     >
       {submitLabel}

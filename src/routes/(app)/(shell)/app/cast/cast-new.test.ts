@@ -51,6 +51,17 @@ function mount() {
   return client;
 }
 
+function fieldsLocked(): boolean[] {
+  return [
+    m.studio_cast_name_label(),
+    m.studio_cast_appearance_label(),
+    m.studio_cast_description_label(),
+  ].map((label) => {
+    const field = screen.getByLabelText(label) as HTMLInputElement | HTMLTextAreaElement;
+    return field.readOnly || field.disabled;
+  });
+}
+
 describe('cast create route', () => {
   it('artist lookup failure offers retry', async () => {
     const artistId = '00000000-0000-4000-8000-000000000086';
@@ -153,6 +164,112 @@ describe('cast create route', () => {
     );
   });
 
+  it('fields are read-only while creating', async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let posted!: () => void;
+    const seen = new Promise<void>((resolve) => {
+      posted = resolve;
+    });
+    const member = makeCastMember({
+      id: '00000000-0000-4000-8000-000000000493',
+      name: 'Ada',
+    });
+    server.use(
+      http.post(`${BASE}/v1/studio/cast`, async () => {
+        posted();
+        await held;
+        return HttpResponse.json(member, { status: 201 });
+      }),
+    );
+    mount();
+    await fireEvent.input(screen.getByLabelText(m.studio_cast_name_label()), {
+      target: { value: 'Ada' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_cast_new_member() }));
+    await seen;
+    await waitFor(() => expect(fieldsLocked()).toEqual([true, true, true]));
+    release();
+    await waitFor(() => expect(goto).toHaveBeenCalledWith(`/app/cast/${member.id}`));
+  });
+
+  it('fields are read-only while creating for an artist', async () => {
+    const artistId = '00000000-0000-4000-8000-000000000492';
+    const artist = makeArtist({ id: artistId, name: 'Mira' });
+    const member = makeCastMember({
+      id: '00000000-0000-4000-8000-000000000494',
+      name: 'Mira',
+    });
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let posted!: () => void;
+    const seen = new Promise<void>((resolve) => {
+      posted = resolve;
+    });
+    server.use(
+      http.get(`${BASE}/v1/studio/artists/${artistId}`, () => HttpResponse.json(artist)),
+      http.post(`${BASE}/v1/studio/cast`, async () => {
+        posted();
+        await held;
+        return HttpResponse.json(member, { status: 201 });
+      }),
+      http.patch(`${BASE}/v1/studio/artists/${artistId}`, () =>
+        HttpResponse.json({ ...artist, performer_cast_member_id: member.id }),
+      ),
+    );
+    state.setUrl(new URL(`http://localhost/app/cast/new?performer_for=${artistId}`));
+    mount();
+    await screen.findByText(m.studio_cast_performer_hint());
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_cast_new_member() }));
+    await seen;
+    await waitFor(() => expect(fieldsLocked()).toEqual([true, true, true]));
+    release();
+    await waitFor(() => expect(goto).toHaveBeenCalledWith(`/app/cast/${member.id}`));
+  });
+
+  it('fields stay editable while the artist loads', async () => {
+    const artistId = '00000000-0000-4000-8000-000000000491';
+    state.setUrl(new URL(`http://localhost/app/cast/new?performer_for=${artistId}`));
+    server.use(http.get(`${BASE}/v1/studio/artists/${artistId}`, () => new Promise(() => {})));
+    mount();
+    expect(fieldsLocked()).toEqual([false, false, false]);
+  });
+
+  it('a failed create unlocks the fields and keeps the typed values', async () => {
+    server.use(
+      http.post(`${BASE}/v1/studio/cast`, () =>
+        HttpResponse.json(
+          {
+            error: 'document_invalid',
+            message: 'Invalid cast member.',
+            status_code: 422,
+            detail: { issues: [{ path: 'name', code: 'too_long_after_normalization' }] },
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    mount();
+    const name = screen.getByLabelText(m.studio_cast_name_label());
+    const appearance = screen.getByLabelText(m.studio_cast_appearance_label());
+    const description = screen.getByLabelText(m.studio_cast_description_label());
+    await fireEvent.input(name, { target: { value: 'Ada Vale' } });
+    await fireEvent.input(appearance, { target: { value: 'Tall' } });
+    await fireEvent.input(description, { target: { value: 'Remembers every room.' } });
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_cast_new_member() }));
+
+    await screen.findByText(m.studio_issue_too_long());
+    expect(fieldsLocked()).toEqual([false, false, false]);
+    expect((name as HTMLInputElement).value).toBe('Ada Vale');
+    expect((appearance as HTMLTextAreaElement).value).toBe('Tall');
+    expect((description as HTMLTextAreaElement).value).toBe('Remembers every room.');
+    expect(name.getAttribute('aria-describedby')).toContain('cast-member-name-issue-0');
+  });
+
   it('prefills from the artist without replacing typed text, then creates and links', async () => {
     const artistId = '00000000-0000-4000-8000-000000000082';
     const artist = makeArtist({ id: artistId, name: 'Mira Vale' });
@@ -221,6 +338,7 @@ describe('cast create route', () => {
     await screen.findByText(m.studio_cast_performer_hint());
     await fireEvent.click(screen.getByRole('button', { name: m.studio_cast_new_member() }));
     await waitFor(() => expect(patches).toBe(1));
+    expect(fieldsLocked()).toEqual([true, true, true]);
     expect(screen.queryByText(m.studio_cast_performer_error())).toBeNull();
     expect(screen.queryByRole('button', { name: m.studio_cast_linking() })).toBeNull();
     release();

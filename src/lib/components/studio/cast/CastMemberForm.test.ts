@@ -66,4 +66,28 @@ describe('CastMemberForm', () => {
     ).toContain('cast-member-name-issue-0');
     expect(screen.getByText('Limit reached.')).toBeTruthy();
   });
+
+  it('locked makes fields read-only and the form busy', () => {
+    render(CastMemberForm, {
+      props: {
+        value: { name: 'Mira', appearance: 'Tall', description: 'Remembers every room.' },
+        locked: true,
+        onsubmit: vi.fn(),
+      },
+    });
+
+    expect(
+      screen.getByLabelText(m.studio_cast_name_label()).getAttribute('readonly'),
+    ).not.toBeNull();
+    expect(
+      screen.getByLabelText(m.studio_cast_appearance_label()).getAttribute('readonly'),
+    ).not.toBeNull();
+    expect(
+      screen.getByLabelText(m.studio_cast_description_label()).getAttribute('readonly'),
+    ).not.toBeNull();
+    expect(document.querySelector('form')?.getAttribute('aria-busy')).toBe('true');
+    expect(
+      (screen.getByRole('button', { name: m.common_save() }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+  });
 });
