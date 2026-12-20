@@ -69,19 +69,19 @@ function mergeMember(qc: QueryClient, id: string, member: CastMember): void {
   );
 }
 
-/** Refresh shared caches only after the final queued write to this member has settled. */
+/** Library holds change per write; member/list caches refresh once the member's queue drains. */
 export function reconcileCastMember(
   qc: QueryClient,
   id: string,
   { library }: { library: boolean },
 ): void {
+  if (library) invalidateLibraryAssetMetadata(qc);
   const mutationKey = studioMutationKeys.castMember(id);
   if (qc.isMutating({ mutationKey }) > 1) return;
   if (qc.getQueryData<CastMember>(studioKeys.castMember(id)) !== undefined) {
     void qc.invalidateQueries({ queryKey: studioKeys.castMember(id), exact: true });
   }
   void qc.invalidateQueries({ queryKey: studioKeys.cast() });
-  if (library) invalidateLibraryAssetMetadata(qc);
 }
 
 export function castListInfiniteQueryOptions() {

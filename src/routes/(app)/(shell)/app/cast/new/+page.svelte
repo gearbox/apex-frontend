@@ -171,11 +171,11 @@
       {notice}
     </p>{/if}
 
-  {#if (createFlow?.state.step === 'link_failed' || createFlow?.state.step === 'linking') && linkedMember}
+  {#if linkedMember && (createFlow?.state.step === 'link_failed' || (createFlow?.state.step === 'linking' && createFlow.state.retrying))}
     <section class="space-y-4 rounded-2xl border border-border bg-surface p-5 md:p-7">
-      <p role="alert" class="text-sm text-danger">
-        {performerLinkError(createFlow.state.error) || m.studio_cast_performer_error()}
-      </p>
+      {#if createFlow.state.step === 'link_failed'}<p role="alert" class="text-sm text-danger">
+          {performerLinkError(createFlow.state.error) || m.studio_cast_performer_error()}
+        </p>{/if}
       <div class="flex flex-wrap gap-3">
         <button
           type="button"

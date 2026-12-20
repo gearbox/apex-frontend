@@ -13,12 +13,14 @@
     selectedId,
     artistId,
     busy = false,
+    error = '',
     onselect,
     onclose,
   }: {
     selectedId: string | null;
     artistId: string;
     busy?: boolean;
+    error?: string;
     onselect: (member: components['schemas']['CastMemberSummary']) => void;
     onclose: () => void;
   } = $props();
@@ -45,6 +47,7 @@
         onclick={onclose}>{m.common_cancel()}</button
       >
     </header>
+    {#if error}<p role="alert" class="text-sm text-danger">{error}</p>{/if}
     {#if castQuery.isPending}
       <p role="status" class="py-8 text-center text-sm text-text-muted">{m.common_loading()}</p>
     {:else if castQuery.isLoadingError}

@@ -4,6 +4,43 @@ import { createSessionTracker } from '$lib/utils/sessionTracker';
 import { makeCastMember } from '../../../mocks/factories/studio';
 
 describe('create performer flow', () => {
+  it('retrying is set only by retryLink', async () => {
+    const member = makeCastMember({ id: 'member-retry-state' });
+    const firstError = new Error('offline');
+    let failFirst!: (error: Error) => void;
+    let finishRetry!: () => void;
+    let linkCalls = 0;
+    const link = vi.fn(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          linkCalls += 1;
+          if (linkCalls === 1) failFirst = reject;
+          else finishRetry = resolve;
+        }),
+    );
+    const flow = createPerformerFlow({
+      artistId: 'artist-a',
+      session: createSessionTracker(),
+      mutations: { create: vi.fn(async () => member), link },
+    });
+
+    const submitted = flow.submit({ name: member.name, appearance: null, description: null });
+    await vi.waitFor(() => expect(flow.state.step).toBe('linking'));
+    expect(flow.state.retrying).toBe(false);
+    failFirst(firstError);
+    await submitted;
+    expect(flow.state.retrying).toBe(false);
+    expect(flow.state.error).toBe(firstError);
+
+    const retried = flow.retryLink();
+    await vi.waitFor(() => expect(flow.state.retrying).toBe(true));
+    expect(flow.state.error).toBe(firstError);
+    finishRetry();
+    await retried;
+    expect(flow.state.retrying).toBe(false);
+    expect(flow.state.error).toBeNull();
+  });
+
   it('retries only the link after creating the member once', async () => {
     const member = makeCastMember({ id: 'member-a' });
     const create = vi.fn(async () => member);

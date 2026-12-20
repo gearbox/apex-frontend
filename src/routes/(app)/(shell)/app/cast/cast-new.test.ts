@@ -129,6 +129,38 @@ describe('cast create route', () => {
     await waitFor(() => expect(goto).toHaveBeenCalledWith(`/app/cast/${member.id}`));
   });
 
+  it('first link shows no failure panel', async () => {
+    const artistId = '00000000-0000-4000-8000-000000000093';
+    const artist = makeArtist({ id: artistId, name: 'Mira Vale' });
+    const member = makeCastMember({
+      id: '00000000-0000-4000-8000-000000000094',
+      name: 'Mira',
+    });
+    let patches = 0;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get(`${BASE}/v1/studio/artists/${artistId}`, () => HttpResponse.json(artist)),
+      http.post(`${BASE}/v1/studio/cast`, () => HttpResponse.json(member, { status: 201 })),
+      http.patch(`${BASE}/v1/studio/artists/${artistId}`, async () => {
+        patches += 1;
+        await held;
+        return HttpResponse.json({ ...artist, performer_cast_member_id: member.id });
+      }),
+    );
+    state.setUrl(new URL(`http://localhost/app/cast/new?performer_for=${artistId}`));
+    mount();
+    await screen.findByText(m.studio_cast_performer_hint());
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_cast_new_member() }));
+    await waitFor(() => expect(patches).toBe(1));
+    expect(screen.queryByText(m.studio_cast_performer_error())).toBeNull();
+    expect(screen.queryByRole('button', { name: m.studio_cast_linking() })).toBeNull();
+    release();
+    await waitFor(() => expect(goto).toHaveBeenCalledWith(`/app/cast/${member.id}`));
+  });
+
   it('keeps the link-failed panel while retrying', async () => {
     const artistId = '00000000-0000-4000-8000-000000000084';
     const artist = makeArtist({ id: artistId, name: 'Mira Vale' });

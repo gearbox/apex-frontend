@@ -2,7 +2,7 @@
   import { tick } from 'svelte';
   import { createMutation, createQuery, useQueryClient } from '@tanstack/svelte-query';
   import type { components } from '$lib/api/types';
-  import { updateArtistMutationOptions } from '$lib/queries/studio';
+  import { studioKeys, updateArtistMutationOptions } from '$lib/queries/studio';
   import { castMemberQueryOptions } from '$lib/queries/studioCast';
   import { castCover } from '$lib/studio/cast/castCover';
   import { castMember, castNew } from '$lib/studio/paths';
@@ -25,6 +25,7 @@
   }));
   let pickerOpen = $state(false);
   let message = $state('');
+  let pickerError = $state('');
   let pickerButton: HTMLButtonElement | undefined = $state();
   let busy = $derived(updateMutation.isPending);
   let performerCover = $derived(memberQuery.data ? castCover(memberQuery.data) : null);
@@ -32,12 +33,18 @@
     !!artist.performer_cast_member_id && isCastMemberNotFound(memberQuery.error),
   );
 
-  async function savePerformer(id: string | null, closePicker = false): Promise<void> {
+  function clearPickerError(): void {
+    pickerOpen = false;
+    pickerError = '';
+  }
+
+  async function savePerformer(id: string | null, shouldClosePicker = false): Promise<void> {
     if (busy || id === artist.performer_cast_member_id) {
-      if (closePicker && !busy) pickerOpen = false;
+      if (shouldClosePicker && !busy) clearPickerError();
       return;
     }
     message = '';
+    pickerError = '';
     const sessionSnapshot = session.capture();
     try {
       await updateMutation.mutateAsync({ performer_cast_member_id: id });
@@ -48,7 +55,7 @@
         });
         return;
       }
-      pickerOpen = false;
+      clearPickerError();
       await tick();
       pickerButton?.focus();
       addToast({
@@ -61,7 +68,15 @@
         if (errorMessage) addToast({ type: 'error', message: errorMessage });
         return;
       }
-      message = errorMessage;
+      if (isCastMemberNotFound(error)) {
+        void qc.invalidateQueries({ queryKey: studioKeys.cast() });
+      }
+      if (pickerOpen) {
+        pickerError = errorMessage;
+        message = '';
+      } else {
+        message = errorMessage;
+      }
     }
   }
 
@@ -178,7 +193,8 @@
     selectedId={artist.performer_cast_member_id}
     artistId={artist.id}
     {busy}
+    error={pickerError}
     onselect={selectMember}
-    onclose={() => (pickerOpen = false)}
+    onclose={clearPickerError}
   />
 {/if}

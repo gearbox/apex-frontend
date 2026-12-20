@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pnpm exec:*)",
+      "Bash(rtk ls *)",
+      "Bash(rtk grep *)",
+      "Bash(rtk find *)",
+      "Bash(pnpm gen:api)",
+      "Bash(rtk git *)",
+      "Bash(python3 -c ' *)",
+      "Bash(cp /Users/mtayrov/projects/ai/apex-frontend/src/lib/api/types.ts /tmp/types_before.ts)",
+      "Bash(rtk diff *)",
+      "Bash(rtk read *)"
+    ]
+  }
+}

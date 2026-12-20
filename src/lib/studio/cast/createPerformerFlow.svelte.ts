@@ -22,11 +22,12 @@ interface CreatePerformerOptions {
 /** Creates the cast member once, then links the artist; retries never repeat creation. */
 export function createPerformerFlow(options: CreatePerformerOptions) {
   const artistId = options.artistId;
-  const state = $state<{ step: CreatePerformerStep; member: CastMember | null; error: unknown }>({
-    step: 'idle',
-    member: null,
-    error: null,
-  });
+  const state = $state<{
+    step: CreatePerformerStep;
+    member: CastMember | null;
+    error: unknown;
+    retrying: boolean;
+  }>({ step: 'idle', member: null, error: null, retrying: false });
 
   async function link(member: CastMember, session: { active: boolean }): Promise<void> {
     state.step = 'linking';
@@ -45,6 +46,8 @@ export function createPerformerFlow(options: CreatePerformerOptions) {
         state.step = 'link_failed';
         options.onLateError?.(error);
       }
+    } finally {
+      state.retrying = false;
     }
   }
 
@@ -55,6 +58,7 @@ export function createPerformerFlow(options: CreatePerformerOptions) {
     state.step = 'creating';
     state.error = null;
     state.member = null;
+    state.retrying = false;
     try {
       const member = await options.mutations.create(snapshot);
       state.member = member;
@@ -70,7 +74,7 @@ export function createPerformerFlow(options: CreatePerformerOptions) {
   async function retryLink(): Promise<void> {
     if (state.step !== 'link_failed' || !state.member) return;
     const session = options.session.capture();
-    state.error = null;
+    state.retrying = true;
     await link(state.member, session);
   }
 

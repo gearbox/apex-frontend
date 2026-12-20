@@ -4,8 +4,9 @@ Scope: `src/lib/queries/studioCast.ts`, `src/lib/studio/cast/`, `src/lib/compone
 
 A cast member is a person or character with optional appearance and description text. Its labelled
 references point to images in the Library and hold those assets against retention and deletion.
-Removing a reference or deleting a member releases its holds. Every hold-changing write calls
-`invalidateLibraryAssetMetadata` so the Library's held state stays current.
+Removing a reference or deleting a member releases its holds. Every successful hold-changing write
+invalidates Library asset metadata so the Library's held state stays current, even while another
+write for the member is queued.
 
 References can be attached from the Library or from a device. Device files upload first and then
 attach; after an attach failure, another submit with that same file reuses its upload and uses the

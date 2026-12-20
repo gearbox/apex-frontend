@@ -1,17 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/svelte-query';
 import { http, HttpResponse } from 'msw';
 import { server } from '../../mocks/server';
 import { MOCK_BASE_URL as BASE } from '../../mocks/config';
 import {
+  addCastReferenceMutationOptions,
   applyReferenceRemoved,
   castListInfiniteQueryOptions,
+  patchCastMemberMutationOptions,
   reconcileCastMember,
   reorderedIds,
   reorderCastReferenceMutationOptions,
 } from './studioCast';
 import { studioKeys, studioScopes } from './studio';
 import { studioMutationKeys } from './studioTracks';
+import { libraryKeys } from './library';
 import { makeCastLook, makeCastMember, makeCastReference } from '../../mocks/factories/studio';
 
 describe('cast query helpers', () => {
@@ -63,6 +66,103 @@ describe('cast query helpers', () => {
     await Promise.resolve();
     expect(client.getQueryState(studioKeys.castMember(member.id))?.isInvalidated).toBe(true);
     expect(client.getQueryState(studioKeys.cast())?.isInvalidated).toBe(true);
+    client.clear();
+  });
+
+  it('library refresh survives a queued member edit', async () => {
+    const queuedMember = makeCastMember({ id: 'cast-library-queued', references: [] });
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    client.setQueryData(studioKeys.castMember(queuedMember.id), queuedMember);
+    let releaseAdd!: () => void;
+    const addHeld = new Promise<void>((resolve) => {
+      releaseAdd = resolve;
+    });
+    let addSeen!: () => void;
+    const seen = new Promise<void>((resolve) => {
+      addSeen = resolve;
+    });
+    server.use(
+      http.post(`${BASE}/v1/studio/cast/${queuedMember.id}/references`, async () => {
+        addSeen();
+        await addHeld;
+        return HttpResponse.json(makeCastReference({ id: 'library-held-ref', position: 0 }), {
+          status: 201,
+        });
+      }),
+      http.patch(`${BASE}/v1/studio/cast/${queuedMember.id}`, () =>
+        HttpResponse.json({ ...queuedMember, name: 'Renamed' }),
+      ),
+    );
+    const spy = vi.spyOn(client, 'invalidateQueries');
+    const cache = client.getMutationCache();
+    const add = cache.build(client, addCastReferenceMutationOptions(client, queuedMember.id));
+    const patch = cache.build(client, patchCastMemberMutationOptions(client, queuedMember.id));
+    const addRun = add.execute({ label: 'Face', asset: 'upload:held' });
+    const patchRun = patch.execute({ name: 'Renamed' });
+    await seen;
+    releaseAdd();
+    await Promise.all([addRun, patchRun]);
+    expect(
+      spy.mock.calls.some(
+        ([filters]) => JSON.stringify(filters?.queryKey) === JSON.stringify(libraryKeys.lists()),
+      ),
+    ).toBe(true);
+    expect(
+      spy.mock.calls.filter(
+        ([filters]) =>
+          JSON.stringify(filters?.queryKey) ===
+          JSON.stringify(studioKeys.castMember(queuedMember.id)),
+      ),
+    ).toHaveLength(1);
+    expect(
+      spy.mock.calls.filter(
+        ([filters]) => JSON.stringify(filters?.queryKey) === JSON.stringify(studioKeys.cast()),
+      ),
+    ).toHaveLength(1);
+    client.clear();
+  });
+
+  it('failed hold write does not refresh the library', async () => {
+    const queuedMember = makeCastMember({ id: 'cast-library-failed', references: [] });
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    client.setQueryData(studioKeys.castMember(queuedMember.id), queuedMember);
+    let releaseAdd!: () => void;
+    const addHeld = new Promise<void>((resolve) => {
+      releaseAdd = resolve;
+    });
+    let addSeen!: () => void;
+    const seen = new Promise<void>((resolve) => {
+      addSeen = resolve;
+    });
+    server.use(
+      http.post(`${BASE}/v1/studio/cast/${queuedMember.id}/references`, async () => {
+        addSeen();
+        await addHeld;
+        return HttpResponse.json(
+          { error: 'asset_not_eligible', message: 'invalid asset', status_code: 409 },
+          { status: 409 },
+        );
+      }),
+      http.patch(`${BASE}/v1/studio/cast/${queuedMember.id}`, () =>
+        HttpResponse.json({ ...queuedMember, name: 'Renamed' }),
+      ),
+    );
+    const spy = vi.spyOn(client, 'invalidateQueries');
+    const cache = client.getMutationCache();
+    const add = cache.build(client, addCastReferenceMutationOptions(client, queuedMember.id));
+    const patch = cache.build(client, patchCastMemberMutationOptions(client, queuedMember.id));
+    const addRun = add.execute({ label: 'Face', asset: 'invalid:asset' });
+    const patchRun = patch.execute({ name: 'Renamed' });
+    await seen;
+    releaseAdd();
+    const results = await Promise.allSettled([addRun, patchRun]);
+    expect(results[0]?.status).toBe('rejected');
+    expect(results[1]?.status).toBe('fulfilled');
+    expect(
+      spy.mock.calls.some(
+        ([filters]) => JSON.stringify(filters?.queryKey) === JSON.stringify(libraryKeys.lists()),
+      ),
+    ).toBe(false);
     client.clear();
   });
 

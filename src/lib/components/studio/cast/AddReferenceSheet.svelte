@@ -17,6 +17,7 @@
   import {
     createReferenceFlow,
     type ReferenceFlowMode,
+    type ReferenceSource,
   } from '$lib/studio/cast/referenceFlow.svelte';
   import { componentSession } from '$lib/utils/sessionTracker';
   import { uploadMedia } from '$lib/api/upload';
@@ -168,10 +169,10 @@
     errorMessage = '';
     errorFields = {};
     const currentMode: ReferenceFlowMode = { kind: 'add', label: normalizedLabel };
-    const currentSource = file
-      ? { kind: 'device' as const, file }
+    const currentSource: ReferenceSource | null = file
+      ? { kind: 'device', file }
       : selectedAsset
-        ? { kind: 'library' as const, assetRef: selectedAsset.assetRef }
+        ? { kind: 'library', assetRef: selectedAsset.assetRef }
         : null;
     if (!currentSource) return;
     const sessionSnapshot = session.capture();
@@ -186,10 +187,8 @@
     if (!selected || busy) return;
     setDeviceFile(selected);
     if (mode.kind === 'replace') {
-      await flow.submit(
-        { kind: 'device', file: selected },
-        { kind: 'replace', referenceId: mode.reference.id },
-      );
+      const source: ReferenceSource = { kind: 'device', file: selected };
+      await flow.submit(source, { kind: 'replace', referenceId: mode.reference.id });
       if (flow.state.error && session.capture().active) applyError(flow.state.error);
     }
   }
@@ -198,11 +197,10 @@
     if (busy || mode.kind !== 'replace' || !file) return;
     errorMessage = '';
     errorFields = {};
-    void flow
-      .submit({ kind: 'device', file }, { kind: 'replace', referenceId: mode.reference.id })
-      .then(() => {
-        if (flow.state.error && session.capture().active) applyError(flow.state.error);
-      });
+    const source: ReferenceSource = { kind: 'device', file };
+    void flow.submit(source, { kind: 'replace', referenceId: mode.reference.id }).then(() => {
+      if (flow.state.error && session.capture().active) applyError(flow.state.error);
+    });
   }
 </script>
 
