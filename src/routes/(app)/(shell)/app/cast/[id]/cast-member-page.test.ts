@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { QueryClient } from '@tanstack/svelte-query';
+import { get } from 'svelte/store';
 import { http, HttpResponse } from 'msw';
 import { server } from '../../../../../../mocks/server';
 import { MOCK_BASE_URL as BASE } from '../../../../../../mocks/config';
@@ -12,7 +13,13 @@ import {
 import QueryHarness from '../../../../../../tests/QueryHarness.svelte';
 import type { Component } from 'svelte';
 import * as m from '$paraglide/messages';
+import { studioKeys } from '$lib/queries/studio';
+import { clearToasts, toasts } from '$lib/stores/toasts';
+import { ROUTES } from '$lib/utils/routes';
 import CastMemberPage from '../../../../../../lib/components/studio/cast/CastMemberPage.svelte';
+
+const navigation = vi.hoisted(() => ({ goto: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto: navigation.goto }));
 
 const routeState = vi.hoisted(() => ({
   page: { params: { id: 'cast-a' }, url: new URL('http://localhost/app/cast/cast-a') },
@@ -39,8 +46,13 @@ import RoutePage from './+page.svelte';
 afterEach(() => {
   cleanup();
   server.resetHandlers();
+  clearToasts();
 });
-beforeEach(() => routeState.setPage('cast-a'));
+beforeEach(() => {
+  routeState.setPage('cast-a');
+  navigation.goto.mockReset();
+  clearToasts();
+});
 
 function mount(component: Component<object>, componentProps: object = {}) {
   const client = new QueryClient({
@@ -51,6 +63,186 @@ function mount(component: Component<object>, componentProps: object = {}) {
 }
 
 describe('cast member page', () => {
+  it('a 404 on refetch keeps the editor and the draft', async () => {
+    const member = makeCastMember({ id: 'cast-gone-1', name: 'Ada' });
+    let deleted = false;
+    const gone = () =>
+      HttpResponse.json(
+        { error: 'cast_member_not_found', message: 'missing', status_code: 404 },
+        { status: 404 },
+      );
+    server.use(
+      http.get(`${BASE}/v1/studio/cast/${member.id}`, () =>
+        deleted ? gone() : HttpResponse.json(member),
+      ),
+    );
+    const client = mount(CastMemberPage as Component<object>, { id: member.id });
+    await screen.findByRole('heading', { name: member.name });
+    await fireEvent.click(screen.getByRole('button', { name: m.common_edit() }));
+    await fireEvent.input(screen.getByLabelText(m.studio_cast_description_label()), {
+      target: { value: 'unsaved draft' },
+    });
+
+    deleted = true;
+    await client.refetchQueries({ queryKey: studioKeys.castMember(member.id) });
+    await waitFor(() =>
+      expect(client.getQueryState(studioKeys.castMember(member.id))?.status).toBe('error'),
+    );
+
+    expect(screen.queryByRole('heading', { name: m.studio_cast_not_found() })).toBeNull();
+    expect(
+      (screen.getByLabelText(m.studio_cast_description_label()) as HTMLTextAreaElement).value,
+    ).toBe('unsaved draft');
+  });
+
+  it('a save that 404s keeps the draft', async () => {
+    const member = makeCastMember({ id: 'cast-gone-2', name: 'Bo' });
+    let deleted = false;
+    const gone = () =>
+      HttpResponse.json(
+        { error: 'cast_member_not_found', message: 'missing', status_code: 404 },
+        { status: 404 },
+      );
+    server.use(
+      http.get(`${BASE}/v1/studio/cast/${member.id}`, () =>
+        deleted ? gone() : HttpResponse.json(member),
+      ),
+      http.patch(`${BASE}/v1/studio/cast/${member.id}`, () => {
+        deleted = true;
+        return gone();
+      }),
+    );
+    mount(CastMemberPage as Component<object>, { id: member.id });
+    await screen.findByRole('heading', { name: member.name });
+    await fireEvent.click(screen.getByRole('button', { name: m.common_edit() }));
+    await fireEvent.input(screen.getByLabelText(m.studio_cast_description_label()), {
+      target: { value: 'my text' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: m.common_save() }));
+
+    await screen.findByText(m.studio_cast_member_gone());
+    expect(screen.queryByRole('heading', { name: m.studio_cast_not_found() })).toBeNull();
+    expect(
+      (screen.getByLabelText(m.studio_cast_description_label()) as HTMLTextAreaElement).value,
+    ).toBe('my text');
+  });
+
+  it('a gone member shows the gone notice without Retry', async () => {
+    const member = makeCastMember({ id: 'cast-gone-3', name: 'Cy' });
+    let deleted = false;
+    const gone = () =>
+      HttpResponse.json(
+        { error: 'cast_member_not_found', message: 'missing', status_code: 404 },
+        { status: 404 },
+      );
+    server.use(
+      http.get(`${BASE}/v1/studio/cast/${member.id}`, () =>
+        deleted ? gone() : HttpResponse.json(member),
+      ),
+    );
+    const client = mount(CastMemberPage as Component<object>, { id: member.id });
+    await screen.findByRole('heading', { name: member.name });
+    deleted = true;
+    await client.refetchQueries({ queryKey: studioKeys.castMember(member.id) });
+
+    const notice = await screen.findByText(m.studio_cast_member_gone());
+    expect(notice.closest('[role="status"]')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: m.common_retry() })).toBeNull();
+    expect(screen.getAllByRole('link', { name: m.studio_cast_back() })).toHaveLength(2);
+  });
+
+  it('a gone member disables writes and keeps an open draft editable', async () => {
+    const member = makeCastMember({
+      id: 'cast-gone-disabled',
+      name: 'Dee',
+      references: [
+        makeCastReference({ id: 'ref-gone-face', position: 0, label: 'Face' }),
+        makeCastReference({ id: 'ref-gone-profile', position: 1, label: 'Profile' }),
+      ],
+    });
+    let deleted = false;
+    const gone = () =>
+      HttpResponse.json(
+        { error: 'cast_member_not_found', message: 'missing', status_code: 404 },
+        { status: 404 },
+      );
+    server.use(
+      http.get(`${BASE}/v1/studio/cast/${member.id}`, () =>
+        deleted ? gone() : HttpResponse.json(member),
+      ),
+    );
+    const client = mount(CastMemberPage as Component<object>, { id: member.id });
+    await screen.findByRole('heading', { name: member.name });
+
+    deleted = true;
+    await client.refetchQueries({ queryKey: studioKeys.castMember(member.id) });
+    await screen.findByText(m.studio_cast_member_gone());
+    expect(
+      (screen.getByRole('button', { name: m.common_edit() }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(
+      (screen.getByRole('button', { name: m.studio_cast_add_reference() }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    expect(
+      (screen.getByRole('button', { name: m.studio_cast_delete_button() }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    await fireEvent.click(
+      screen.getByRole('button', {
+        name: m.studio_cast_reference_actions({ label: 'Face' }),
+      }),
+    );
+    const menuItems = screen.getAllByRole('menuitem') as HTMLButtonElement[];
+    expect(menuItems.length).toBeGreaterThan(0);
+    expect(menuItems.every((item) => item.disabled)).toBe(true);
+
+    deleted = false;
+    await client.refetchQueries({ queryKey: studioKeys.castMember(member.id) });
+    await waitFor(() => expect(screen.queryByText(m.studio_cast_member_gone())).toBeNull());
+    await fireEvent.click(screen.getByRole('button', { name: m.common_edit() }));
+    const description = screen.getByLabelText(m.studio_cast_description_label());
+    await fireEvent.input(description, { target: { value: 'copyable draft' } });
+
+    deleted = true;
+    await client.refetchQueries({ queryKey: studioKeys.castMember(member.id) });
+    await screen.findByText(m.studio_cast_member_gone());
+    expect((description as HTMLTextAreaElement).value).toBe('copyable draft');
+    expect((description as HTMLTextAreaElement).disabled).toBe(false);
+    expect((description as HTMLTextAreaElement).readOnly).toBe(false);
+    expect(
+      (screen.getByRole('button', { name: m.common_save() }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+  });
+
+  it('deleting an already deleted member finishes', async () => {
+    const member = makeCastMember({ id: 'cast-delete-gone', name: 'Eli' });
+    server.use(
+      http.get(`${BASE}/v1/studio/cast/${member.id}`, () => HttpResponse.json(member)),
+      http.delete(`${BASE}/v1/studio/cast/${member.id}`, () =>
+        HttpResponse.json(
+          { error: 'cast_member_not_found', message: 'missing', status_code: 404 },
+          { status: 404 },
+        ),
+      ),
+    );
+    const client = mount(CastMemberPage as Component<object>, { id: member.id });
+    await screen.findByRole('heading', { name: member.name });
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_cast_delete_button() }));
+    const dialog = screen.getByRole('dialog');
+    await fireEvent.click(within(dialog).getByRole('button', { name: m.common_delete() }));
+
+    await waitFor(() => expect(navigation.goto).toHaveBeenCalledWith(ROUTES.cast));
+    expect(get(toasts)).toContainEqual({
+      id: expect.any(String),
+      type: 'success',
+      message: m.studio_cast_already_deleted({ name: member.name }),
+      durationMs: 4000,
+    });
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+    expect(client.getQueryData(studioKeys.castMember(member.id))).toBeUndefined();
+  });
+
   it('shows a specific not-found state for unknown members', async () => {
     server.use(
       http.get(`${BASE}/v1/studio/cast/unknown`, () =>

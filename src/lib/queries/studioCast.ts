@@ -3,6 +3,7 @@ import apiClient from '$lib/api/client';
 import { ApiRequestError, parseApiError } from '$lib/api/errors';
 import type { components } from '$lib/api/types';
 import { invalidateLibraryAssetMetadata } from '$lib/queries/library';
+import { isCastMemberNotFound } from '$lib/studio/castErrors';
 import { studioKeys, studioScopes } from './studio';
 import { studioMutationKeys } from './studioTracks';
 
@@ -109,6 +110,8 @@ export function castMemberQueryOptions(id: string) {
       if (error) throw new ApiRequestError(parseApiError(error, response.status));
       return data;
     },
+    retry: (failureCount: number, error: unknown) =>
+      !isCastMemberNotFound(error) && failureCount < 1,
   };
 }
 

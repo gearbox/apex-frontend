@@ -7,6 +7,7 @@ import {
   addCastReferenceMutationOptions,
   applyReferenceRemoved,
   castListInfiniteQueryOptions,
+  castMemberQueryOptions,
   patchCastMemberMutationOptions,
   reconcileCastMember,
   reorderedIds,
@@ -56,6 +57,25 @@ describe('cast query helpers', () => {
       'one',
     ]);
     expect(studioKeys.cast()).toEqual(['studio', 'cast']);
+  });
+
+  it('member 404 is not retried', async () => {
+    const id = 'cast-no-retry';
+    let requests = 0;
+    server.use(
+      http.get(`${BASE}/v1/studio/cast/${id}`, () => {
+        requests += 1;
+        return HttpResponse.json(
+          { error: 'cast_member_not_found', message: 'missing', status_code: 404 },
+          { status: 404 },
+        );
+      }),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: 1 } } });
+
+    await expect(client.fetchQuery(castMemberQueryOptions(id))).rejects.toThrow();
+    expect(requests).toBe(1);
+    client.clear();
   });
 
   it('reconciles the member and cast list after the last queued mutation', async () => {

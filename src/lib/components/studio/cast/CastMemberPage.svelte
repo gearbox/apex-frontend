@@ -60,6 +60,7 @@
   const reorderMutation = createMutation(() => reorderCastReferenceMutationOptions(qc, id));
 
   let member = $derived(memberQuery.data);
+  let memberGone = $derived(!!member && isCastMemberNotFound(memberQuery.error));
   let artists = $derived(artistsQuery.data?.items ?? []);
   let performingArtists = $derived(
     artists.filter((artist) => artist.performer_cast_member_id === id),
@@ -283,6 +284,22 @@
       addToast({ type: 'success', message: m.studio_cast_deleted({ name: current.name }) });
       await goto(ROUTES.cast);
     } catch (error) {
+      if (isCastMemberNotFound(error)) {
+        if (!session.active) {
+          addToast({
+            type: 'success',
+            message: m.studio_cast_already_deleted({ name: current.name }),
+          });
+          return;
+        }
+        qc.removeQueries({ queryKey: studioKeys.castMember(id), exact: true });
+        addToast({
+          type: 'success',
+          message: m.studio_cast_already_deleted({ name: current.name }),
+        });
+        await goto(ROUTES.cast);
+        return;
+      }
       const mapped = castDeleteError(error);
       if (session.active && isCastMemberInUse(error)) {
         await artistsQuery.refetch().catch(() => undefined);
@@ -316,7 +333,7 @@
     <div class="flex min-h-64 items-center justify-center" role="status">
       <Spinner size="2xl" label={m.common_loading()} />
     </div>
-  {:else if isCastMemberNotFound(memberQuery.error)}
+  {:else if memberQuery.isLoadingError && isCastMemberNotFound(memberQuery.error)}
     <header class="space-y-4">
       <h1 class="font-display text-3xl font-semibold text-text">{m.studio_cast_not_found()}</h1>
       <a
@@ -380,7 +397,17 @@
       >
     </header>
 
-    {#if memberQuery.isRefetchError}
+    {#if memberGone}
+      <div
+        role="status"
+        class="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-text"
+      >
+        {m.studio_cast_member_gone()}
+        <a href={ROUTES.cast} class="ml-2 font-semibold text-accent underline">
+          {m.studio_cast_back()}
+        </a>
+      </div>
+    {:else if memberQuery.isRefetchError}
       <div
         role="status"
         class="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-text"
@@ -409,6 +436,7 @@
           <button
             type="button"
             class="min-h-11 rounded-lg border border-border px-4 text-sm font-semibold"
+            disabled={memberGone}
             onclick={beginEdit}>{m.common_edit()}</button
           >
         {/if}
@@ -418,7 +446,7 @@
           bind:value={formValue}
           serverFields={formFields}
           serverMessage={formMessage}
-          disabled={saving}
+          disabled={saving || memberGone}
           submitLabel={saving ? m.studio_saving() : m.common_save()}
           onsubmit={saveMember}
         />
@@ -476,6 +504,7 @@
       {/if}
       <CastReferenceGrid
         {member}
+        {memberGone}
         busy={reorderMutation.isPending ||
           deleteReferenceMutation.isPending ||
           patchReferenceMutation.isPending}
@@ -502,6 +531,7 @@
       <button
         type="button"
         class="mt-5 min-h-11 rounded-xl border border-danger px-4 py-2.5 text-sm font-semibold text-danger hover:bg-danger/10"
+        disabled={memberGone}
         onclick={() => {
           deleteOpen = true;
           deleteBlocked = false;

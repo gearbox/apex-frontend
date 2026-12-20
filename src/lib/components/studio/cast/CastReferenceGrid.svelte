@@ -11,6 +11,7 @@
   let {
     member,
     busy = false,
+    memberGone = false,
     onadd,
     onrename,
     onreplace,
@@ -20,6 +21,7 @@
   }: {
     member: CastMember;
     busy?: boolean;
+    memberGone?: boolean;
     onadd: () => void;
     onrename: (reference: CastReference) => void;
     onreplace: (reference: CastReference) => void;
@@ -73,7 +75,7 @@
         variant: 'danger' as const,
         onclick: () => onremove(reference),
       },
-    ];
+    ].map((item) => ({ ...item, disabled: memberGone }));
   }
 </script>
 
@@ -117,7 +119,7 @@
     <button
       type="button"
       class="flex aspect-square min-h-11 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border text-sm font-semibold text-text-muted hover:border-accent hover:text-accent disabled:opacity-50"
-      disabled={busy}
+      disabled={busy || memberGone}
       onclick={onadd}
     >
       <span aria-hidden="true" class="text-2xl leading-none">+</span>

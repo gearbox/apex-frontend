@@ -2177,6 +2177,8 @@
   "studio_cast_member_in_use": "Ovaj član postave je povezan kao izvođač. Prvo uklonite vezu.",
   "studio_cast_artists_count": "Izvođači: {count}",
   "studio_cast_deleted": "Obrisan je član {name}.",
+  "studio_cast_already_deleted": "Član {name} je već obrisan.",
+  "studio_cast_member_gone": "Ovaj član postave je obrisan, možda u drugoj kartici. Nesačuvan tekst je i dalje ovde i možete da ga kopirate.",
   "studio_cast_danger_heading": "Obriši člana postave",
   "studio_cast_danger_hint": "Brisanjem se oslobađaju referentne slike. Ostaju u biblioteci i vraćaju se na uobičajen rok čuvanja.",
   "studio_cast_back": "Nazad na postavu",

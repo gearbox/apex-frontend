@@ -1,5 +1,3 @@
-<!-- disabled blocks submission while leaving fields editable. -->
-<!-- locked makes fields read-only and marks the form busy during submission. -->
 <script lang="ts">
   import { codePointLength } from '$lib/studio/text';
   import { normalizeBlock, normalizeText } from '$lib/studio/normalize';

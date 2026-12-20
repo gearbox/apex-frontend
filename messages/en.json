@@ -2177,6 +2177,8 @@
   "studio_cast_member_in_use": "This cast member is linked as an artist performer. Unlink the artist first.",
   "studio_cast_artists_count": "Artists: {count}",
   "studio_cast_deleted": "Deleted {name}.",
+  "studio_cast_already_deleted": "{name} was already deleted.",
+  "studio_cast_member_gone": "This cast member was deleted, possibly in another tab. Your unsaved text is still here, so you can copy it.",
   "studio_cast_danger_heading": "Delete cast member",
   "studio_cast_danger_hint": "Deleting this member releases its reference images. They remain in your library and return to the normal retention period.",
   "studio_cast_back": "Back to cast",
