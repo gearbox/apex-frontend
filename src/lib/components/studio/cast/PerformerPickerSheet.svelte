@@ -100,6 +100,9 @@
               class="min-h-11 rounded-lg border border-border px-3 text-sm font-semibold disabled:opacity-50"
               disabled={busy || member.id === selectedId}
               aria-current={member.id === selectedId ? 'true' : undefined}
+              aria-label={member.id === selectedId
+                ? m.studio_cast_current_performer_named({ name: member.name })
+                : m.studio_cast_use_member_as_performer({ name: member.name })}
               onclick={() => onselect(member)}
               >{member.id === selectedId
                 ? m.studio_cast_current_performer()

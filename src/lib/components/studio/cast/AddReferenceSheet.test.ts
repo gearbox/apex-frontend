@@ -16,10 +16,12 @@ import QueryHarness from '../../../../tests/QueryHarness.svelte';
 import type { Component } from 'svelte';
 import * as m from '$paraglide/messages';
 import AddReferenceSheet from './AddReferenceSheet.svelte';
+import { setLocale } from '$paraglide/runtime';
 
 type CastReference = components['schemas']['CastReferenceOut'];
 
 afterEach(() => {
+  setLocale('en', { reload: false });
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -95,6 +97,114 @@ async function pickDeviceImage(name = 'reference.jpg') {
 }
 
 describe('AddReferenceSheet', () => {
+  it('chip inserts the localized label', async () => {
+    setLocale('ru', { reload: false });
+    const asset = registerLibraryAsset('upload:pick3', 'pick3.jpg');
+    const member = makeCastMember({
+      id: '00000000-0000-4000-8000-0000000003a1',
+      references: [],
+    });
+    registerMockLibraryAsset(asset);
+    mountSheet(member);
+    await fireEvent.click(
+      await screen.findByRole('button', {
+        name: m.studio_cast_choose_image({ name: 'pick3.jpg' }),
+      }),
+    );
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_cast_label_hair() }));
+    expect((screen.getByLabelText(m.studio_cast_reference_label()) as HTMLInputElement).value).toBe(
+      m.studio_cast_label_hair(),
+    );
+  });
+
+  it('default label is localized', async () => {
+    setLocale('ru', { reload: false });
+    const asset = registerLibraryAsset('upload:pick3-default', 'pick3.jpg');
+    const member = makeCastMember({
+      id: '00000000-0000-4000-8000-0000000003a2',
+      references: [],
+    });
+    registerMockLibraryAsset(asset);
+    mountSheet(member);
+    await fireEvent.click(
+      await screen.findByRole('button', {
+        name: m.studio_cast_choose_image({ name: 'pick3.jpg' }),
+      }),
+    );
+    expect((screen.getByLabelText(m.studio_cast_reference_label()) as HTMLInputElement).value).toBe(
+      m.studio_cast_label_face(),
+    );
+  });
+
+  it('choosing a chip clears a stale label error', async () => {
+    const member = makeCastMember({
+      id: '00000000-0000-4000-8000-0000000003a3',
+      references: [],
+    });
+    const asset = registerLibraryAsset('upload:pick3-stale', 'pick3.jpg');
+    server.use(
+      http.post(`${BASE}/v1/studio/cast/${member.id}/references`, () =>
+        HttpResponse.json(
+          { error: 'cast_label_taken', message: 'taken', status_code: 409 },
+          { status: 409 },
+        ),
+      ),
+    );
+    registerMockLibraryAsset(asset);
+    mountSheet(member);
+    await fireEvent.click(
+      await screen.findByRole('button', {
+        name: m.studio_cast_choose_image({ name: 'pick3.jpg' }),
+      }),
+    );
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_cast_add_reference() }));
+    await screen.findByText(m.studio_cast_label_taken());
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_cast_label_hair() }));
+    expect(screen.queryByText(m.studio_cast_label_taken())).toBeNull();
+    expect(document.activeElement).toBe(screen.getByLabelText(m.studio_cast_reference_label()));
+  });
+
+  it('suggestions are a labelled group', async () => {
+    const asset = registerLibraryAsset('upload:pick3-group', 'pick3.jpg');
+    const member = makeCastMember({
+      id: '00000000-0000-4000-8000-0000000003a4',
+      references: [],
+    });
+    registerMockLibraryAsset(asset);
+    mountSheet(member);
+    await fireEvent.click(
+      await screen.findByRole('button', {
+        name: m.studio_cast_choose_image({ name: 'pick3.jpg' }),
+      }),
+    );
+    expect(screen.getByRole('group', { name: m.studio_cast_label_suggestions() })).toBeTruthy();
+  });
+
+  it('over-long label explains the disabled Add', async () => {
+    const asset = registerLibraryAsset('upload:pick3-long', 'pick3.jpg');
+    const member = makeCastMember({
+      id: '00000000-0000-4000-8000-0000000003a5',
+      references: [],
+    });
+    registerMockLibraryAsset(asset);
+    mountSheet(member);
+    await fireEvent.click(
+      await screen.findByRole('button', {
+        name: m.studio_cast_choose_image({ name: 'pick3.jpg' }),
+      }),
+    );
+    const input = screen.getByLabelText(m.studio_cast_reference_label());
+    await fireEvent.input(input, { target: { value: 'a'.repeat(41) } });
+    const counter = screen.getByText('41 / 40');
+    expect(counter.className).toContain('text-danger');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(input.getAttribute('aria-describedby')).toContain(counter.id);
+    expect(
+      (screen.getByRole('button', { name: m.studio_cast_add_reference() }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+  });
+
   it('adds a selected library image with its normalized label', async () => {
     const member = makeCastMember({ id: '00000000-0000-4000-8000-000000000071' });
     const asset = makeLibraryAssetItem({

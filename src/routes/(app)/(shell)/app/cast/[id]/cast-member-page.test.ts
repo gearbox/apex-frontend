@@ -167,6 +167,44 @@ describe('cast member page', () => {
     await screen.findByText(m.studio_cast_order_changed());
     expect(screen.getByText('Face')).toBeTruthy();
     expect(screen.getByText('Profile')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: m.common_retry() })).toBeNull();
+  });
+
+  it('failed move retries the move', async () => {
+    const member = makeCastMember({
+      id: 'cast-order-retry',
+      references: [
+        makeCastReference({ id: 'ref-cover-retry', position: 0, label: 'Face' }),
+        makeCastReference({ id: 'ref-second-retry', position: 1, label: 'Profile' }),
+      ],
+    });
+    const requests: unknown[] = [];
+    server.use(
+      http.get(`${BASE}/v1/studio/cast/${member.id}`, () => HttpResponse.json(member)),
+      http.put(`${BASE}/v1/studio/cast/${member.id}/references/order`, async ({ request }) => {
+        requests.push(await request.json());
+        return requests.length === 1
+          ? HttpResponse.json(
+              { error: 'temporarily_unavailable', message: 'offline', status_code: 503 },
+              { status: 503 },
+            )
+          : HttpResponse.json(member);
+      }),
+    );
+    mount(CastMemberPage as Component<object>, { id: member.id });
+    await screen.findByText('Profile');
+    await fireEvent.click(
+      screen.getByRole('button', { name: m.studio_cast_reference_actions({ label: 'Profile' }) }),
+    );
+    await fireEvent.click(
+      await screen.findByRole('menuitem', { name: m.studio_cast_reference_move_earlier() }),
+    );
+    await screen.findByRole('button', { name: m.common_try_again() });
+    await fireEvent.click(screen.getByRole('button', { name: m.common_try_again() }));
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(requests[0]).toEqual({ reference_ids: ['ref-second-retry', 'ref-cover-retry'] });
+    expect(requests[1]).toEqual(requests[0]);
+    expect(screen.queryByRole('button', { name: m.common_try_again() })).toBeNull();
   });
 
   it('remove confirm counts looks only when the reference is in a look', async () => {

@@ -52,6 +52,72 @@ function mount() {
 }
 
 describe('cast create route', () => {
+  it('artist lookup failure offers retry', async () => {
+    const artistId = '00000000-0000-4000-8000-000000000086';
+    state.setUrl(new URL(`http://localhost/app/cast/new?performer_for=${artistId}`));
+    server.use(
+      http.get(`${BASE}/v1/studio/artists/${artistId}`, () =>
+        HttpResponse.json(
+          { error: 'service_unavailable', message: 'down', status_code: 503 },
+          { status: 503 },
+        ),
+      ),
+    );
+    mount();
+    expect(await screen.findByRole('button', { name: m.common_retry() })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain(m.studio_cast_performer_load_error());
+  });
+
+  it('retry recovers and keeps typed text', async () => {
+    const artistId = '00000000-0000-4000-8000-000000000087';
+    const artist = makeArtist({ id: artistId, name: 'Mira Vale' });
+    let requests = 0;
+    server.use(
+      http.get(`${BASE}/v1/studio/artists/${artistId}`, () => {
+        requests += 1;
+        return requests === 1
+          ? HttpResponse.json(
+              { error: 'service_unavailable', message: 'down', status_code: 503 },
+              { status: 503 },
+            )
+          : HttpResponse.json(artist);
+      }),
+    );
+    state.setUrl(new URL(`http://localhost/app/cast/new?performer_for=${artistId}`));
+    mount();
+    const description = screen.getByLabelText(m.studio_cast_description_label());
+    await fireEvent.input(description, { target: { value: 'Typed while lookup failed' } });
+    await fireEvent.click(await screen.findByRole('button', { name: m.common_retry() }));
+    await screen.findByRole('heading', {
+      name: m.studio_cast_performer_for_artist({ name: artist.name }),
+    });
+    expect((description as HTMLTextAreaElement).value).toBe('Typed while lookup failed');
+    expect(
+      (screen.getByRole('button', { name: m.studio_cast_new_member() }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
+    expect(requests).toBe(2);
+  });
+
+  it('create without linking leaves the artist flow', async () => {
+    const artistId = '00000000-0000-4000-8000-000000000088';
+    state.setUrl(new URL(`http://localhost/app/cast/new?performer_for=${artistId}`));
+    server.use(
+      http.get(`${BASE}/v1/studio/artists/${artistId}`, () =>
+        HttpResponse.json(
+          { error: 'service_unavailable', message: 'down', status_code: 503 },
+          { status: 503 },
+        ),
+      ),
+    );
+    mount();
+    expect(
+      (
+        await screen.findByRole('link', { name: m.studio_cast_create_without_linking() })
+      ).getAttribute('href'),
+    ).toBe('/app/cast/new');
+  });
+
   it('posts only normalized member fields and navigates to the created member', async () => {
     let body: unknown;
     const member = makeCastMember({

@@ -41,7 +41,10 @@
   let nameLength = $derived(codePointLength(nameValue));
   let appearanceLength = $derived(codePointLength(appearanceValue));
   let descriptionLength = $derived(codePointLength(descriptionValue));
-  let nameError = $derived(nameValue ? (serverFields.name ?? '') : m.studio_cast_name_required());
+  let nameTouched = $state(false);
+  let nameError = $derived(
+    serverFields.name ?? (nameTouched && !nameValue ? m.studio_cast_name_required() : ''),
+  );
   let appearanceError = $derived(serverFields.appearance ?? '');
   let descriptionError = $derived(serverFields.description ?? '');
   let tooLong = $derived(
@@ -70,11 +73,17 @@
       id="cast-member-name"
       bind:value={value.name}
       required
-      aria-invalid={!!serverFields.name || !nameValue || nameLength > STUDIO_LIMITS.castName}
+      aria-invalid={!!serverFields.name ||
+        (nameTouched && !nameValue) ||
+        nameLength > STUDIO_LIMITS.castName}
       aria-describedby={describedBy('cast-member-name', nameError ? [nameError] : [], [
         'cast-member-name-count',
       ])}
-      oninput={onnameinput}
+      oninput={(event) => {
+        onnameinput?.();
+        if (!normalizeText(event.currentTarget.value)) nameTouched = true;
+      }}
+      onblur={() => (nameTouched = true)}
       class="w-full rounded-xl border border-border bg-bg px-4 py-3 text-sm text-text outline-none focus:border-accent"
     />
     <p

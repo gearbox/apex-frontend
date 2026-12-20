@@ -78,6 +78,7 @@
   let removeReference = $state<CastReference | null>(null);
   let removeReferenceError = $state('');
   let reorderMessage = $state('');
+  let lastMove = $state<{ referenceId: string; move: 'cover' | 'earlier' | 'later' } | null>(null);
   let deleteOpen = $state(false);
   let deleteBlocked = $state(false);
   let deleteBlockers = $state<number | null>(null);
@@ -86,6 +87,8 @@
   $effect(() => {
     if (!member || initializedId === member.id) return;
     initializedId = member.id;
+    reorderMessage = '';
+    lastMove = null;
     formValue = {
       name: member.name,
       appearance: member.appearance ?? '',
@@ -198,14 +201,21 @@
     }
   }
 
-  async function moveReference(
-    reference: CastReference,
-    move: 'cover' | 'earlier' | 'later',
-  ): Promise<void> {
+  async function moveReference(intent: {
+    referenceId: string;
+    move: 'cover' | 'earlier' | 'later';
+  }): Promise<void> {
+    if (!cachedMember()?.references.some((reference) => reference.id === intent.referenceId)) {
+      reorderMessage = '';
+      lastMove = null;
+      return;
+    }
     const session = pageSession.capture();
     reorderMessage = '';
+    lastMove = intent;
     try {
-      await reorderMutation.mutateAsync({ referenceId: reference.id, move });
+      await reorderMutation.mutateAsync(intent);
+      if (session.active) lastMove = null;
     } catch (error) {
       const message = castReorderError(error);
       if (!session.active) {
@@ -213,12 +223,24 @@
         return;
       }
       if (isInvalidOrder(error)) {
+        lastMove = null;
         await memberQuery.refetch().catch(() => undefined);
         if (session.active) reorderMessage = message;
       } else {
         reorderMessage = message;
       }
     }
+  }
+
+  function retryMove(): void {
+    const intent = lastMove;
+    if (!intent) return;
+    if (!cachedMember()?.references.some((reference) => reference.id === intent.referenceId)) {
+      reorderMessage = '';
+      lastMove = null;
+      return;
+    }
+    void moveReference(intent);
   }
 
   async function confirmRemoveReference(): Promise<void> {
@@ -445,11 +467,11 @@
           class="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-text"
         >
           {reorderMessage}
-          <button
-            type="button"
-            class="ml-2 font-semibold text-accent"
-            onclick={() => void memberQuery.refetch()}>{m.common_retry()}</button
-          >
+          {#if lastMove}
+            <button type="button" class="ml-2 font-semibold text-accent" onclick={retryMove}
+              >{m.common_try_again()}</button
+            >
+          {/if}
         </div>
       {/if}
       <CastReferenceGrid
@@ -460,8 +482,8 @@
         onadd={() => (sheetMode = { kind: 'add' })}
         onrename={openRename}
         onreplace={(reference) => (sheetMode = { kind: 'replace', reference })}
-        onsetcover={(reference) => void moveReference(reference, 'cover')}
-        onmove={(reference, move) => void moveReference(reference, move)}
+        onsetcover={(reference) => void moveReference({ referenceId: reference.id, move: 'cover' })}
+        onmove={(reference, move) => void moveReference({ referenceId: reference.id, move })}
         onremove={(reference) => {
           removeReference = reference;
           removeReferenceError = '';

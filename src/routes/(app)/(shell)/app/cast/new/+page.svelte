@@ -11,7 +11,7 @@
     type CastMemberFormPayload,
     type CastMemberFormValue,
   } from '$lib/components/studio/cast/CastMemberForm.svelte';
-  import { castMember } from '$lib/studio/paths';
+  import { castMember, castNew } from '$lib/studio/paths';
   import { ROUTES } from '$lib/utils/routes';
   import { componentSession } from '$lib/utils/sessionTracker';
   import { addToast } from '$lib/stores/toasts';
@@ -64,10 +64,6 @@
 
   async function submit(payload: CastMemberFormPayload): Promise<void> {
     if (performerFor && artistQuery.isPending) return;
-    if (performerFor && artistQuery.isLoadingError && !artistMissing) {
-      message = m.studio_cast_performer_load_error();
-      return;
-    }
     fields = {};
     message = '';
     notice = artistMissing ? m.studio_cast_artist_missing() : '';
@@ -202,6 +198,28 @@
       >
         {m.common_loading()}
       </p>{/if}
+    {#if performerFor && artistQuery.isLoadingError && !artistMissing}
+      <div
+        role="alert"
+        class="mb-4 space-y-3 rounded-xl border border-danger/40 bg-danger/10 p-4 text-sm"
+      >
+        <p>{m.studio_cast_performer_load_error()}</p>
+        <div class="flex flex-wrap gap-3">
+          <button
+            type="button"
+            class="min-h-11 rounded-lg border border-border px-4 font-semibold"
+            disabled={artistQuery.isFetching}
+            aria-busy={artistQuery.isFetching ? 'true' : undefined}
+            onclick={() => void artistQuery.refetch()}>{m.common_retry()}</button
+          >
+          <a
+            href={castNew()}
+            class="inline-flex min-h-11 items-center font-semibold text-accent underline"
+            >{m.studio_cast_create_without_linking()}</a
+          >
+        </div>
+      </div>
+    {/if}
     <div class="rounded-2xl border border-border bg-surface p-5 md:p-7">
       <CastMemberForm
         bind:value

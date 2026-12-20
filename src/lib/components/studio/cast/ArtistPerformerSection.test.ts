@@ -47,7 +47,9 @@ describe('ArtistPerformerSection', () => {
     const { client } = mount();
     await fireEvent.click(screen.getByRole('button', { name: m.studio_cast_choose_member() }));
     await fireEvent.click(
-      await screen.findByRole('button', { name: m.studio_cast_use_as_performer() }),
+      await screen.findByRole('button', {
+        name: m.studio_cast_use_member_as_performer({ name: 'Mira' }),
+      }),
     );
     await waitFor(() => expect(body).toEqual({ performer_cast_member_id: member.id }));
     client.clear();
@@ -69,7 +71,9 @@ describe('ArtistPerformerSection', () => {
     mount(makeArtist({ id: 'artist-picker-probe', performer_cast_member_id: null }));
     await fireEvent.click(screen.getByRole('button', { name: m.studio_cast_choose_member() }));
     await fireEvent.click(
-      await screen.findByRole('button', { name: m.studio_cast_use_as_performer() }),
+      await screen.findByRole('button', {
+        name: m.studio_cast_use_member_as_performer({ name: 'Gone' }),
+      }),
     );
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByRole('alert')).toBeTruthy();
@@ -103,13 +107,17 @@ describe('ArtistPerformerSection', () => {
     await fireEvent.click(screen.getByRole('button', { name: m.studio_cast_choose_member() }));
     const dialog = await screen.findByRole('dialog');
     await fireEvent.click(
-      await within(dialog).findByRole('button', { name: m.studio_cast_use_as_performer() }),
+      await within(dialog).findByRole('button', {
+        name: m.studio_cast_use_member_as_performer({ name: 'Gone' }),
+      }),
     );
     await within(dialog).findByRole('alert');
     await waitFor(() => expect(refreshAfterDelete).toBeGreaterThan(0));
     await within(dialog).findByText(m.studio_cast_no_members());
     expect(
-      within(dialog).queryByRole('button', { name: m.studio_cast_use_as_performer() }),
+      within(dialog).queryByRole('button', {
+        name: m.studio_cast_use_member_as_performer({ name: 'Gone' }),
+      }),
     ).toBeNull();
     expect(within(dialog).getByText(m.studio_cast_no_members())).toBeTruthy();
   });
@@ -131,7 +139,9 @@ describe('ArtistPerformerSection', () => {
     await fireEvent.click(screen.getByRole('button', { name: m.studio_cast_choose_member() }));
     let dialog = await screen.findByRole('dialog');
     await fireEvent.click(
-      await within(dialog).findByRole('button', { name: m.studio_cast_use_as_performer() }),
+      await within(dialog).findByRole('button', {
+        name: m.studio_cast_use_member_as_performer({ name: 'Mira' }),
+      }),
     );
     await within(dialog).findByRole('alert');
     const cancelButtons = within(dialog).getAllByRole('button', { name: m.common_cancel() });
@@ -165,5 +175,31 @@ describe('ArtistPerformerSection', () => {
     await fireEvent.click(screen.getByRole('button', { name: m.studio_cast_unlink() }));
     await waitFor(() => expect(body).toEqual({ performer_cast_member_id: null }));
     client.clear();
+  });
+
+  it('picker buttons name their member', async () => {
+    server.use(
+      http.get(`${BASE}/v1/studio/cast`, () =>
+        HttpResponse.json({
+          items: [
+            makeCastMemberSummary({ id: 'cast-p3-a', name: 'Ada' }),
+            makeCastMemberSummary({ id: 'cast-p3-b', name: 'Bo' }),
+          ],
+          limit: 30,
+          has_more: false,
+          next_cursor: null,
+        }),
+      ),
+    );
+    mount(makeArtist({ id: 'artist-picker-names', performer_cast_member_id: null }));
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_cast_choose_member() }));
+    expect(
+      await screen.findByRole('button', {
+        name: m.studio_cast_use_member_as_performer({ name: 'Ada' }),
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: m.studio_cast_use_member_as_performer({ name: 'Bo' }) }),
+    ).toBeTruthy();
   });
 });

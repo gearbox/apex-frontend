@@ -136,7 +136,7 @@
     <p role="status" class="text-sm text-text-muted">{m.common_loading()}</p>
   {:else if memberQuery.isLoadingError}
     <div role="status" class="space-y-2 text-sm">
-      <p class="text-warning">{m.studio_cast_performer_load_error()}</p>
+      <p class="text-warning">{m.studio_cast_performer_member_load_error()}</p>
       <button
         type="button"
         class="font-semibold text-accent"

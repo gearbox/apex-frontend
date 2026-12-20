@@ -6,6 +6,32 @@ import * as m from '$paraglide/messages';
 afterEach(cleanup);
 
 describe('CastMemberForm', () => {
+  it('untouched empty form shows no alert', () => {
+    render(CastMemberForm, {
+      props: {
+        value: { name: '', appearance: '', description: '' },
+        onsubmit: vi.fn(),
+      },
+    });
+    const name = screen.getByLabelText(m.studio_cast_name_label());
+    expect(screen.queryByText(m.studio_cast_name_required())).toBeNull();
+    expect(name.getAttribute('aria-invalid')).not.toBe('true');
+  });
+
+  it('clearing the name shows required after blur', async () => {
+    const onsubmit = vi.fn();
+    render(CastMemberForm, {
+      props: {
+        value: { name: '', appearance: '', description: '' },
+        onsubmit,
+      },
+    });
+    const name = screen.getByLabelText(m.studio_cast_name_label());
+    await fireEvent.blur(name);
+    expect(screen.getByRole('alert').textContent).toContain(m.studio_cast_name_required());
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+  });
+
   it('submits normalized fields and blocks an empty name', async () => {
     const onsubmit = vi.fn();
     render(CastMemberForm, {

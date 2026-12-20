@@ -263,6 +263,7 @@ test('cast member lifecycle: create, add and manage references, then delete @cro
   await expect(sheet.getByRole('button', { name: 'Choose library-reference.png' })).toBeVisible();
   await sheet.getByRole('button', { name: 'Choose library-reference.png' }).click();
   await expect(sheet.getByLabel('Reference label')).toHaveValue('Face');
+  await expectNoSeriousAxeViolations(page);
   await sheet.getByRole('button', { name: 'Add reference' }).click();
   await expect(sheet).toHaveCount(0);
   await expect(page.getByText('Face', { exact: true })).toBeVisible();

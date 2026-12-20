@@ -8,6 +8,9 @@ Removing a reference or deleting a member releases its holds. Every successful h
 invalidates Library asset metadata so the Library's held state stays current, even while another
 write for the member is queued.
 
+Reference label suggestions and the numbered default use the user's locale; a saved label is user
+text and is stored as written.
+
 References can be attached from the Library or from a device. Device files upload first and then
 attach; after an attach failure, another submit with that same file reuses its upload and uses the
 current label or replace mode. A library attach never shows an upload-retained note. Back and a new

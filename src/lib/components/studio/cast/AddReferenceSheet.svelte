@@ -14,6 +14,7 @@
     availableReferenceLabels,
     defaultReferenceLabel,
   } from '$lib/studio/cast/referenceLabels';
+  import { localizedReferenceLabels } from '$lib/studio/cast/referenceLabelCatalog';
   import {
     createReferenceFlow,
     type ReferenceFlowMode,
@@ -34,15 +35,7 @@
   type LibraryAssetItem = components['schemas']['LibraryAssetItem'];
   type Mode = { kind: 'add' } | { kind: 'replace'; reference: CastReference };
   type Tab = 'library' | 'device';
-  const labelMessages = {
-    Face: () => m.studio_cast_label_face(),
-    'Full body': () => m.studio_cast_label_full_body(),
-    Profile: () => m.studio_cast_label_profile(),
-    Outfit: () => m.studio_cast_label_outfit(),
-    Hair: () => m.studio_cast_label_hair(),
-    Hands: () => m.studio_cast_label_hands(),
-    Texture: () => m.studio_cast_label_texture(),
-  };
+  const labelCatalog = localizedReferenceLabels();
   let { member, mode, onclose }: { member: CastMember; mode: Mode; onclose: () => void } = $props();
 
   const qc = useQueryClient();
@@ -78,15 +71,27 @@
   let label = $state(
     untrack(() =>
       mode.kind === 'add'
-        ? defaultReferenceLabel(member.references.map((ref) => ref.label))
+        ? defaultReferenceLabel(
+            member.references.map((ref) => ref.label),
+            labelCatalog,
+          )
         : mode.reference.label,
     ),
   );
+  let labelInput = $state<HTMLInputElement | undefined>();
   let errorMessage = $state('');
   let errorFields = $state<Partial<Record<'label' | 'asset', string>>>({});
   let labelError = $derived(errorFields.label ?? '');
   let assetError = $derived(errorFields.asset ?? '');
-  let suggestions = $derived(availableReferenceLabels(member.references.map((ref) => ref.label)));
+  let normalizedLabel = $derived(normalizeText(label));
+  let labelLength = $derived(codePointLength(normalizedLabel));
+  let labelTooLong = $derived(labelLength > STUDIO_LIMITS.castReferenceLabel);
+  let suggestions = $derived(
+    availableReferenceLabels(
+      member.references.map((ref) => ref.label),
+      labelCatalog,
+    ),
+  );
   let busy = $derived(flow.busy || addMutation.isPending || patchMutation.isPending);
 
   onDestroy(() => revokePreview());
@@ -111,6 +116,13 @@
     file = next;
     if (next) objectUrl = URL.createObjectURL(next);
     if (mode.kind === 'add' && next) step = 'label';
+  }
+
+  function chooseSuggestion(text: string): void {
+    label = text;
+    errorFields = { ...errorFields, label: undefined };
+    errorMessage = '';
+    labelInput?.focus();
   }
 
   function close(): void {
@@ -250,19 +262,23 @@
           >{m.studio_cast_reference_label()}</label
         >
         <input
+          bind:this={labelInput}
           id="cast-reference-label"
           bind:value={label}
           disabled={busy}
-          aria-invalid={!!labelError}
-          aria-describedby={labelError ? 'cast-reference-label-error' : undefined}
+          aria-invalid={!!labelError || labelTooLong}
+          aria-describedby={`cast-reference-label-count${labelError ? ' cast-reference-label-error' : ''}`}
           oninput={() => {
             errorFields = { ...errorFields, label: undefined };
             errorMessage = '';
           }}
           class="w-full rounded-xl border border-border bg-bg px-4 py-3 text-sm text-text outline-none focus:border-accent disabled:opacity-50"
         />
-        <p class="mt-1 text-xs text-text-dim">
-          {codePointLength(label)} / {STUDIO_LIMITS.castReferenceLabel}
+        <p
+          id="cast-reference-label-count"
+          class="mt-1 text-xs {labelTooLong ? 'text-danger' : 'text-text-dim'}"
+        >
+          {labelLength} / {STUDIO_LIMITS.castReferenceLabel}
         </p>
         {#if labelError}<p
             id="cast-reference-label-error"
@@ -272,13 +288,17 @@
             {labelError}
           </p>{/if}
         {#if suggestions.length}
-          <div class="mt-3 flex flex-wrap gap-2" aria-label={m.studio_cast_label_suggestions()}>
+          <div
+            class="mt-3 flex flex-wrap gap-2"
+            role="group"
+            aria-label={m.studio_cast_label_suggestions()}
+          >
             {#each suggestions as suggestion (suggestion)}
               <button
                 type="button"
                 class="min-h-11 rounded-full border border-border px-3 text-xs text-text-muted"
                 disabled={busy}
-                onclick={() => (label = suggestion)}>{labelMessages[suggestion]()}</button
+                onclick={() => chooseSuggestion(suggestion)}>{suggestion}</button
               >
             {/each}
           </div>
@@ -307,9 +327,7 @@
         <button
           type="button"
           class="min-h-11 rounded-lg bg-accent px-5 text-sm font-semibold text-bg disabled:opacity-50"
-          disabled={busy ||
-            (!selectedAsset && !file) ||
-            codePointLength(label) > STUDIO_LIMITS.castReferenceLabel}
+          disabled={busy || (!selectedAsset && !file) || labelTooLong}
           onclick={() => void submitLabelStep()}
           >{busy ? m.studio_saving() : m.studio_cast_add_reference()}</button
         >
