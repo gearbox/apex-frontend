@@ -14,7 +14,10 @@ import { MOCK_BASE_URL as BASE } from '../../../../mocks/config';
 import QueryHarness from '../../../../tests/QueryHarness.svelte';
 import CastLooksHarness from '../../../../tests/CastLooksHarness.svelte';
 import { studioKeys } from '$lib/queries/studio';
-import { castLookNotFoundHandler } from '../../../../mocks/handlers/studio-cast';
+import {
+  castLookNameTakenHandler,
+  castLookNotFoundHandler,
+} from '../../../../mocks/handlers/studio-cast';
 import * as m from '$paraglide/messages';
 import * as toastStore from '$lib/stores/toasts';
 
@@ -210,6 +213,34 @@ describe('CastLooksSection', () => {
     unchanged.client.clear();
   });
 
+  it('edit keeps a concurrent rename', async () => {
+    const look = makeCastLook({
+      id: 'concurrent-edit',
+      name: 'Stage',
+      reference_ids: ['look-ref-1'],
+    });
+    const member = memberFixture({ looks: [look] });
+    const bodies: unknown[] = [];
+    server.use(
+      http.patch(`${BASE}/v1/studio/cast/:member_id/looks/:look_id`, async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        bodies.push(body);
+        return HttpResponse.json({ ...look, ...body });
+      }),
+    );
+    const mounted = mount(member);
+    await openLookMenu('Stage');
+    await fireEvent.click(screen.getByRole('menuitem', { name: m.studio_cast_look_edit() }));
+    await fireEvent.click(screen.getByLabelText('Profile'));
+    mounted.client.setQueryData(studioKeys.castMember(member.id), {
+      ...member,
+      looks: [{ ...look, name: 'Tour' }],
+    });
+    await fireEvent.click(screen.getByRole('button', { name: m.common_save() }));
+    await waitFor(() => expect(bodies).toEqual([{ reference_ids: ['look-ref-1', 'look-ref-2'] }]));
+    mounted.client.clear();
+  });
+
   it('removes a look from cache and closes when it was deleted elsewhere', async () => {
     const look = makeCastLook({ id: 'missing-look', name: 'Stage', reference_ids: ['look-ref-1'] });
     const member = memberFixture({ looks: [look] });
@@ -288,6 +319,301 @@ describe('CastLooksSection', () => {
       }),
     );
     mounted.client.clear();
+  });
+
+  it('maps a name conflict under the name', async () => {
+    const mounted = mount(memberFixture());
+    server.use(castLookNameTakenHandler);
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_cast_new_look() }));
+    const name = screen.getByLabelText(m.studio_cast_look_name()) as HTMLInputElement;
+    await fireEvent.input(name, { target: { value: 'Stage' } });
+    await fireEvent.click(screen.getByLabelText('Face'));
+    await fireEvent.click(screen.getByRole('button', { name: m.common_save() }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain(m.studio_cast_look_name_taken()),
+    );
+    expect(name.value).toBe('Stage');
+    expect(screen.getByRole('heading', { name: m.studio_cast_look_new_title() })).toBeTruthy();
+    mounted.client.clear();
+  });
+
+  it('refreshes the member after a stale reference', async () => {
+    const member = memberFixture();
+    let memberGets = 0;
+    server.use(
+      http.get(`${BASE}/v1/studio/cast/:member_id`, () => {
+        memberGets += 1;
+        return HttpResponse.json(member);
+      }),
+      http.post(`${BASE}/v1/studio/cast/:member_id/looks`, () =>
+        HttpResponse.json(
+          {
+            error: 'document_invalid',
+            message: 'Reference not found.',
+            status_code: 422,
+            detail: { issues: [{ path: 'reference_ids[0]', code: 'reference_not_found' }] },
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    const mounted = mount(member);
+    await waitFor(() => expect(memberGets).toBeGreaterThan(0));
+    const initialGets = memberGets;
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_cast_new_look() }));
+    await fireEvent.input(screen.getByLabelText(m.studio_cast_look_name()), {
+      target: { value: 'Stage' },
+    });
+    await fireEvent.click(screen.getByLabelText('Face'));
+    await fireEvent.click(screen.getByRole('button', { name: m.common_save() }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain(
+        m.studio_cast_look_references_changed(),
+      ),
+    );
+    await waitFor(() => expect(memberGets).toBeGreaterThan(initialGets));
+    mounted.client.clear();
+  });
+
+  it('shows the look cap in the sheet', async () => {
+    const mounted = mount(memberFixture());
+    server.use(
+      http.post(`${BASE}/v1/studio/cast/:member_id/looks`, () =>
+        HttpResponse.json(
+          {
+            error: 'cast_limit_reached',
+            message: 'Look limit reached.',
+            status_code: 409,
+            detail: { kind: 'looks' },
+          },
+          { status: 409 },
+        ),
+      ),
+    );
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_cast_new_look() }));
+    await fireEvent.input(screen.getByLabelText(m.studio_cast_look_name()), {
+      target: { value: 'Stage' },
+    });
+    await fireEvent.click(screen.getByLabelText('Face'));
+    await fireEvent.click(screen.getByRole('button', { name: m.common_save() }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      m.studio_cast_looks_limit({ count: '12' }),
+    );
+    expect(screen.getByRole('heading', { name: m.studio_cast_look_new_title() })).toBeTruthy();
+    mounted.client.clear();
+  });
+
+  it('deletes a look after confirming', async () => {
+    const look = makeCastLook({
+      id: 'delete-success',
+      name: 'Stage',
+      reference_ids: ['look-ref-1'],
+    });
+    const member = memberFixture({ looks: [look] });
+    const mounted = mount(member);
+    const toast = vi.spyOn(toastStore, 'addToast');
+    await openLookMenu('Stage');
+    await fireEvent.click(screen.getByRole('menuitem', { name: m.studio_cast_look_delete() }));
+    expect(screen.getByRole('dialog').textContent).toContain(
+      m.studio_cast_look_delete_confirm({ name: 'Stage' }),
+    );
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_cast_look_delete() }));
+
+    await waitFor(() =>
+      expect(
+        mounted.client.getQueryData<typeof member>(studioKeys.castMember(member.id))?.looks,
+      ).toEqual([]),
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(toast).toHaveBeenCalledWith({
+      type: 'success',
+      message: m.studio_cast_look_deleted(),
+    });
+    mounted.client.clear();
+  });
+
+  it('delete of a look deleted elsewhere closes the dialog', async () => {
+    const look = makeCastLook({
+      id: 'delete-missing',
+      name: 'Stage',
+      reference_ids: ['look-ref-1'],
+    });
+    const member = memberFixture({ looks: [look] });
+    addMockCastMember({ ...member, looks: [] });
+    server.use(castLookNotFoundHandler);
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    client.setQueryData(studioKeys.castMember(member.id), member);
+    render(QueryHarness, {
+      props: {
+        component: CastLooksHarness as Component<object>,
+        componentProps: { memberId: member.id, memberGone: false },
+        client,
+      },
+    });
+    const toast = vi.spyOn(toastStore, 'addToast');
+    await openLookMenu('Stage');
+    await fireEvent.click(screen.getByRole('menuitem', { name: m.studio_cast_look_delete() }));
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_cast_look_delete() }));
+
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith({
+        type: 'info',
+        message: m.studio_cast_look_deleted_elsewhere(),
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(client.getQueryData<typeof member>(studioKeys.castMember(member.id))?.looks).toEqual([]);
+    client.clear();
+  });
+
+  it('delete failure stays in the dialog', async () => {
+    const look = makeCastLook({ id: 'delete-fails', name: 'Stage', reference_ids: ['look-ref-1'] });
+    const mounted = mount(memberFixture({ looks: [look] }));
+    server.use(
+      http.delete(`${BASE}/v1/studio/cast/:member_id/looks/:look_id`, () =>
+        HttpResponse.json(
+          { error: 'internal_error', message: 'failed', status_code: 500 },
+          { status: 500 },
+        ),
+      ),
+    );
+    await openLookMenu('Stage');
+    await fireEvent.click(screen.getByRole('menuitem', { name: m.studio_cast_look_delete() }));
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_cast_look_delete() }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      m.studio_cast_look_save_error(),
+    );
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    mounted.client.clear();
+  });
+
+  it('create on a deleted member keeps the draft locked', async () => {
+    const member = memberFixture();
+    let deleted = false;
+    server.use(
+      http.get(`${BASE}/v1/studio/cast/:member_id`, () =>
+        deleted
+          ? HttpResponse.json(
+              { error: 'cast_member_not_found', message: 'missing', status_code: 404 },
+              { status: 404 },
+            )
+          : HttpResponse.json(member),
+      ),
+      http.post(`${BASE}/v1/studio/cast/:member_id/looks`, () => {
+        deleted = true;
+        return HttpResponse.json(
+          { error: 'cast_member_not_found', message: 'missing', status_code: 404 },
+          { status: 404 },
+        );
+      }),
+    );
+    const mounted = mount(member);
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_cast_new_look() }));
+    await fireEvent.input(screen.getByLabelText(m.studio_cast_look_name()), {
+      target: { value: 'Keep this draft' },
+    });
+    await fireEvent.click(screen.getByLabelText('Face'));
+    await fireEvent.click(screen.getByRole('button', { name: m.common_save() }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain(m.studio_cast_member_gone());
+    expect((screen.getByLabelText(m.studio_cast_look_name()) as HTMLInputElement).value).toBe(
+      'Keep this draft',
+    );
+    expect((screen.getByLabelText(m.studio_cast_look_name()) as HTMLInputElement).readOnly).toBe(
+      true,
+    );
+    expect((screen.getByLabelText('Face') as HTMLInputElement).disabled).toBe(true);
+    expect(
+      (screen.getByRole('button', { name: m.common_save() }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(
+      (screen.getByRole('button', { name: m.common_cancel() }) as HTMLButtonElement).disabled,
+    ).toBe(false);
+    expect(screen.getByRole('heading', { name: m.studio_cast_look_new_title() })).toBeTruthy();
+    mounted.client.clear();
+  });
+
+  it('member deleted while the sheet is open locks it', async () => {
+    const member = memberFixture();
+    const mounted = mount(member);
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_cast_new_look() }));
+    await fireEvent.input(screen.getByLabelText(m.studio_cast_look_name()), {
+      target: { value: 'Keep this draft' },
+    });
+    await mounted.rerender({
+      component: CastLooksHarness as Component<object>,
+      componentProps: { memberId: member.id, memberGone: true },
+      client: mounted.client,
+    });
+
+    expect(screen.getByRole('alert').textContent).toContain(m.studio_cast_member_gone());
+    expect((screen.getByLabelText(m.studio_cast_look_name()) as HTMLInputElement).value).toBe(
+      'Keep this draft',
+    );
+    expect((screen.getByLabelText(m.studio_cast_look_name()) as HTMLInputElement).readOnly).toBe(
+      true,
+    );
+    expect((screen.getByLabelText('Face') as HTMLInputElement).disabled).toBe(true);
+    expect(
+      (screen.getByRole('button', { name: m.common_save() }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(
+      (screen.getByRole('button', { name: m.common_cancel() }) as HTMLButtonElement).disabled,
+    ).toBe(false);
+    mounted.client.clear();
+  });
+
+  it('delete on a deleted member closes the dialog', async () => {
+    const look = makeCastLook({
+      id: 'member-gone-look',
+      name: 'Stage',
+      reference_ids: ['look-ref-1'],
+    });
+    const member = memberFixture({ looks: [look] });
+    let deleted = false;
+    server.use(
+      http.get(`${BASE}/v1/studio/cast/:member_id`, () =>
+        deleted
+          ? HttpResponse.json(
+              { error: 'cast_member_not_found', message: 'missing', status_code: 404 },
+              { status: 404 },
+            )
+          : HttpResponse.json(member),
+      ),
+      http.delete(`${BASE}/v1/studio/cast/:member_id/looks/:look_id`, () => {
+        deleted = true;
+        return HttpResponse.json(
+          { error: 'cast_member_not_found', message: 'missing', status_code: 404 },
+          { status: 404 },
+        );
+      }),
+    );
+    const missingMember = mount(member);
+    await openLookMenu('Stage');
+    await fireEvent.click(screen.getByRole('menuitem', { name: m.studio_cast_look_delete() }));
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_cast_look_delete() }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    missingMember.unmount();
+    missingMember.client.clear();
+
+    deleted = false;
+    const stillThere = mount(member);
+    await openLookMenu('Stage');
+    await fireEvent.click(screen.getByRole('menuitem', { name: m.studio_cast_look_delete() }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    await stillThere.rerender({
+      component: CastLooksHarness as Component<object>,
+      componentProps: { memberId: member.id, memberGone: true },
+      client: stillThere.client,
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    stillThere.client.clear();
   });
 
   it('disables New look and each look menu for a gone member', () => {

@@ -15,6 +15,7 @@
 
   let {
     member,
+    memberGone,
     mode,
     isPending,
     serverFields,
@@ -23,6 +24,7 @@
     onsave,
   }: {
     member: CastMember;
+    memberGone: boolean;
     mode: LookSheetMode;
     isPending: boolean;
     serverFields: Partial<Record<'name' | 'references', string>>;
@@ -40,6 +42,15 @@
   let normalizedName = $derived(normalizeText(name));
   let nameLength = $derived(codePointLength(normalizedName));
   let nameValid = $derived(nameLength > 0 && nameLength <= STUDIO_LIMITS.castLookName);
+  let nameDescribedBy = $derived(
+    [
+      'cast-look-name-count',
+      !nameValid ? 'cast-look-name-help' : '',
+      serverFields.name ? 'cast-look-name-error' : '',
+    ]
+      .filter(Boolean)
+      .join(' '),
+  );
   let title = $derived(
     mode.kind === 'create' ? m.studio_cast_look_new_title() : m.studio_cast_look_edit(),
   );
@@ -64,7 +75,7 @@
 
   function submit(event: SubmitEvent): void {
     event.preventDefault();
-    if (isPending || !nameValid || selected.size === 0) return;
+    if (isPending || memberGone || !nameValid || selected.size === 0) return;
     onsave({ name: normalizedName, referenceIds: [...selected] });
   }
 </script>
@@ -89,6 +100,15 @@
       >
     </header>
 
+    {#if memberGone}
+      <p
+        role="alert"
+        class="rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger"
+      >
+        {m.studio_cast_member_gone()}
+      </p>
+    {/if}
+
     {#if serverMessage}
       <p
         role="alert"
@@ -105,10 +125,10 @@
       <input
         id="cast-look-name"
         bind:value={name}
-        readonly={isPending}
+        readonly={isPending || memberGone}
         maxlength={STUDIO_LIMITS.castLookName * 4}
         aria-invalid={Boolean(serverFields.name) || undefined}
-        aria-describedby="cast-look-name-count cast-look-name-help cast-look-name-error"
+        aria-describedby={nameDescribedBy}
         class="min-h-11 w-full rounded-xl border border-border bg-bg px-3 text-text focus:border-accent focus:outline-none"
       />
       <p id="cast-look-name-count" class="text-xs text-text-muted">
@@ -122,19 +142,15 @@
         <p id="cast-look-name-help" class="text-sm text-text-muted">
           {m.studio_cast_look_name_too_long()}
         </p>
-      {:else}
-        <span id="cast-look-name-help" class="sr-only">{m.studio_cast_look_name()}</span>
       {/if}
       {#if serverFields.name}
         <p id="cast-look-name-error" role="alert" class="text-sm text-danger">
           {serverFields.name}
         </p>
-      {:else}
-        <span id="cast-look-name-error" class="sr-only"></span>
       {/if}
     </div>
 
-    <fieldset class="space-y-3" disabled={isPending}>
+    <fieldset class="space-y-3" disabled={isPending || memberGone}>
       <legend class="mb-2 text-sm font-semibold text-text"
         >{m.studio_cast_references_heading()}</legend
       >
@@ -150,7 +166,7 @@
                 <input
                   type="checkbox"
                   checked={selected.has(reference.id)}
-                  disabled={isPending}
+                  disabled={isPending || memberGone}
                   onchange={(event) =>
                     toggleReference(
                       reference.id,
@@ -186,7 +202,7 @@
       <button
         type="submit"
         class="min-h-11 rounded-xl bg-accent px-5 font-semibold text-bg disabled:cursor-not-allowed disabled:opacity-50"
-        disabled={isPending || !nameValid || selected.size === 0}
+        disabled={isPending || memberGone || !nameValid || selected.size === 0}
       >
         {isPending ? m.studio_saving() : m.common_save()}
       </button>

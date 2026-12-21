@@ -31,6 +31,7 @@ function mount({
   const view = render(LookSheet, {
     props: {
       member,
+      memberGone: false,
       mode,
       isPending,
       serverFields: {},
@@ -113,5 +114,32 @@ describe('LookSheet', () => {
     ).toBe(true);
     await fireEvent.keyDown(form!, { key: 'Escape' });
     expect(onclose).not.toHaveBeenCalled();
+  });
+
+  it('describes the name only with visible hints', async () => {
+    const view = mount();
+    const input = screen.getByLabelText(m.studio_cast_look_name()) as HTMLInputElement;
+    const ids = () => (input.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean);
+    expect(ids()).toEqual(['cast-look-name-count', 'cast-look-name-help']);
+
+    await fireEvent.input(input, { target: { value: 'Stage' } });
+    expect(ids()).toEqual(['cast-look-name-count']);
+
+    await fireEvent.input(input, { target: { value: '' } });
+    expect(ids()).toEqual(['cast-look-name-count', 'cast-look-name-help']);
+
+    await fireEvent.input(input, { target: { value: 'Stage' } });
+    await view.rerender({
+      member: makeCastMember({ references: refs }),
+      memberGone: false,
+      mode: { kind: 'create' },
+      isPending: false,
+      serverFields: { name: m.studio_cast_look_name_taken() },
+      serverMessage: '',
+      onclose: view.onclose,
+      onsave: view.onsave,
+    });
+    expect(ids()).toEqual(['cast-look-name-count', 'cast-look-name-error']);
+    expect(screen.getByRole('alert').textContent).toContain(m.studio_cast_look_name_taken());
   });
 });

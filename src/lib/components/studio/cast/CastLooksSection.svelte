@@ -10,6 +10,7 @@
     applyLookRemoved,
     createCastLookMutationOptions,
     deleteCastLookMutationOptions,
+    lookPatch,
     lookReferenceIdsInOrder,
     patchCastLookMutationOptions,
   } from '$lib/queries/studioCast';
@@ -24,7 +25,6 @@
 
   type CastMember = components['schemas']['CastMemberOut'];
   type CastLook = components['schemas']['CastLookOut'];
-  type CastLookPatch = components['schemas']['CastLookPatch'];
 
   let {
     member,
@@ -61,6 +61,13 @@
         : '',
   );
 
+  $effect(() => {
+    if (memberGone && !deleteMutation.isPending && deleteLook) {
+      deleteLook = null;
+      deleteError = '';
+    }
+  });
+
   function cachedMember(): CastMember {
     return qc.getQueryData<CastMember>(studioKeys.castMember(member.id)) ?? member;
   }
@@ -82,10 +89,6 @@
   function closeSheet(): void {
     if (saving) return;
     sheetMode = null;
-  }
-
-  function equalIdSets(left: readonly string[], right: readonly string[]): boolean {
-    return left.length === right.length && left.every((id) => right.includes(id));
   }
 
   function mappedErrorText(mapped: ReturnType<typeof castLookError>): string {
@@ -111,9 +114,7 @@
         addToast({ type: 'info', message: m.studio_cast_look_deleted_elsewhere() });
         return;
       }
-      const patch: CastLookPatch = {};
-      if (latest.name !== name) patch.name = name;
-      if (!equalIdSets(latest.reference_ids, referenceIds)) patch.reference_ids = referenceIds;
+      const patch = lookPatch(current, mode.look, { name, referenceIds });
       if (Object.keys(patch).length === 0) {
         sheetMode = null;
         return;
@@ -194,8 +195,10 @@
       addToast({ type: 'success', message: m.studio_cast_look_deleted() });
     } catch (error) {
       if (isCastMemberNotFound(error)) {
-        if (requestSession.active) void onrefresh();
-        else addToast({ type: 'error', message: m.studio_cast_look_save_error() });
+        if (requestSession.active) {
+          deleteLook = null;
+          void onrefresh();
+        } else addToast({ type: 'error', message: m.studio_cast_look_save_error() });
         return;
       }
       if (isCastLookNotFound(error)) {
@@ -342,6 +345,7 @@
   {#key sheetMode.kind === 'edit' ? sheetMode.look.id : 'new'}
     <LookSheet
       {member}
+      {memberGone}
       mode={sheetMode}
       isPending={saving}
       serverFields={formFields}

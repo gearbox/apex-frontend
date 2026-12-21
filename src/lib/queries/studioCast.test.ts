@@ -14,6 +14,7 @@ import {
   castMemberQueryOptions,
   createCastLookMutationOptions,
   deleteCastLookMutationOptions,
+  lookPatch,
   lookReferenceIdsInOrder,
   patchCastMemberMutationOptions,
   patchCastLookMutationOptions,
@@ -93,6 +94,40 @@ describe('cast query helpers', () => {
       'first',
       'later',
     ]);
+  });
+
+  it('look patch compares against the opened look', () => {
+    const baseline = makeCastLook({
+      id: 'look-baseline',
+      name: 'Stage',
+      reference_ids: ['a', 'b'],
+    });
+    expect(lookPatch(member, baseline, { name: 'Tour', referenceIds: ['a', 'b'] })).toEqual({
+      name: 'Tour',
+    });
+    expect(lookPatch(member, baseline, { name: 'Stage', referenceIds: ['a', 'c'] })).toEqual({
+      reference_ids: ['a', 'c'],
+    });
+    expect(lookPatch(member, baseline, { name: 'Stage', referenceIds: ['b', 'a'] })).toEqual({});
+
+    const memberWithoutBaselineReference = makeCastMember({
+      references: [refs[1]!],
+      looks: [baseline],
+    });
+    expect(
+      lookPatch(memberWithoutBaselineReference, baseline, {
+        name: 'Stage',
+        referenceIds: ['b'],
+      }),
+    ).toEqual({});
+    expect(lookPatch(member, baseline, { name: '  Stage  ', referenceIds: ['a', 'b'] })).toEqual(
+      {},
+    );
+
+    const lowercaseBaseline = { ...baseline, name: 'stage' };
+    expect(
+      lookPatch(member, lowercaseBaseline, { name: 'Stage', referenceIds: ['a', 'b'] }),
+    ).toEqual({ name: 'Stage' });
   });
 
   it('uses cursor pagination and a single per-member scope/key', () => {

@@ -108,6 +108,25 @@ export function lookReferenceIdsInOrder(member: CastMember, ids: Iterable<string
     .map((reference) => reference.id);
 }
 
+export function lookPatch(
+  member: CastMember,
+  baseline: CastLook,
+  value: { name: string; referenceIds: Iterable<string> },
+): CastLookPatch {
+  const patch: CastLookPatch = {};
+  const name = normalizeText(value.name);
+  if (name !== normalizeText(baseline.name)) patch.name = name;
+
+  const referenceIds = lookReferenceIdsInOrder(member, value.referenceIds);
+  const baselineReferenceIds = lookReferenceIdsInOrder(member, baseline.reference_ids);
+  const sameReferences =
+    referenceIds.length === baselineReferenceIds.length &&
+    referenceIds.every((id) => baselineReferenceIds.includes(id));
+  if (!sameReferences) patch.reference_ids = referenceIds;
+
+  return patch;
+}
+
 /** Library holds change per write; member/list caches refresh once the member's queue drains. */
 export function reconcileCastMember(
   qc: QueryClient,

@@ -65,6 +65,19 @@ describe('cast error mapping', () => {
     );
   });
 
+  it('shows unmapped look issues alongside mapped field issues', () => {
+    const result = castLookError(
+      apiError('document_invalid', 422, {
+        issues: [
+          { path: 'name', code: 'empty_after_normalization' },
+          { path: 'look', code: 'too_long_after_normalization' },
+        ],
+      }),
+    );
+    expect(result.fields.name).toBe(m.studio_issue_empty());
+    expect(result.message).toBe(m.studio_issue_too_long());
+  });
+
   it('recognizes only missing looks as cast look not found', () => {
     expect(isCastLookNotFound(apiError('cast_look_not_found', 404))).toBe(true);
     expect(isCastLookNotFound(apiError('cast_member_not_found', 404))).toBe(false);

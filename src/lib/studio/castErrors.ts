@@ -196,16 +196,22 @@ export function castLookError(error: unknown): {
     const issues = validationIssues(error);
     const nameIssues = issues.filter((item) => item.path === 'name');
     const referenceIssues = issues.filter((item) => /^reference_ids(?:\[|$)/u.test(item.path));
+    const unmappedIssues = issues.filter(
+      (item) => item.path !== 'name' && !/^reference_ids(?:\[|$)/u.test(item.path),
+    );
     const nameMessages = nameIssues.map(issueMessage);
+    const unmappedMessages = unmappedIssues.map(issueMessage);
+    const message = unmappedMessages.join(' ');
     return {
       fields: {
         ...(nameMessages.length ? { name: nameMessages.join(' ') } : {}),
         ...(referenceIssues.length ? { references: m.studio_cast_look_references_changed() } : {}),
       },
       message:
-        nameMessages.length === 0 && referenceIssues.length === 0
+        message ||
+        (nameMessages.length === 0 && referenceIssues.length === 0
           ? m.studio_cast_look_save_error()
-          : '',
+          : ''),
       refetchMember: referenceIssues.length > 0,
     };
   }
