@@ -13,20 +13,39 @@ function heldCount(detail: unknown): number {
   return total || 1;
 }
 
+function holders(detail: unknown): Array<{ kind?: unknown; count?: unknown }> {
+  if (typeof detail !== 'object' || detail === null) return [];
+  const value = (detail as Record<string, unknown>).holders;
+  return Array.isArray(value)
+    ? value.filter(
+        (holder): holder is { kind?: unknown; count?: unknown } =>
+          typeof holder === 'object' && holder !== null,
+      )
+    : [];
+}
+
 function isArtworkHeld(detail: unknown): boolean {
-  if (typeof detail !== 'object' || detail === null) return false;
-  const holders = (detail as Record<string, unknown>).holders;
-  if (!Array.isArray(holders)) return false;
-  return holders.some((holder) => {
-    if (typeof holder !== 'object' || holder === null) return false;
-    const kind = (holder as Record<string, unknown>).kind;
-    return kind === 'studio.track_artwork' || kind === 'studio.project_artwork';
-  });
+  return holders(detail).some(
+    (holder) => holder.kind === 'studio.track_artwork' || holder.kind === 'studio.project_artwork',
+  );
+}
+
+export function castHeldCount(detail: unknown): number {
+  const total = holders(detail).reduce((sum, holder) => {
+    if (holder.kind !== 'studio.cast_reference') return sum;
+    return typeof holder.count === 'number' && Number.isFinite(holder.count) && holder.count > 0
+      ? sum + holder.count
+      : sum;
+  }, 0);
+  return total || 1;
 }
 
 export function assetDeleteError(error: unknown, fallback = m.library_delete_error()): string {
   if (error instanceof ApiRequestError && error.error === 'asset_held') {
     if (isArtworkHeld(error.detail)) return m.library_artwork_held();
+    if (holders(error.detail).some((holder) => holder.kind === 'studio.cast_reference')) {
+      return m.library_cast_held({ count: String(castHeldCount(error.detail)) });
+    }
     return m.library_asset_held({ count: String(heldCount(error.detail)) });
   }
   return fallback;

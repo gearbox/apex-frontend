@@ -25,6 +25,11 @@ for an artist creates the member and then links it; a retry after link failure p
 artist. Changing `performer_for` starts a fresh create form and draft for the new route context.
 Deletion is refused while an artist names the member, and the client never unlinks it automatically.
 
+Looks are name-ordered subsets of a member's references and share that member scope. Empty looks
+remain visible after their last reference is removed, but the UI never creates or saves an empty
+look. Edits send only changed fields, with selected references in position order. Holder queries
+live under the `cast` key prefix, so cast reconciliation refreshes the Library's holder lists.
+
 The artwork and reference sheets share `LibraryImageSource` for image-only library paging. Its next
 page failure waits for an explicit Retry tap; it does not restart the request by itself.
 
@@ -43,6 +48,8 @@ page failure waits for an explicit Retry tap; it does not restart the request by
 - `src/lib/components/studio/cast/CastNewPage.test.ts`
 - `src/lib/components/studio/cast/AddReferenceSheet.test.ts`
 - `src/lib/components/studio/cast/CastReferenceGrid.test.ts`
+- `src/lib/components/studio/cast/LookSheet.test.ts`
+- `src/lib/components/studio/cast/CastLooksSection.test.ts`
 - `src/lib/components/studio/cast/ArtistPerformerSection.test.ts`
 - `src/lib/components/studio/cast/DeleteCastMemberDialog.test.ts`
 - `src/routes/(app)/(shell)/app/cast/cast-index.test.ts`

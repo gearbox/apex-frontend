@@ -7,9 +7,11 @@ import {
   studioError,
   validationIssues,
 } from '$lib/studio/formErrors';
+import { STUDIO_LIMITS } from '$lib/studio/limits';
 import * as m from '$paraglide/messages';
 
 export type CastField = 'name' | 'appearance' | 'description' | 'label' | 'asset';
+export type CastLookField = 'name' | 'references';
 type MemberSaveResult = { fields: Partial<Record<CastField, string>>; message: string };
 
 function code(error: unknown): string {
@@ -166,4 +168,51 @@ export function isCastMemberNotFound(error: unknown): boolean {
     error.status_code === 404 &&
     error.error === 'cast_member_not_found'
   );
+}
+
+export function castLookError(error: unknown): {
+  fields: Partial<Record<CastLookField, string>>;
+  message: string;
+  refetchMember: boolean;
+} {
+  if (error == null || isHandledGlobally(error)) {
+    return { fields: {}, message: '', refetchMember: false };
+  }
+  const apiError = studioError(error);
+  if (apiError?.status_code === 409 && apiError.error === 'cast_look_name_taken') {
+    return { fields: { name: m.studio_cast_look_name_taken() }, message: '', refetchMember: false };
+  }
+  if (apiError?.status_code === 409 && apiError.error === 'cast_limit_reached') {
+    const detail = detailObject(error);
+    if (detail.kind === 'looks') {
+      return {
+        fields: {},
+        message: m.studio_cast_looks_limit({ count: String(STUDIO_LIMITS.castLooks) }),
+        refetchMember: false,
+      };
+    }
+  }
+  if (apiError?.status_code === 422 && apiError.error === 'document_invalid') {
+    const issues = validationIssues(error);
+    const nameIssues = issues.filter((item) => item.path === 'name');
+    const referenceIssues = issues.filter((item) => /^reference_ids(?:\[|$)/u.test(item.path));
+    const nameMessages = nameIssues.map(issueMessage);
+    return {
+      fields: {
+        ...(nameMessages.length ? { name: nameMessages.join(' ') } : {}),
+        ...(referenceIssues.length ? { references: m.studio_cast_look_references_changed() } : {}),
+      },
+      message:
+        nameMessages.length === 0 && referenceIssues.length === 0
+          ? m.studio_cast_look_save_error()
+          : '',
+      refetchMember: referenceIssues.length > 0,
+    };
+  }
+  return { fields: {}, message: m.studio_cast_look_save_error(), refetchMember: false };
+}
+
+export function isCastLookNotFound(error: unknown): boolean {
+  const apiError = studioError(error);
+  return apiError?.status_code === 404 && apiError.error === 'cast_look_not_found';
 }

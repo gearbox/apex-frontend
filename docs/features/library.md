@@ -20,6 +20,8 @@ uploads. In the picker, desktop uses a hover trash button and mobile uses a 500 
 opens a confirmation dialog. `ConfirmDeleteModal` leaves mutation ownership with its parent.
 `SwipeToDelete` uses touch events and is disabled by its caller when deletion is unavailable.
 `ContextMenu` handles desktop right-click menus and keeps them within the viewport.
+Held images name their cast holders in the details sheet when Studio is available; after an
+`asset_held` delete error, the sheet refreshes that asset's detail so its current held state appears.
 
 ## In-flight jobs
 
@@ -32,6 +34,8 @@ See the [Wan video contract](https://github.com/gearbox/apex/blob/master/docs/co
 - `src/lib/queries/library.test.ts`
 - `src/lib/components/library/AssetCard.test.ts`
 - `src/lib/components/library/AssetDetailsSheet.test.ts`
+- `src/lib/components/library/CastHoldersList.test.ts`
+- `src/lib/library/deleteErrors.test.ts`
 - `src/routes/(app)/(shell)/app/library/library-page.test.ts`
 - `src/lib/queries/jobs.test.ts`
 - `tests/e2e/library/library.spec.ts`

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, vi, beforeEach, beforeAll, afterAll, afterEach } from 'vitest';
 import { tick } from 'svelte';
 import { render, screen, fireEvent, within } from '@testing-library/svelte';
 import type { components } from '$lib/api/types';
@@ -18,6 +18,13 @@ import type { SaveOutcome } from '$lib/media/save';
 import { feedbackDialog } from '$lib/stores/feedbackDialog.svelte';
 import { installMediaElementStubs } from '$lib/media/testing/mediaElementStubs';
 import * as m from '$paraglide/messages';
+import { setStudioCapabilityForTest } from '$lib/product/capabilities';
+import { makeCastMemberSummary } from '../../../mocks/factories/studio';
+import { http, HttpResponse } from 'msw';
+import { server } from '../../../mocks/server';
+import { MOCK_BASE_URL as BASE } from '../../../mocks/config';
+import { libraryKeys } from '$lib/queries/library';
+import * as toastStore from '$lib/stores/toasts';
 
 type LibraryAssetDetail = components['schemas']['LibraryAssetDetail'];
 type LibraryGroupDetail = components['schemas']['LibraryGroupDetail'];
@@ -45,6 +52,16 @@ let detailData: LibraryAssetDetail | undefined;
 let groupData: LibraryGroupDetail | undefined;
 let lineageQueryCalls = 0;
 const mutateAsyncMock = vi.fn();
+const castHolderData = {
+  items: [] as ReturnType<typeof makeCastMemberSummary>[],
+  limit: 50,
+  has_more: false,
+  next_cursor: null,
+};
+const { invalidateQueriesMock, castHolderQueryCalls } = vi.hoisted(() => ({
+  invalidateQueriesMock: vi.fn(),
+  castHolderQueryCalls: { count: 0 },
+}));
 const oncloseMock = vi.fn();
 const onmutedchangeMock = vi.fn();
 const onfullscreenchangeMock = vi.fn();
@@ -130,6 +147,18 @@ vi.mock('@tanstack/svelte-query', () => ({
         isError: false,
       };
     }
+    if (scope === 'studio' && kind === 'cast') {
+      castHolderQueryCalls.count += 1;
+      return {
+        get data() {
+          return castHolderData;
+        },
+        isPending: false,
+        isLoadingError: false,
+        isRefetchError: false,
+        refetch: vi.fn(),
+      };
+    }
     return {
       get data() {
         return detailData;
@@ -152,7 +181,7 @@ vi.mock('@tanstack/svelte-query', () => ({
     };
   }),
   useQueryClient: vi.fn(() => ({
-    invalidateQueries: vi.fn(),
+    invalidateQueries: invalidateQueriesMock,
     ensureQueryData: vi.fn(() => Promise.resolve(detailData)),
   })),
 }));
@@ -228,6 +257,15 @@ beforeEach(() => {
   prewarmMediaWithSignalMock.mockClear();
   gotoMock.mockReset().mockResolvedValue(undefined);
   feedbackDialog.reset();
+  setStudioCapabilityForTest('unknown');
+  castHolderData.items = [];
+  invalidateQueriesMock.mockClear();
+  castHolderQueryCalls.count = 0;
+});
+
+afterEach(() => {
+  setStudioCapabilityForTest('unknown');
+  vi.restoreAllMocks();
 });
 
 describe('AssetDetailsSheet — unified variation selection', () => {
@@ -618,6 +656,87 @@ describe('AssetDetailsSheet — delete confirm', () => {
 
     expect(mutateAsyncMock).toHaveBeenCalledWith('output:abc');
     await vi.waitFor(() => expect(oncloseMock).toHaveBeenCalledTimes(1));
+  });
+
+  it('names cast holders of a held image when Studio is available', async () => {
+    setStudioCapabilityForTest('available');
+    detailData = makeLibraryAssetDetail({
+      asset_ref: 'upload:cast-held',
+      held: true,
+      media: makeMediaObject({ media_type: 'image' }),
+      available_actions: [],
+    });
+    castHolderData.items = [makeCastMemberSummary({ id: 'cast-holder-1', name: 'Mira Vale' })];
+    renderSheet({ assetRef: 'upload:cast-held' });
+
+    expect(await screen.findByRole('heading', { name: m.studio_cast_used_by() })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Mira Vale' }).getAttribute('href')).toContain(
+      '/app/cast/cast-holder-1',
+    );
+    expect(screen.getByTestId('library-held-badge')).toBeTruthy();
+  });
+
+  it('does not load cast holders for non-image media or before Studio is available', () => {
+    detailData = makeLibraryAssetDetail({
+      asset_ref: 'upload:held-image-no-studio',
+      held: true,
+      available_actions: [],
+    });
+    const imageSheet = renderSheet({ assetRef: 'upload:held-image-no-studio' });
+    expect(castHolderQueryCalls.count).toBe(0);
+    expect(screen.queryByRole('heading', { name: m.studio_cast_used_by() })).toBeNull();
+    imageSheet.unmount();
+
+    setStudioCapabilityForTest('available');
+    detailData = makeLibraryAssetDetail({
+      asset_ref: 'upload:held-video',
+      held: true,
+      media: makeVideoMediaObject(),
+      available_actions: [],
+    });
+    const videoSheet = renderSheet({ assetRef: 'upload:held-video' });
+    expect(castHolderQueryCalls.count).toBe(0);
+    videoSheet.unmount();
+  });
+
+  it('refreshes the stale asset after an asset_held delete error', async () => {
+    detailData = makeLibraryAssetDetail({
+      asset_ref: 'upload:cast-delete-held',
+      held: false,
+      available_actions: ['delete'],
+    });
+    server.use(
+      http.delete(`${BASE}/v1/library/assets/upload:cast-delete-held`, () =>
+        HttpResponse.json(
+          {
+            error: 'asset_held',
+            message: 'held',
+            status_code: 409,
+            detail: { holders: [{ kind: 'studio.cast_reference', count: 2 }] },
+          },
+          { status: 409 },
+        ),
+      ),
+    );
+    const toast = vi.spyOn(toastStore, 'addToast');
+    renderSheet({ assetRef: 'upload:cast-delete-held' });
+    await fireEvent.click(screen.getByLabelText('Delete'));
+    const dialog = screen.getByRole('dialog', { name: 'Delete Asset' });
+    await fireEvent.click(within(dialog).getByText('Delete'));
+
+    await vi.waitFor(() => {
+      expect(invalidateQueriesMock).toHaveBeenCalledWith({
+        queryKey: libraryKeys.asset('upload:cast-delete-held'),
+        exact: true,
+      });
+    });
+    await vi.waitFor(() =>
+      expect(toast).toHaveBeenCalledWith({
+        type: 'error',
+        message: m.library_cast_held({ count: '2' }),
+      }),
+    );
+    toast.mockRestore();
   });
 });
 

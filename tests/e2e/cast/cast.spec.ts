@@ -1,6 +1,11 @@
 import { test, expect } from '../fixtures/auth.fixture';
 import type { components } from '../../../src/lib/api/types';
-import { makeArtist, makeCastMember, makeCastReference } from '../../../src/mocks/factories/studio';
+import {
+  makeArtist,
+  makeCastLook,
+  makeCastMember,
+  makeCastReference,
+} from '../../../src/mocks/factories/studio';
 import { makeLibraryAssetItem } from '../../../src/mocks/factories/library';
 import { makeStandardImageMedia } from '../../../src/mocks/factories/media';
 import { jsonRoute } from '../helpers/api';
@@ -62,6 +67,7 @@ async function installCastApi(
   const artists = options.artists ?? [];
   let nextMember = 91;
   let nextReference = 91;
+  let nextLook = 91;
   let uploads = 0;
   let duplicateLabel = options.duplicateLabelOnce;
 
@@ -111,7 +117,8 @@ async function installCastApi(
   });
   await page.route('**/v1/studio/cast**', (route) => {
     const request = route.request();
-    const pathname = new URL(request.url()).pathname;
+    const url = new URL(request.url());
+    const pathname = url.pathname;
     const memberMatch = pathname.match(/^\/v1\/studio\/cast\/([^/]+)(?:\/(.*))?$/u);
 
     if (request.method() === 'POST' && !memberMatch) {
@@ -186,6 +193,49 @@ async function installCastApi(
         });
         return jsonRoute(member)(route);
       }
+      if (suffix === 'looks' && request.method() === 'POST') {
+        const body = request.postDataJSON() as { name: string; reference_ids: string[] };
+        const selected = new Set(body.reference_ids);
+        const look = makeCastLook({
+          id: `00000000-0000-4000-8002-${String(nextLook++).padStart(12, '0')}`,
+          name: body.name,
+          reference_ids: [...member.references]
+            .sort((a, b) => a.position - b.position)
+            .filter((reference) => selected.has(reference.id))
+            .map((reference) => reference.id),
+        });
+        member.looks.push(look);
+        member.looks.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+        return jsonRoute(look, 201)(route);
+      }
+      const lookMatch = suffix?.match(/^looks\/([^/]+)$/u);
+      if (lookMatch) {
+        const lookId = lookMatch[1];
+        const lookIndex = member.looks.findIndex((item) => item.id === lookId);
+        const look = member.looks[lookIndex];
+        if (!look)
+          return jsonRoute(
+            { error: 'cast_look_not_found', message: 'Missing', status_code: 404 },
+            404,
+          )(route);
+        if (request.method() === 'PATCH') {
+          const body = request.postDataJSON() as { name?: string; reference_ids?: string[] };
+          if (body.name !== undefined) look.name = body.name;
+          if (body.reference_ids !== undefined) {
+            const selected = new Set(body.reference_ids);
+            look.reference_ids = [...member.references]
+              .sort((a, b) => a.position - b.position)
+              .filter((reference) => selected.has(reference.id))
+              .map((reference) => reference.id);
+          }
+          member.looks.sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+          return jsonRoute(look)(route);
+        }
+        if (request.method() === 'DELETE') {
+          member.looks.splice(lookIndex, 1);
+          return route.fulfill({ status: 204 });
+        }
+      }
       const referenceMatch = suffix?.match(/^references\/([^/]+)$/u);
       if (referenceMatch) {
         const referenceId = referenceMatch[1];
@@ -208,21 +258,29 @@ async function installCastApi(
         if (request.method() === 'DELETE') {
           member.references.splice(referenceIndex, 1);
           member.references.forEach((item, position) => (item.position = position));
+          member.looks.forEach((look) => {
+            look.reference_ids = look.reference_ids.filter((id) => id !== referenceId);
+          });
           return route.fulfill({ status: 204 });
         }
       }
     }
 
-    const summaries = members.map((member) => ({
-      id: member.id,
-      name: member.name,
-      appearance: member.appearance,
-      reference_count: member.references.length,
-      look_count: member.looks.length,
-      cover: member.references[0]?.media ?? null,
-      created_at: member.created_at,
-      updated_at: member.updated_at,
-    }));
+    const holding = url.searchParams.get('holding');
+    const summaries = members
+      .filter(
+        (member) => !holding || member.references.some((reference) => reference.asset === holding),
+      )
+      .map((member) => ({
+        id: member.id,
+        name: member.name,
+        appearance: member.appearance,
+        reference_count: member.references.length,
+        look_count: member.looks.length,
+        cover: member.references[0]?.media ?? null,
+        created_at: member.created_at,
+        updated_at: member.updated_at,
+      }));
     return jsonRoute({ items: summaries, limit: 30, has_more: false, next_cursor: null })(route);
   });
   return {
@@ -340,6 +398,71 @@ test('device label retry reuses the single upload @cross-browser', async ({
 
   expect(api.uploads).toBe(1);
   expect(api.members[0]?.references.map((reference) => reference.label)).toEqual(['Hair']);
+});
+
+test('cast looks keep reference sets and expose empty looks @cross-browser', async ({
+  authenticatedPage: page,
+}) => {
+  const api = await installCastApi(page);
+  const member = makeCastMember({
+    id: '00000000-0000-4000-8000-000000000092',
+    name: 'Iris Vale',
+    references: ['Face', 'Profile', 'Full body'].map((label, position) => {
+      const referenceId = `00000000-0000-4000-8001-${String(position + 201).padStart(12, '0')}`;
+      return makeCastReference({
+        id: referenceId,
+        label,
+        position,
+        asset: libraryAssetRef,
+        media: mediaFor(libraryAssetRef),
+      });
+    }),
+  });
+  api.members.push(member);
+
+  await page.goto(`/app/cast/${member.id}`);
+  await expect(page.getByRole('heading', { name: 'Iris Vale', level: 1 })).toBeVisible();
+  await expectNoSeriousAxeViolations(page);
+  await page.getByRole('button', { name: 'New look' }).click();
+  let sheet = page.getByRole('dialog', { name: 'New look' });
+  await sheet.getByLabel('Name').fill('Stage');
+  await sheet.getByRole('checkbox', { name: 'Face' }).check();
+  await sheet.getByRole('checkbox', { name: 'Profile' }).check();
+  await expectNoSeriousAxeViolations(page);
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(sheet).toHaveCount(0);
+  let lookRow = page.locator('article').filter({ hasText: 'Stage' });
+  await expect(lookRow).toContainText('References: 2');
+  await expect(lookRow.locator('img')).toHaveCount(2);
+  await expectNoSeriousAxeViolations(page);
+
+  await lookRow.getByRole('button', { name: 'Actions for Stage' }).click();
+  await page.getByRole('menuitem', { name: 'Edit look' }).click();
+  sheet = page.getByRole('dialog', { name: 'Edit look' });
+  await sheet.getByLabel('Name').fill('Tour');
+  await sheet.getByRole('checkbox', { name: 'Profile' }).uncheck();
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(sheet).toHaveCount(0);
+  lookRow = page.locator('article').filter({ hasText: 'Tour' });
+  await expect(lookRow).toContainText('References: 1');
+
+  await page.getByRole('button', { name: 'Actions for Face' }).click();
+  await page.getByRole('menuitem', { name: 'Remove' }).click();
+  const removeDialog = page.getByRole('dialog', { name: 'Remove' });
+  await removeDialog.getByRole('button', { name: 'Remove' }).click();
+  await expect(removeDialog).toHaveCount(0);
+  lookRow = page.locator('article').filter({ hasText: 'Tour' });
+  await expect(lookRow).toContainText('References: 0');
+  await expect(lookRow.getByText('Empty', { exact: true })).toBeVisible();
+  await expect(lookRow).toContainText("Storyboards can't use an empty look.");
+
+  await lookRow.getByRole('button', { name: 'Actions for Tour' }).click();
+  await page.getByRole('menuitem', { name: 'Delete look' }).click();
+  const deleteDialog = page.getByRole('dialog', { name: 'Delete look' });
+  await expect(deleteDialog).toContainText('Its references stay.');
+  await deleteDialog.getByRole('button', { name: 'Delete look' }).click();
+  await expect(deleteDialog).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Actions for Tour' })).toHaveCount(0);
 });
 
 test('creating an artist performer links the member and prevents its deletion @cross-browser', async ({

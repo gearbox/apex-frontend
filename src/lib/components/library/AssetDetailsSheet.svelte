@@ -59,6 +59,9 @@
   import type { components } from '$lib/api/types';
   import { feedbackDialog, openFeedbackDialog } from '$lib/stores/feedbackDialog.svelte';
   import { assetDeleteError } from '$lib/library/deleteErrors';
+  import { ApiRequestError } from '$lib/api/errors';
+  import CastHoldersList from './CastHoldersList.svelte';
+  import { isCapabilityAvailable, studioCapability } from '$lib/product/capabilities';
 
   type LibraryGroupDetail = components['schemas']['LibraryGroupDetail'];
   type LibraryOutputItem = components['schemas']['LibraryOutputItem'];
@@ -123,6 +126,7 @@
   const currentDetail = $derived(
     detailQuery.data?.asset_ref === selectedAssetRef ? detailQuery.data : undefined,
   );
+
   const groupQuery = createQuery(() =>
     activeGroupJobId
       ? libraryGroupQueryOptions(activeGroupJobId)
@@ -275,8 +279,8 @@
   }
 
   async function handleDelete() {
+    const deletingAssetRef = selectedAssetRef;
     try {
-      const deletingAssetRef = selectedAssetRef;
       const group = currentGroup;
       const index =
         group?.outputs.findIndex((output) => output.asset_ref === deletingAssetRef) ?? -1;
@@ -303,6 +307,12 @@
         queryClient.removeQueries({ queryKey: libraryKeys.asset(deletingAssetRef), exact: true });
       }
     } catch (error) {
+      if (error instanceof ApiRequestError && error.error === 'asset_held') {
+        void queryClient.invalidateQueries({
+          queryKey: libraryKeys.asset(deletingAssetRef),
+          exact: true,
+        });
+      }
       addToast({ type: 'error', message: assetDeleteError(error) });
     } finally {
       showDeleteConfirm = false;
@@ -544,6 +554,11 @@
           <Pin size={13} aria-hidden="true" />
           {m.library_held_badge()}
         </div>
+        {#if detail.media.media_type === 'image' && isCapabilityAvailable($studioCapability)}
+          {#key detail.asset_ref}
+            <CastHoldersList assetRef={detail.asset_ref} />
+          {/key}
+        {/if}
       {/if}
 
       <!-- Action buttons -->

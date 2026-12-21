@@ -4,11 +4,19 @@ import { http, HttpResponse } from 'msw';
 import { server } from '../../mocks/server';
 import { MOCK_BASE_URL as BASE } from '../../mocks/config';
 import {
+  applyLookAdded,
+  applyLookChanged,
+  applyLookRemoved,
   addCastReferenceMutationOptions,
   applyReferenceRemoved,
+  castHoldingQueryOptions,
   castListInfiniteQueryOptions,
   castMemberQueryOptions,
+  createCastLookMutationOptions,
+  deleteCastLookMutationOptions,
+  lookReferenceIdsInOrder,
   patchCastMemberMutationOptions,
+  patchCastLookMutationOptions,
   reconcileCastMember,
   reorderedIds,
   reorderCastReferenceMutationOptions,
@@ -43,6 +51,48 @@ describe('cast query helpers', () => {
       ],
       looks: [{ reference_ids: ['a'] }],
     });
+  });
+
+  it('look merges keep name order, are idempotent by id, and preserve references', () => {
+    const source = makeCastMember({
+      references: refs,
+      looks: [
+        makeCastLook({ id: 'look-z', name: 'Zulu', reference_ids: ['c'] }),
+        makeCastLook({ id: 'look-a', name: 'alpha', reference_ids: ['a', 'b'] }),
+      ],
+    });
+    const added = makeCastLook({ id: 'look-m', name: 'Mira', reference_ids: ['b', 'a'] });
+    const withAdded = applyLookAdded(source, added);
+    expect(withAdded.looks.map((look) => look.id)).toEqual(['look-a', 'look-m', 'look-z']);
+    expect(applyLookAdded(withAdded, added).looks).toEqual(withAdded.looks);
+    expect(withAdded.references).toEqual(source.references);
+
+    const changed = applyLookChanged(
+      withAdded,
+      makeCastLook({ id: 'look-z', name: 'Beta', reference_ids: ['c', 'b'] }),
+    );
+    expect(changed.looks.map((look) => look.id)).toEqual(['look-a', 'look-z', 'look-m']);
+    expect(applyLookChanged(changed, changed.looks[1]!).looks).toEqual(changed.looks);
+    expect(changed.references).toEqual(source.references);
+
+    const removed = applyLookRemoved(changed, 'look-a');
+    expect(removed.looks.map((look) => look.id)).toEqual(['look-z', 'look-m']);
+    expect(applyLookRemoved(removed, 'look-a')).toEqual(removed);
+    expect(removed.references).toEqual(source.references);
+  });
+
+  it('look reference ids follow positions and drop unknown ids', () => {
+    const reordered = makeCastMember({
+      references: [
+        makeCastReference({ id: 'later', position: 2 }),
+        makeCastReference({ id: 'first', position: 0 }),
+        makeCastReference({ id: 'middle', position: 1 }),
+      ],
+    });
+    expect(lookReferenceIdsInOrder(reordered, ['later', 'missing', 'first', 'later'])).toEqual([
+      'first',
+      'later',
+    ]);
   });
 
   it('uses cursor pagination and a single per-member scope/key', () => {
@@ -86,6 +136,46 @@ describe('cast query helpers', () => {
     await Promise.resolve();
     expect(client.getQueryState(studioKeys.castMember(member.id))?.isInvalidated).toBe(true);
     expect(client.getQueryState(studioKeys.cast())?.isInvalidated).toBe(true);
+    client.clear();
+  });
+
+  it('look mutations use the member scope and reconcile without library invalidation', () => {
+    const client = new QueryClient();
+    const holdingKey = studioKeys.castHolding('upload:held-look-test');
+    client.setQueryData(studioKeys.castMember(member.id), member);
+    client.setQueryData(holdingKey, { items: [] });
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    const options = [
+      createCastLookMutationOptions(client, member.id),
+      patchCastLookMutationOptions(client, member.id),
+      deleteCastLookMutationOptions(client, member.id),
+    ];
+    for (const mutation of options) {
+      expect(mutation.mutationKey).toEqual(studioMutationKeys.castMember(member.id));
+      expect(mutation.scope).toEqual({ id: studioScopes.castMember(member.id) });
+      mutation.onSettled();
+    }
+    expect(client.getQueryState(holdingKey)?.isInvalidated).toBe(true);
+    expect(invalidate.mock.calls.some(([filters]) => filters?.queryKey?.[0] === 'library')).toBe(
+      false,
+    );
+    client.clear();
+  });
+
+  it('holding query uses the cast prefix and requests one 50 item page', async () => {
+    let requestedUrl = '';
+    server.use(
+      http.get(`${BASE}/v1/studio/cast`, ({ request }) => {
+        requestedUrl = request.url;
+        return HttpResponse.json({ items: [], limit: 50, has_more: false, next_cursor: null });
+      }),
+    );
+    const options = castHoldingQueryOptions('upload:held-ref');
+    expect(options.queryKey).toEqual(studioKeys.castHolding('upload:held-ref'));
+    const client = new QueryClient();
+    await client.fetchQuery(options);
+    expect(new URL(requestedUrl).searchParams.get('holding')).toBe('upload:held-ref');
+    expect(new URL(requestedUrl).searchParams.get('limit')).toBe('50');
     client.clear();
   });
 
