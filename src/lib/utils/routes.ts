@@ -6,6 +6,7 @@ export const ROUTES = {
   billingTopUp: '/app/billing?tab=buy',
   create: '/app/create',
   artists: '/app/artists',
+  cast: '/app/cast',
   studio: '/app/studio',
   studioIntegrations: '/app/studio/integrations',
   library: '/app/library',

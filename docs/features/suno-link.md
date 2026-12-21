@@ -41,6 +41,7 @@ The Artwork sheet offers cover import for Suno audio versions on the current tra
 first and then newest first. A cover import fetches a new image into the user's Library before
 setting it as track artwork. Each request stores a new upload with no de-duplication, and cover
 imports count toward `SUNO_IMPORTS_PER_USER_PER_HOUR` alongside song imports.
+The artwork sheet's library tab uses the shared `LibraryImageSource` component.
 
 The audio version must belong to the caller and come from Suno. If it has no cover, the API returns
 `422 suno_cover_unavailable`. If artwork validation returns `422 artwork_not_eligible`, the uploaded

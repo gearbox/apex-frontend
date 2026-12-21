@@ -37,6 +37,8 @@ export interface NavDestination {
   readonly isActive: (url: URL) => boolean;
 }
 const byPrefix = (href: string) => (url: URL) => url.pathname.startsWith(href);
+const bySection = (hrefs: readonly string[]) => (url: URL) =>
+  hrefs.some((href) => url.pathname === href || url.pathname.startsWith(`${href}/`));
 export const NAV_DESTINATIONS = {
   create: {
     id: 'create',
@@ -65,7 +67,7 @@ export const NAV_DESTINATIONS = {
     pageTitle: () => m.artists_title(),
     icon: MicVocal,
     requires: 'studio',
-    isActive: byPrefix(ROUTES.artists),
+    isActive: bySection([ROUTES.artists, ROUTES.cast]),
   },
   library: {
     id: 'library',

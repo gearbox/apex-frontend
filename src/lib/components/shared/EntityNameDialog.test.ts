@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import * as m from '$paraglide/messages';
 import EntityNameDialog from './EntityNameDialog.svelte';
 
@@ -47,5 +47,50 @@ describe('EntityNameDialog', () => {
 
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByLabelText('Name').getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('Escape cancels unless pending', async () => {
+    const oncancel = vi.fn();
+    const view = renderDialog({ oncancel });
+    const dialog = screen.getByRole('dialog');
+    await fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(oncancel).toHaveBeenCalledOnce();
+    view.unmount();
+
+    const pendingCancel = vi.fn();
+    renderDialog({ isPending: true, oncancel: pendingCancel });
+    await fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(pendingCancel).not.toHaveBeenCalled();
+  });
+
+  it('Tab wraps within the dialog', async () => {
+    renderDialog();
+    const input = screen.getByLabelText('Name');
+    const cancel = screen.getByRole('button', { name: m.common_cancel() });
+    const save = screen.getByRole('button', { name: m.common_save() });
+    const dialog = screen.getByRole('dialog');
+
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    input.focus();
+    await fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(save);
+    await fireEvent.keyDown(dialog, { key: 'Tab' });
+    expect(document.activeElement).toBe(input);
+    cancel.focus();
+    await fireEvent.keyDown(dialog, { key: 'Tab' });
+    expect(document.activeElement).toBe(cancel);
+  });
+
+  it('focus returns to the opener', async () => {
+    const opener = document.createElement('button');
+    opener.textContent = 'Open rename';
+    document.body.append(opener);
+    opener.focus();
+    const view = renderDialog();
+    await screen.findByLabelText('Name');
+    expect(document.activeElement).toBe(screen.getByLabelText('Name'));
+    view.unmount();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
   });
 });

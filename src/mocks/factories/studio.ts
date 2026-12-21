@@ -1,7 +1,67 @@
 import type { components } from '$lib/api/types';
+import { makeStandardImageMedia } from './media';
 
 export type MockArtist = components['schemas']['ArtistOut'];
 export type MockMemory = components['schemas']['MemoryOut'];
+export type MockCastMember = components['schemas']['CastMemberOut'];
+type MockCastMemberSummary = components['schemas']['CastMemberSummary'];
+type MockCastReference = components['schemas']['CastReferenceOut'];
+type MockCastLook = components['schemas']['CastLookOut'];
+
+export function makeCastReference(overrides: Partial<MockCastReference> = {}): MockCastReference {
+  const id = overrides.id ?? '00000000-0000-4000-8000-000000000011';
+  const asset = overrides.asset ?? `upload:${id.slice(-12)}`;
+  return {
+    id,
+    label: 'Face',
+    position: 0,
+    asset,
+    media: makeStandardImageMedia(id, { asset_ref: asset }),
+    ...overrides,
+  };
+}
+
+export function makeCastLook(overrides: Partial<MockCastLook> = {}): MockCastLook {
+  return {
+    id: '00000000-0000-4000-8000-000000000021',
+    name: 'Stage',
+    reference_ids: [],
+    ...overrides,
+  };
+}
+
+export function makeCastMember(overrides: Partial<MockCastMember> = {}): MockCastMember {
+  const now = new Date().toISOString();
+  return {
+    id: '00000000-0000-4000-8000-000000000001',
+    name: 'Mira Vale',
+    appearance: null,
+    description: null,
+    references: [],
+    looks: [],
+    created_at: now,
+    updated_at: now,
+    ...overrides,
+  };
+}
+
+export function makeCastMemberSummary(
+  overrides: Partial<MockCastMemberSummary> = {},
+): MockCastMemberSummary {
+  const now = new Date().toISOString();
+  const member = makeCastMember();
+  return {
+    id: member.id,
+    name: member.name,
+    appearance: member.appearance,
+    reference_count: member.references.length,
+    look_count: member.looks.length,
+    cover: member.references[0]?.media ?? null,
+    created_at: now,
+    updated_at: now,
+    ...overrides,
+  };
+}
 
 export function makeArtist(overrides: Partial<MockArtist> = {}): MockArtist {
   const now = new Date().toISOString();

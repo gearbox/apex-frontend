@@ -19,6 +19,7 @@ Navigation destinations and active matching come from `src/lib/navigation/destin
 Product profiles choose navigation slots; destinations with capability requirements stay hidden
 until the capability is available. Labels are localized functions. Library's mobile slot is a
 compound control; role- and legal-dependent entries remain in shell components.
+The Artists destination is also active on Cast pages, matched by path segment.
 
 The mobile/desktop breakpoint is `md` at 768 CSS pixels. Safe-area requirements and responsive
 dialog behavior follow `U6`.

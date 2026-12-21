@@ -35,6 +35,8 @@ export const studioKeys = {
     ] as const,
   artists: () => [...studioKeys.all, 'artists'] as const,
   artist: (id: string) => [...studioKeys.all, 'artist', id] as const,
+  cast: () => [...studioKeys.all, 'cast'] as const,
+  castMember: (id: string) => [...studioKeys.all, 'cast-member', id] as const,
   chats: (artistId: string) => [...studioKeys.artist(artistId), 'chats'] as const,
   chat: (chatId: string) => [...studioKeys.all, 'chat', chatId] as const,
   chatMessages: (chatId: string) => [...studioKeys.chat(chatId), 'messages'] as const,
@@ -48,6 +50,8 @@ export const studioScopes = {
   tracks: (projectId: string) => `studio.tracks.${projectId}`,
   track: (trackId: string) => `studio.track.${trackId}`,
   artist: (artistId: string) => `studio.artist.${artistId}`,
+  castList: () => 'studio.cast-list',
+  castMember: (id: string) => `studio.cast.${id}`,
   chat: (chatId: string) => `studio.chat.${chatId}`,
   artistChats: (artistId: string) => `studio.artist-chats.${artistId}`,
 };
@@ -109,6 +113,14 @@ export function updateArtistMutationOptions(qc: QueryClient, artistId: string) {
       void qc.invalidateQueries({ queryKey: studioKeys.artists() });
     },
   };
+}
+/** Runs an artist PATCH through the mutation cache, bound to `artistId` (scope and cache effects included). */
+export function runArtistUpdate(
+  qc: QueryClient,
+  artistId: string,
+  patch: ArtistPatch,
+): Promise<Artist> {
+  return qc.getMutationCache().build(qc, updateArtistMutationOptions(qc, artistId)).execute(patch);
 }
 export function deleteArtistMutationOptions(qc: QueryClient) {
   return {
