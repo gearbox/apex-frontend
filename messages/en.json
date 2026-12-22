@@ -2138,6 +2138,7 @@
   "studio_cast_look_delete_confirm": "Delete look {name}? Its references stay.",
   "studio_cast_look_deleted": "Look deleted.",
   "studio_cast_look_deleted_elsewhere": "That look was already deleted.",
+  "studio_cast_look_changed_elsewhere": "This look was changed elsewhere. Saving keeps what's shown here.",
   "studio_cast_used_by": "Used by cast",
   "studio_cast_holders_load_error": "Cast holders could not load.",
   "library_cast_held": "Used as a reference by cast members ({count}). Remove it there first.",

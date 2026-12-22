@@ -114,7 +114,7 @@
         addToast({ type: 'info', message: m.studio_cast_look_deleted_elsewhere() });
         return;
       }
-      const patch = lookPatch(current, mode.look, { name, referenceIds });
+      const patch = lookPatch(current, latest, { name, referenceIds });
       if (Object.keys(patch).length === 0) {
         sheetMode = null;
         return;

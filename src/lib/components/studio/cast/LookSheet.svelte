@@ -4,6 +4,7 @@
   import type { components } from '$lib/api/types';
   import Sheet from '$lib/components/shared/Sheet.svelte';
   import Media from '$lib/media/Media.svelte';
+  import { lookDiffers } from '$lib/queries/studioCast';
   import { normalizeText } from '$lib/studio/normalize';
   import { codePointLength } from '$lib/studio/text';
   import { STUDIO_LIMITS } from '$lib/studio/limits';
@@ -39,6 +40,14 @@
   );
   let selectedReferenceRemoved = $state(false);
   let references = $derived([...member.references].sort((a, b) => a.position - b.position));
+  let currentLook = $derived(
+    mode.kind === 'edit' ? member.looks.find((look) => look.id === mode.look.id) : undefined,
+  );
+  let lookDeletedElsewhere = $derived(mode.kind === 'edit' && !currentLook);
+  let lookChangedElsewhere = $derived(
+    mode.kind === 'edit' && currentLook ? lookDiffers(member, currentLook, mode.look) : false,
+  );
+  let locked = $derived(memberGone || lookDeletedElsewhere);
   let normalizedName = $derived(normalizeText(name));
   let nameLength = $derived(codePointLength(normalizedName));
   let nameValid = $derived(nameLength > 0 && nameLength <= STUDIO_LIMITS.castLookName);
@@ -109,6 +118,22 @@
       </p>
     {/if}
 
+    {#if lookDeletedElsewhere}
+      <p
+        role="alert"
+        class="rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger"
+      >
+        {m.studio_cast_look_deleted_elsewhere()}
+      </p>
+    {:else if lookChangedElsewhere}
+      <p
+        role="status"
+        class="rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning"
+      >
+        {m.studio_cast_look_changed_elsewhere()}
+      </p>
+    {/if}
+
     {#if serverMessage}
       <p
         role="alert"
@@ -125,7 +150,7 @@
       <input
         id="cast-look-name"
         bind:value={name}
-        readonly={isPending || memberGone}
+        readonly={isPending || locked}
         maxlength={STUDIO_LIMITS.castLookName * 4}
         aria-invalid={Boolean(serverFields.name) || undefined}
         aria-describedby={nameDescribedBy}
@@ -150,7 +175,7 @@
       {/if}
     </div>
 
-    <fieldset class="space-y-3" disabled={isPending || memberGone}>
+    <fieldset class="space-y-3" disabled={isPending || locked}>
       <legend class="mb-2 text-sm font-semibold text-text"
         >{m.studio_cast_references_heading()}</legend
       >
@@ -166,7 +191,7 @@
                 <input
                   type="checkbox"
                   checked={selected.has(reference.id)}
-                  disabled={isPending || memberGone}
+                  disabled={isPending || locked}
                   onchange={(event) =>
                     toggleReference(
                       reference.id,
@@ -202,7 +227,7 @@
       <button
         type="submit"
         class="min-h-11 rounded-xl bg-accent px-5 font-semibold text-bg disabled:cursor-not-allowed disabled:opacity-50"
-        disabled={isPending || memberGone || !nameValid || selected.size === 0}
+        disabled={isPending || locked || !nameValid || selected.size === 0}
       >
         {isPending ? m.studio_saving() : m.common_save()}
       </button>

@@ -108,23 +108,30 @@ export function lookReferenceIdsInOrder(member: CastMember, ids: Iterable<string
     .map((reference) => reference.id);
 }
 
+/** `cached` is the query-cache look at submit (AGENTS U1), never the sheet's opening look. */
 export function lookPatch(
   member: CastMember,
-  baseline: CastLook,
+  cached: CastLook,
   value: { name: string; referenceIds: Iterable<string> },
 ): CastLookPatch {
   const patch: CastLookPatch = {};
   const name = normalizeText(value.name);
-  if (name !== normalizeText(baseline.name)) patch.name = name;
+  if (name !== normalizeText(cached.name)) patch.name = name;
 
   const referenceIds = lookReferenceIdsInOrder(member, value.referenceIds);
-  const baselineReferenceIds = lookReferenceIdsInOrder(member, baseline.reference_ids);
+  const baselineReferenceIds = lookReferenceIdsInOrder(member, cached.reference_ids);
   const sameReferences =
     referenceIds.length === baselineReferenceIds.length &&
     referenceIds.every((id) => baselineReferenceIds.includes(id));
   if (!sameReferences) patch.reference_ids = referenceIds;
 
   return patch;
+}
+
+export function lookDiffers(member: CastMember, a: CastLook, b: CastLook): boolean {
+  return (
+    Object.keys(lookPatch(member, a, { name: b.name, referenceIds: b.reference_ids })).length > 0
+  );
 }
 
 /** Library holds change per write; member/list caches refresh once the member's queue drains. */

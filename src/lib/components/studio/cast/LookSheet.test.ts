@@ -87,7 +87,10 @@ describe('LookSheet', () => {
     const view = mount({ mode: { kind: 'edit', look } });
     expect((screen.getByLabelText('Face') as HTMLInputElement).checked).toBe(true);
     await view.rerender({
-      member: makeCastMember({ references: [refs[1]!] }),
+      member: makeCastMember({
+        references: [refs[1]!],
+        looks: [{ ...look, reference_ids: ['look-b'] }],
+      }),
       mode: { kind: 'edit', look },
       isPending: false,
       serverFields: {},
@@ -99,6 +102,75 @@ describe('LookSheet', () => {
     expect(screen.getByText(m.studio_cast_look_reference_removed())).toBeTruthy();
     await fireEvent.click(screen.getByRole('button', { name: m.common_save() }));
     expect(view.onsave).toHaveBeenCalledWith({ name: 'Stage', referenceIds: ['look-b'] });
+  });
+
+  it('notes a look changed elsewhere', async () => {
+    const look = makeCastLook({
+      id: 'changed-look',
+      name: 'Stage',
+      reference_ids: ['look-a', 'look-b'],
+    });
+    const member = makeCastMember({ references: refs, looks: [look] });
+    const view = mount({ member, mode: { kind: 'edit', look } });
+    const rerenderMember = async (updatedLook: ReturnType<typeof makeCastLook>) => {
+      await view.rerender({
+        member: { ...member, looks: [updatedLook] },
+        memberGone: false,
+        mode: { kind: 'edit', look },
+        isPending: false,
+        serverFields: {},
+        serverMessage: '',
+        onclose: view.onclose,
+        onsave: view.onsave,
+      });
+    };
+
+    await rerenderMember({ ...look, name: 'Tour' });
+    expect(screen.getByRole('status').textContent).toContain(
+      m.studio_cast_look_changed_elsewhere(),
+    );
+    expect(
+      (screen.getByRole('button', { name: m.common_save() }) as HTMLButtonElement).disabled,
+    ).toBe(false);
+
+    await rerenderMember({ ...look, reference_ids: ['look-b', 'look-a'] });
+    expect(screen.queryByText(m.studio_cast_look_changed_elsewhere())).toBeNull();
+  });
+
+  it('locks the sheet when the look is deleted elsewhere', async () => {
+    const look = makeCastLook({
+      id: 'deleted-look',
+      name: 'Stage',
+      reference_ids: ['look-a'],
+    });
+    const member = makeCastMember({ references: refs, looks: [look] });
+    const view = mount({ member, mode: { kind: 'edit', look } });
+    await fireEvent.input(screen.getByLabelText(m.studio_cast_look_name()), {
+      target: { value: 'Tour' },
+    });
+
+    await view.rerender({
+      member: { ...member, looks: [] },
+      memberGone: false,
+      mode: { kind: 'edit', look },
+      isPending: false,
+      serverFields: {},
+      serverMessage: '',
+      onclose: view.onclose,
+      onsave: view.onsave,
+    });
+
+    expect(screen.getByRole('alert').textContent).toContain(m.studio_cast_look_deleted_elsewhere());
+    const input = screen.getByLabelText(m.studio_cast_look_name()) as HTMLInputElement;
+    expect(input.value).toBe('Tour');
+    expect(input.readOnly).toBe(true);
+    expect((screen.getByLabelText('Face') as HTMLInputElement).disabled).toBe(true);
+    expect(
+      (screen.getByRole('button', { name: m.common_save() }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(
+      (screen.getByRole('button', { name: m.common_cancel() }) as HTMLButtonElement).disabled,
+    ).toBe(false);
   });
 
   it('stays inert while saving', async () => {

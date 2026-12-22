@@ -2138,6 +2138,7 @@
   "studio_cast_look_delete_confirm": "Удалить образ «{name}»? Референсы останутся.",
   "studio_cast_look_deleted": "Образ удалён.",
   "studio_cast_look_deleted_elsewhere": "Этот образ уже удалён.",
+  "studio_cast_look_changed_elsewhere": "Этот образ изменили в другом месте. При сохранении останется то, что показано здесь.",
   "studio_cast_used_by": "Используется кастом",
   "studio_cast_holders_load_error": "Не удалось загрузить участников каста.",
   "library_cast_held": "Используется как референс участниками каста ({count}). Сначала удалите его там.",

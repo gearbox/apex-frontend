@@ -27,8 +27,10 @@ Deletion is refused while an artist names the member, and the client never unlin
 
 Looks are name-ordered subsets of a member's references and share that member scope. Empty looks
 remain visible after their last reference is removed, but the UI never creates or saves an empty
-look. Edits send only changed fields, with selected references in position order. Holder queries
-live under the `cast` key prefix, so cast reconciliation refreshes the Library's holder lists.
+look. Edits send only the fields that differ from the cached look at submit, never from the copy
+the sheet opened with, with selected references in position order. The sheet notes when the look
+changed elsewhere and locks if the look was deleted. Holder queries live under the `cast` key
+prefix, so cast reconciliation refreshes the Library's holder lists.
 
 The artwork and reference sheets share `LibraryImageSource` for image-only library paging. Its next
 page failure waits for an explicit Retry tap; it does not restart the request by itself.

@@ -213,7 +213,7 @@ describe('CastLooksSection', () => {
     unchanged.client.clear();
   });
 
-  it('edit keeps a concurrent rename', async () => {
+  it('edit saves what the sheet shows after a concurrent change', async () => {
     const look = makeCastLook({
       id: 'concurrent-edit',
       name: 'Stage',
@@ -231,13 +231,54 @@ describe('CastLooksSection', () => {
     const mounted = mount(member);
     await openLookMenu('Stage');
     await fireEvent.click(screen.getByRole('menuitem', { name: m.studio_cast_look_edit() }));
-    await fireEvent.click(screen.getByLabelText('Profile'));
     mounted.client.setQueryData(studioKeys.castMember(member.id), {
       ...member,
-      looks: [{ ...look, name: 'Tour' }],
+      looks: [{ ...look, name: 'Tour', reference_ids: ['look-ref-1', 'look-ref-2'] }],
     });
+    await waitFor(() =>
+      expect(screen.getByText(m.studio_cast_look_changed_elsewhere())).toBeTruthy(),
+    );
     await fireEvent.click(screen.getByRole('button', { name: m.common_save() }));
-    await waitFor(() => expect(bodies).toEqual([{ reference_ids: ['look-ref-1', 'look-ref-2'] }]));
+    await waitFor(() => expect(bodies).toEqual([{ name: 'Stage', reference_ids: ['look-ref-1'] }]));
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: m.studio_cast_look_edit() })).toBeNull(),
+    );
+    mounted.client.clear();
+  });
+
+  it('sends nothing when the sheet matches the cached look', async () => {
+    const look = makeCastLook({
+      id: 'match-cached-look',
+      name: 'Stage',
+      reference_ids: ['look-ref-1'],
+    });
+    const member = memberFixture({ looks: [look] });
+    let requests = 0;
+    server.use(
+      http.patch(`${BASE}/v1/studio/cast/:member_id/looks/:look_id`, () => {
+        requests += 1;
+        return HttpResponse.json(look);
+      }),
+    );
+    const mounted = mount(member);
+    await openLookMenu('Stage');
+    await fireEvent.click(screen.getByRole('menuitem', { name: m.studio_cast_look_edit() }));
+    mounted.client.setQueryData(studioKeys.castMember(member.id), {
+      ...member,
+      looks: [{ ...look, name: 'Tour', reference_ids: ['look-ref-1', 'look-ref-2'] }],
+    });
+    await waitFor(() =>
+      expect(screen.getByText(m.studio_cast_look_changed_elsewhere())).toBeTruthy(),
+    );
+    await fireEvent.input(screen.getByLabelText(m.studio_cast_look_name()), {
+      target: { value: 'Tour' },
+    });
+    await fireEvent.click(screen.getByLabelText('Profile'));
+    await fireEvent.click(screen.getByRole('button', { name: m.common_save() }));
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: m.studio_cast_look_edit() })).toBeNull(),
+    );
+    expect(requests).toBe(0);
     mounted.client.clear();
   });
 

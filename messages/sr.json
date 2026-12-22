@@ -2138,6 +2138,7 @@
   "studio_cast_look_delete_confirm": "Obrisati izgled „{name}“? Reference ostaju.",
   "studio_cast_look_deleted": "Izgled je obrisan.",
   "studio_cast_look_deleted_elsewhere": "Taj izgled je već obrisan.",
+  "studio_cast_look_changed_elsewhere": "Ovaj izgled je izmenjen na drugom mestu. Čuvanjem ostaje ono što je prikazano ovde.",
   "studio_cast_used_by": "Koristi ga postava",
   "studio_cast_holders_load_error": "Članovi postave nisu učitani.",
   "library_cast_held": "Članovi postave koriste sliku kao referencu ({count}). Prvo je uklonite tamo.",
