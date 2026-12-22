@@ -126,6 +126,8 @@ type MockSunoExport = components['schemas']['SunoExportOut'];
 type MockSunoImportResult = components['schemas']['SunoImportOut'];
 type MockSunoGeneration = components['schemas']['SunoGenerationOut'];
 type MockSunoSongVersion = components['schemas']['SunoSongVersionOut'];
+type MockTimeline = components['schemas']['TimelineOut'];
+type MockTimelineSummary = components['schemas']['TimelineSummaryOut'];
 export function makeProjectProfile(
   overrides: Partial<MockProjectProfile> = {},
 ): MockProjectProfile {
@@ -238,6 +240,47 @@ export function makeLyricsVersion(overrides: Partial<MockLyricsVersion> = {}): M
     content: { language: 'en', sections: [] },
     kind: 'lyrics',
     ...overrides,
+  };
+}
+
+function makeTimelineSummary(overrides: Partial<MockTimelineSummary> = {}): MockTimelineSummary {
+  return {
+    id: 'timeline_mock_001',
+    audio_version_id: 'audio_mock_001',
+    track_id: 'track_mock_001',
+    version_number: 1,
+    parent_id: null,
+    origin: 'user',
+    is_complete: false,
+    is_current: false,
+    created_at: new Date().toISOString(),
+    ...overrides,
+  };
+}
+
+export function makeTimeline(overrides: Partial<MockTimeline> = {}): MockTimeline {
+  return {
+    ...makeTimelineSummary(overrides),
+    content: { sections: [], lines: [] },
+    ...overrides,
+  };
+}
+
+export function makeDetailPeaks(
+  fromBucket = 0,
+  totalBuckets = 9000,
+  bucketCount = 3000,
+): components['schemas']['AudioDetailPeaksResponse'] {
+  const count = Math.max(0, Math.min(bucketCount, totalBuckets - fromBucket));
+  return {
+    level: 'detail',
+    version: 1,
+    bucket_ms: 20,
+    total_buckets: totalBuckets,
+    from_bucket: Math.max(0, Math.min(totalBuckets, fromBucket)),
+    peaks: Array.from({ length: count * 2 }, (_, index) =>
+      index % 2 === 0 ? -((index % 16) * 4) : (index % 20) * 4,
+    ),
   };
 }
 

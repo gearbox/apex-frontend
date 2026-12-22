@@ -91,6 +91,7 @@ Codex does not load feature docs automatically; use this table. Claude Code poin
 | Protected media         | `docs/features/protected-media.md`   | Media URL validation, credentials, recovery and frame extraction                        |
 | Suno link and imports   | `docs/features/suno-link.md`         | OAuth connection, song imports and Suno cover imports                                   |
 | Suno generation         | `docs/features/suno-generation.md`   | Generation, voice, options and cache rules                                              |
+| Timelines               | `docs/features/timeline.md`          | Timeline page, waveform viewport, playback, versions and exports                        |
 | Track audio             | `docs/features/track-audio.md`       | Audio versions and per-track import, upload and keep flows                              |
 | Cast                    | `docs/features/cast.md`              | Cast members, references, holds and the artist performer link                           |
 | Artist interviews       | `docs/features/artist-interview.md`  | Interview messages, memory drafts and track ideas                                       |

@@ -9,6 +9,7 @@
   import { fetchSunoTimingMutationOptions, type SunoState } from '$lib/queries/sunoLink';
   import { sunoErrorMessage } from '$lib/integrations/sunoErrors';
   import { tick, untrack } from 'svelte';
+  import { goto } from '$app/navigation';
   import type { components } from '$lib/api/types';
   import AudioPlayer from '$lib/components/media/AudioPlayer.svelte';
   import ConfirmDeleteModal from '$lib/components/shared/ConfirmDeleteModal.svelte';
@@ -32,6 +33,7 @@
     type StudioValidationIssue,
   } from '$lib/studio/formErrors';
   import { formatCountdown, formatRelativeDate } from '$lib/utils/format';
+  import { studioTrackTimeline } from '$lib/studio/paths';
   import * as m from '$paraglide/messages';
 
   type TrackDetail = components['schemas']['TrackDetail'];
@@ -208,6 +210,14 @@
 
   function menuItems(audio: TrackAudio) {
     return [
+      ...(audio.timeline_count > 0
+        ? [
+            {
+              label: m.studio_timeline_title(),
+              onclick: () => goto(studioTrackTimeline(projectId, trackId, audio.id)),
+            },
+          ]
+        : []),
       ...(audio.origin === 'suno' &&
       audio.lyrics_version_id !== null &&
       audio.timeline_count === 0 &&
@@ -352,8 +362,15 @@
             class="rounded-full border border-accent/40 bg-accent/10 px-2 py-0.5 text-xs text-accent"
             >{m.studio_track_release_released_chip()}</span
           >{/if}
-        {#if track.current_audio.timeline_count > 0 && track.current_audio.current_timeline_id === null}<span
-            class="text-xs text-warning">{m.studio_audio_timing_draft()}</span
+        {#if track.current_audio.timeline_count > 0 && track.current_audio.current_timeline_id === null}<a
+            class="text-xs font-semibold text-warning underline"
+            href={studioTrackTimeline(projectId, trackId, track.current_audio.id)}
+            >{m.studio_timeline_review_timing()}</a
+          >{:else if track.current_audio.current_timeline_id !== null}<span
+            class="text-xs text-accent"
+            >{track.current_audio.timeline_complete
+              ? m.studio_audio_timed()
+              : m.studio_audio_partly_timed()}</span
           >{/if}
         {#if track.current_audio.origin === 'suno' && track.current_audio.external}<a
             href={`https://suno.com/song/${encodeURIComponent(track.current_audio.external.ref)}`}
@@ -444,8 +461,14 @@
                     class="rounded-full border border-accent/40 bg-accent/10 px-2 py-0.5 text-xs text-accent"
                     >{m.studio_track_release_released_chip()}</span
                   >{/if}
-                {#if audio.timeline_count > 0 && audio.current_timeline_id === null}<span
-                    class="text-xs text-warning">{m.studio_audio_timing_draft()}</span
+                {#if audio.timeline_count > 0 && audio.current_timeline_id === null}<a
+                    class="text-xs font-semibold text-warning underline"
+                    href={studioTrackTimeline(projectId, trackId, audio.id)}
+                    >{m.studio_timeline_review_timing()}</a
+                  >{:else if audio.current_timeline_id !== null}<span class="text-xs text-accent"
+                    >{audio.timeline_complete
+                      ? m.studio_audio_timed()
+                      : m.studio_audio_partly_timed()}</span
                   >{/if}
                 {#if audio.origin === 'suno' && audio.external}<a
                     href={`https://suno.com/song/${encodeURIComponent(audio.external.ref)}`}

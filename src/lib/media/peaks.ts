@@ -4,6 +4,7 @@ import { libraryKeys } from '$lib/queries/library';
 import type { components } from '$lib/api/types';
 
 type AudioPeaks = components['schemas']['AudioPeaksResponse'];
+type AudioDetailPeaks = components['schemas']['AudioDetailPeaksResponse'];
 
 export function peaksQueryOptions(assetRef: string) {
   return {
@@ -19,6 +20,29 @@ export function peaksQueryOptions(assetRef: string) {
     staleTime: Infinity,
     gcTime: 30 * 60 * 1000,
     retry: 1,
+  };
+}
+
+export function detailPeaksChunkQueryOptions(assetRef: string, chunk: number) {
+  const fromMs = chunk * 60_000;
+  return {
+    queryKey: libraryKeys.detailPeaks(assetRef, chunk),
+    queryFn: async () => {
+      const { data, error, response } = await apiClient.GET(
+        '/v1/library/assets/{asset_ref}/peaks',
+        {
+          params: {
+            path: { asset_ref: assetRef },
+            query: { level: 'detail', from_ms: fromMs, to_ms: fromMs + 60_000 },
+          },
+        },
+      );
+      if (error) throw new ApiRequestError(parseApiError(error, response.status));
+      return data as AudioDetailPeaks;
+    },
+    staleTime: Infinity,
+    gcTime: 30 * 60 * 1000,
+    retry: false,
   };
 }
 

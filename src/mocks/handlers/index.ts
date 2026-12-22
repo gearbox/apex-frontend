@@ -11,6 +11,7 @@ import { pushHandlers } from './push';
 import { legalHandlers } from './legal';
 import { feedbackHandlers } from './feedback';
 import { studioHandlers } from './studio';
+import { studioTimelineHandlers } from './studio-timelines';
 import { studioCastHandlers } from './studio-cast';
 import { integrationHandlers } from './integrations';
 import { chatHandlers } from './chat';
@@ -30,6 +31,7 @@ export const handlers = [
   ...legalHandlers,
   ...feedbackHandlers,
   ...studioHandlers,
+  ...studioTimelineHandlers,
   ...studioCastHandlers,
   ...chatHandlers,
   ...mcpHandlers,

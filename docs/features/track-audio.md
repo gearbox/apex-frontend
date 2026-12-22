@@ -18,6 +18,8 @@ newest first in cursor pages, and cache updates merge into the existing pages. T
 and Library details use the full waveform player. Version rows use compact players that do not fetch
 peaks or preload audio until playback starts.
 
+Audio versions with timelines link to the Timeline viewer; timing drafts link to Review timing, and current versions show Timed or Partly timed.
+
 Only one audio player owns playback at a time. Full players fetch waveform peaks only where a
 waveform is drawn; compact list rows use `preload="none"` and never request peaks. `MediaAudio` and
 `MediaVideo` share the native protected-content recovery controller. Library assets held by a Studio

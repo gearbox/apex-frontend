@@ -16,12 +16,19 @@ import {
   makeSunoImportResult,
   makeSunoImportOut,
   makeSunoSongVersion,
+  makeTimeline,
   type MockProjectProfile,
   type MockTrack,
   type MockArtist,
   type MockMemory,
   type MockVersionSummary,
 } from '../factories/studio';
+import {
+  addMockTimeline,
+  listMockTimelines,
+  resetMockTimelines,
+  type Timeline as MockTimeline,
+} from '../fixtures/studioTimelines';
 import { makeAudioMediaObject, makeStandardImageMedia } from '../factories/media';
 import { makeLibraryAssetItem } from '../factories/library';
 import { MOCK_BASE_URL as BASE } from '../config';
@@ -229,6 +236,7 @@ export function resetStudioMockStore(): void {
   nextVersionId = 1;
   nextSectionId = 1;
   audioByTrack = new Map();
+  resetMockTimelines();
   nextAudioId = 1;
   releasesByTrack = new Map();
   nextReleaseId = 1;
@@ -239,6 +247,92 @@ export function resetStudioMockStore(): void {
   nextSunoSongId = 1;
   autoAdvanceSunoGenerations = import.meta.env.DEV;
   nextAudioVersionByTrack = new Map();
+}
+
+export function getMockTrackAudio(
+  audioId: string,
+): components['schemas']['TrackAudioOut'] | undefined {
+  return [...audioByTrack.values()].flat().find((audio) => audio.id === audioId);
+}
+
+export function updateMockTrackAudio(
+  audioId: string,
+  update: (audio: components['schemas']['TrackAudioOut']) => components['schemas']['TrackAudioOut'],
+): components['schemas']['TrackAudioOut'] | undefined {
+  for (const [trackId, items] of audioByTrack) {
+    const index = items.findIndex((audio) => audio.id === audioId);
+    if (index < 0) continue;
+    const updated = update(items[index]);
+    audioByTrack.set(
+      trackId,
+      items.map((audio, itemIndex) => (itemIndex === index ? updated : audio)),
+    );
+    return updated;
+  }
+  return undefined;
+}
+
+export function getMockStudioVersion(id: string): MockVersion | undefined {
+  return versions.find((version) => version.id === id);
+}
+
+export function addMockStudioVersion(version: MockVersion): void {
+  versions = [...versions.filter((current) => current.id !== version.id), version];
+}
+
+function importedTimeline(audio: components['schemas']['TrackAudioOut']): MockTimeline | undefined {
+  const plan = versions.find(
+    (version) => version.id === audio.plan_version_id && version.kind === 'plan',
+  ) as MockPlanVersion | undefined;
+  if (!plan) return undefined;
+  const lyrics = versions.find(
+    (version) => version.id === audio.lyrics_version_id && version.kind === 'lyrics',
+  ) as MockLyricsVersion | undefined;
+  const sections = plan.content.sections as unknown as components['schemas']['PlanSection'][];
+  const lyricsSections = (lyrics?.content.sections ??
+    []) as unknown as components['schemas']['LyricsSection'][];
+  const perSection = Math.max(1, Math.floor(audio.duration_ms / Math.max(1, sections.length)));
+  let cursor = 0;
+  const sectionSpans: components['schemas']['SectionSpan'][] = [];
+  const lineSpans: components['schemas']['LineSpan'][] = [];
+  for (const [sectionIndex, section] of sections.entries()) {
+    const start = cursor;
+    const end =
+      sectionIndex === sections.length - 1
+        ? audio.duration_ms
+        : Math.min(audio.duration_ms, start + perSection);
+    sectionSpans.push({
+      section_id: section.id,
+      start_ms: start,
+      end_ms: Math.max(start + 1, end),
+    });
+    const lines = (lyricsSections.find((item) => item.section_id === section.id)?.lines ??
+      []) as components['schemas']['LyricLine'][];
+    const lineDuration = Math.max(1, Math.floor((end - start) / Math.max(1, lines.length)));
+    lines.forEach((_line, lineIndex) => {
+      const lineStart = start + lineIndex * lineDuration;
+      lineSpans.push({
+        section_id: section.id,
+        line_index: lineIndex,
+        start_ms: lineStart,
+        end_ms: Math.min(end, lineIndex === lines.length - 1 ? end : lineStart + lineDuration),
+        words: [],
+      });
+    });
+    cursor = end;
+  }
+  const number =
+    listMockTimelines(audio.id).reduce((max, item) => Math.max(max, item.version_number), 0) + 1;
+  return makeTimeline({
+    id: `timeline_${audio.id}_${number}`,
+    audio_version_id: audio.id,
+    track_id: audio.track_id,
+    version_number: number,
+    origin: 'aligner',
+    is_complete: true,
+    is_current: false,
+    content: { sections: sectionSpans, lines: lineSpans },
+  });
 }
 
 function syncArtworkHolds(): void {
@@ -1437,25 +1531,15 @@ export const studioHandlers = [
       timeline_count: withTiming ? 1 : 0,
     });
     audioByTrack.set(trackId, [...existing, audio]);
+    const timeline = withTiming ? importedTimeline(audio) : undefined;
+    if (timeline) addMockTimeline(timeline);
     const counts = withTiming ? { lines_timed: 4, lines_untimed: 0, words_dropped: 0 } : null;
     return HttpResponse.json(
       makeSunoImportOut({
         audio,
         timing_status: withTiming ? 'complete' : 'skipped',
         timing_counts: counts,
-        timeline: withTiming
-          ? {
-              id: `timeline_${audio.id}`,
-              audio_version_id: audio.id,
-              track_id: trackId,
-              version_number: 1,
-              parent_id: null,
-              origin: 'aligner',
-              is_complete: true,
-              is_current: false,
-              created_at: new Date().toISOString(),
-            }
-          : null,
+        timeline: timeline ? (({ content: _content, ...summary }) => summary)(timeline) : null,
         documents:
           body.documents === 'import'
             ? makeSunoImportResult({ dry_run: false, created: true })
@@ -1478,26 +1562,16 @@ export const studioHandlers = [
       items.some((item) => item.id === audioId),
     )?.[0];
     if (!trackId) return apiError(404, 'audio_version_not_found', 'Audio version not found.');
-    const items = audioByTrack.get(trackId)!;
-    audioByTrack.set(
-      trackId,
-      items.map((item) =>
-        item.id === audioId ? { ...item, timeline_count: item.timeline_count + 1 } : item,
-      ),
-    );
+    const audio = updateMockTrackAudio(audioId, (item) => ({
+      ...item,
+      timeline_count: item.timeline_count + 1,
+    }));
+    if (!audio) return apiError(404, 'audio_version_not_found', 'Audio version not found.');
+    const timeline = importedTimeline(audio);
+    if (timeline) addMockTimeline(timeline);
     return HttpResponse.json(
       {
-        timeline: {
-          id: 'timeline_mock',
-          audio_version_id: audioId,
-          track_id: trackId,
-          version_number: 1,
-          parent_id: null,
-          origin: 'aligner',
-          is_complete: true,
-          is_current: false,
-          created_at: new Date().toISOString(),
-        },
+        timeline: timeline ? (({ content: _content, ...summary }) => summary)(timeline) : null,
         timing_counts: { lines_timed: 4, lines_untimed: 0, words_dropped: 0 },
       },
       { status: 201 },

@@ -424,6 +424,25 @@ export function trackAudioError(error: unknown): string {
   }
 }
 
+/** Map timeline version reads and writes to the action the user needs to take. */
+export function timelineError(error: unknown): string {
+  if (error == null || isHandledGlobally(error)) return '';
+  switch (errorCode(error)) {
+    case 'timeline_is_current':
+      return m.studio_timeline_delete_current_hint();
+    case 'timeline_has_children':
+      return m.studio_timeline_delete_children_hint();
+    case 'timeline_not_found':
+      return m.studio_timeline_missing();
+    case 'audio_version_not_found':
+      return m.studio_timeline_audio_deleted();
+    case 'network':
+      return m.studio_timeline_action_error();
+    default:
+      return m.studio_timeline_action_error();
+  }
+}
+
 export type ReleaseErrorField =
   'url' | 'label' | 'released_on' | 'audio_version_id' | 'note' | 'destination';
 
