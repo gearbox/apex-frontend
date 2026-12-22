@@ -9,10 +9,14 @@ export class TimelinePlayback {
   private element: HTMLAudioElement | null = null;
   private readonly owner = Symbol('timeline-playback');
   private frame = 0;
-  private readonly onTimeUpdate = () => this.readPosition();
+  private readonly onPlay = () => this.sync();
+  private readonly onPlaying = () => this.sync();
+  private readonly onPause = () => this.sync();
+  private readonly onEmptied = () => this.sync();
+  private readonly onTimeUpdate = () => this.sync();
   private readonly onEnded = () => {
+    this.sync();
     this.currentMs = this.durationMs;
-    this.pause();
   };
 
   constructor(durationMs: number) {
@@ -23,21 +27,22 @@ export class TimelinePlayback {
     if (this.element === element) return;
     this.detach();
     this.element = element;
+    element.addEventListener('play', this.onPlay);
+    element.addEventListener('playing', this.onPlaying);
+    element.addEventListener('pause', this.onPause);
+    element.addEventListener('emptied', this.onEmptied);
     element.addEventListener('timeupdate', this.onTimeUpdate);
     element.addEventListener('ended', this.onEnded);
     element.currentTime = this.currentMs / 1000;
+    this.sync();
   }
 
   play(): void {
     if (!this.element) return;
-    claimAudioFocus(this.owner, () => this.pause());
     void this.element.play().then(
+      () => {},
       () => {
-        this.paused = false;
-        this.scheduleFrame();
-      },
-      () => {
-        this.paused = true;
+        this.sync();
         releaseAudioFocus(this.owner);
       },
     );
@@ -45,14 +50,11 @@ export class TimelinePlayback {
 
   pause(): void {
     this.element?.pause();
-    this.paused = true;
-    this.cancelFrame();
-    releaseAudioFocus(this.owner);
-    this.readPosition();
+    this.sync();
   }
 
   toggle(): void {
-    if (this.paused) this.play();
+    if (this.element ? this.element.paused : this.paused) this.play();
     else this.pause();
   }
 
@@ -70,19 +72,44 @@ export class TimelinePlayback {
     this.detach();
   }
 
-  private readPosition(): void {
-    if (!this.element || !Number.isFinite(this.element.currentTime)) return;
-    this.currentMs = Math.max(0, Math.min(this.durationMs, this.element.currentTime * 1000));
+  private sync(): void {
+    const element = this.element;
+    if (!element) {
+      this.paused = true;
+      this.cancelFrame();
+      releaseAudioFocus(this.owner);
+      return;
+    }
+    if (Number.isFinite(element.currentTime)) {
+      this.currentMs = Math.max(0, Math.min(this.durationMs, element.currentTime * 1000));
+    }
+    this.paused = element.paused;
+    if (this.paused) {
+      this.cancelFrame();
+      releaseAudioFocus(this.owner);
+      return;
+    }
+    claimAudioFocus(this.owner, () => this.pause());
+    if (!this.frame) this.scheduleFrame();
   }
 
   private scheduleFrame(): void {
     this.cancelFrame();
     const tick = () => {
-      if (this.paused) return;
+      if (!this.element || this.element.paused) {
+        this.frame = 0;
+        this.sync();
+        return;
+      }
       this.readPosition();
       this.frame = requestAnimationFrame(tick);
     };
     this.frame = requestAnimationFrame(tick);
+  }
+
+  private readPosition(): void {
+    if (!this.element || !Number.isFinite(this.element.currentTime)) return;
+    this.currentMs = Math.max(0, Math.min(this.durationMs, this.element.currentTime * 1000));
   }
 
   private cancelFrame(): void {
@@ -90,10 +117,17 @@ export class TimelinePlayback {
     this.frame = 0;
   }
 
-  private detach(): void {
+  detach(): void {
     if (!this.element) return;
+    this.cancelFrame();
+    releaseAudioFocus(this.owner);
+    this.element.removeEventListener('play', this.onPlay);
+    this.element.removeEventListener('playing', this.onPlaying);
+    this.element.removeEventListener('pause', this.onPause);
+    this.element.removeEventListener('emptied', this.onEmptied);
     this.element.removeEventListener('timeupdate', this.onTimeUpdate);
     this.element.removeEventListener('ended', this.onEnded);
     this.element = null;
+    this.paused = true;
   }
 }

@@ -1801,6 +1801,7 @@
   "studio_timeline_delete_title": "Удалить v{number}?",
   "studio_timeline_delete_confirm": "Удалить версию таймлайна v{number}? Это действие нельзя отменить.",
   "studio_timeline_current_set": "Текущий таймлайн обновлён.",
+  "studio_timeline_current_cleared": "Использование этого таймлайна прекращено.",
   "studio_timeline_deleted": "Версия таймлайна удалена.",
   "studio_timeline_delete_missing": "Эта версия уже удалена.",
   "studio_timeline_export_saved": "Экспорт таймлайна сохранён.",

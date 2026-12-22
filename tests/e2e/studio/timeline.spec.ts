@@ -232,12 +232,58 @@ test('@cross-browser reviews a Suno timeline, controls playback, and manages its
   await expect.poll(() => requests.detailRequests.length).toBeGreaterThan(0);
   expect(requests.detailRequests).toEqual(['0']);
 
+  await page.getByRole('button', { name: 'Zoom 16×' }).click();
+  const canvas = page.locator('.timeline-scroll canvas');
+  await expect
+    .poll(() =>
+      canvas.evaluate((element) => {
+        const waveform = element as HTMLCanvasElement;
+        const context = waveform.getContext('2d');
+        if (!context) return 0;
+        const pixels = context.getImageData(0, 0, waveform.width, waveform.height).data;
+        let painted = 0;
+        for (let index = 3; index < pixels.length; index += 4) {
+          if (pixels[index] !== 0) painted += 1;
+        }
+        return painted;
+      }),
+    )
+    .toBeGreaterThan(0);
+  const canvasMetrics = await canvas.evaluate((element) => {
+    const waveform = element as HTMLCanvasElement;
+    const context = waveform.getContext('2d');
+    if (!context) return { width: waveform.width, visibleWidth: waveform.clientWidth, painted: 0 };
+    const pixels = context.getImageData(0, 0, waveform.width, waveform.height).data;
+    let painted = 0;
+    for (let index = 3; index < pixels.length; index += 4) {
+      if (pixels[index] !== 0) painted += 1;
+    }
+    return {
+      width: waveform.width,
+      visibleWidth: waveform.getBoundingClientRect().width,
+      painted,
+    };
+  });
+  expect(canvasMetrics.width).toBeLessThanOrEqual(
+    canvasMetrics.visibleWidth * (await page.evaluate(() => window.devicePixelRatio)),
+  );
+  expect(canvasMetrics.painted).toBeGreaterThan(0);
+
+  const follow = page.getByRole('button', { name: 'Follow playhead' });
+  await expect(follow).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Play audio' }).click();
+  await expect
+    .poll(() => page.locator('.timeline-scroll').evaluate((element) => element.scrollLeft))
+    .toBeGreaterThan(0);
+  await expect(follow).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Pause audio' }).click();
+
   await page.getByRole('button', { name: 'Use as current timeline' }).click();
   await expect(page.getByText(/This is Suno's timing draft/)).toHaveCount(0);
   if (testInfo.project.name.includes('mobile')) {
     await page.getByRole('button', { name: 'Versions: 1' }).click();
   }
-  await expect(page.getByText('Current', { exact: true }).last()).toBeVisible();
+  await expect(page.getByText('Current', { exact: true }).first()).toBeVisible();
 
   await page.getByRole('button', { name: /Actions for v1/ }).click();
   await page.getByRole('menuitem', { name: 'Export LRC' }).click();

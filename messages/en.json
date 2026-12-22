@@ -1801,6 +1801,7 @@
   "studio_timeline_delete_title": "Delete v{number}?",
   "studio_timeline_delete_confirm": "Delete timeline version v{number}? This can't be undone.",
   "studio_timeline_current_set": "Current timeline updated.",
+  "studio_timeline_current_cleared": "Stopped using this timeline.",
   "studio_timeline_deleted": "Timeline version deleted.",
   "studio_timeline_delete_missing": "That version was already deleted.",
   "studio_timeline_export_saved": "Timeline export saved.",

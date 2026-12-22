@@ -1801,6 +1801,7 @@
   "studio_timeline_delete_title": "Obrisati v{number}?",
   "studio_timeline_delete_confirm": "Obrisati verziju tajmlajna v{number}? Ovo ne može da se opozove.",
   "studio_timeline_current_set": "Trenutni tajmlajn je ažuriran.",
+  "studio_timeline_current_cleared": "Taj tajmlajn se više ne koristi.",
   "studio_timeline_deleted": "Verzija tajmlajna je obrisana.",
   "studio_timeline_delete_missing": "Ta verzija je već obrisana.",
   "studio_timeline_export_saved": "Izvoz tajmlajna je sačuvan.",

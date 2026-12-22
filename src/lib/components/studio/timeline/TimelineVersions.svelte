@@ -10,6 +10,8 @@
   let {
     timelines,
     shownId,
+    mode = 'both',
+    disabled = false,
     setCurrentPending = false,
     deletePending = false,
     onshow,
@@ -19,6 +21,8 @@
   }: {
     timelines: TimelineSummary[];
     shownId: string;
+    mode?: 'both' | 'mobile' | 'desktop';
+    disabled?: boolean;
     setCurrentPending?: boolean;
     deletePending?: boolean;
     onshow: (timeline: TimelineSummary) => void;
@@ -35,12 +39,13 @@
   function menuItems(timeline: TimelineSummary) {
     const hasChildren = timelines.some((candidate) => candidate.parent_id === timeline.id);
     return [
-      { label: m.studio_timeline_show(), onclick: () => onshow(timeline) },
+      { label: m.studio_timeline_show(), onclick: () => onshow(timeline), disabled },
       ...(!timeline.is_current
         ? [
             {
               label: m.studio_timeline_use_current(),
               onclick: () => void onsetcurrent(timeline.id),
+              disabled,
               pending: setCurrentPending,
             },
           ]
@@ -48,15 +53,16 @@
             {
               label: m.studio_timeline_stop_using(),
               onclick: () => void onsetcurrent(null),
+              disabled,
               pending: setCurrentPending,
             },
           ]),
-      { label: m.studio_timeline_export_lrc(), onclick: () => onexport(timeline, 'lrc') },
-      { label: m.studio_timeline_export_srt(), onclick: () => onexport(timeline, 'srt') },
+      { label: m.studio_timeline_export_lrc(), onclick: () => onexport(timeline, 'lrc'), disabled },
+      { label: m.studio_timeline_export_srt(), onclick: () => onexport(timeline, 'srt'), disabled },
       {
         label: m.common_delete(),
         variant: 'danger' as const,
-        disabled: timeline.is_current || hasChildren,
+        disabled: disabled || timeline.is_current || hasChildren,
         hint: timeline.is_current
           ? m.studio_timeline_delete_current_hint()
           : hasChildren
@@ -81,24 +87,29 @@
   }
 </script>
 
-<aside
-  class="hidden min-w-64 space-y-3 lg:block"
-  aria-label={m.studio_timeline_versions({ count: String(timelines.length) })}
->
-  <h2 class="text-base font-semibold text-text">
-    {m.studio_timeline_versions({ count: String(timelines.length) })}
-  </h2>
-  {@render versionList()}
-</aside>
-
-<div class="lg:hidden">
-  <button
-    type="button"
-    class="rounded-lg border border-border px-3 py-2 text-sm font-semibold text-text"
-    onclick={() => (sheetOpen = true)}
-    >{m.studio_timeline_versions({ count: String(timelines.length) })}</button
+{#if mode !== 'mobile'}
+  <aside
+    class="hidden min-w-64 space-y-3 lg:block"
+    aria-label={m.studio_timeline_versions({ count: String(timelines.length) })}
   >
-</div>
+    <h2 class="text-base font-semibold text-text">
+      {m.studio_timeline_versions({ count: String(timelines.length) })}
+    </h2>
+    {@render versionList()}
+  </aside>
+{/if}
+
+{#if mode !== 'desktop'}
+  <div class="lg:hidden">
+    <button
+      type="button"
+      class="rounded-lg border border-border px-3 py-2 text-sm font-semibold text-text disabled:opacity-50"
+      {disabled}
+      onclick={() => (sheetOpen = true)}
+      >{m.studio_timeline_versions({ count: String(timelines.length) })}</button
+    >
+  </div>
+{/if}
 
 {#snippet versionList()}
   <ol class="space-y-2">
@@ -112,7 +123,12 @@
         aria-current={selected ? 'true' : undefined}
       >
         <div class="flex items-start gap-2">
-          <button type="button" class="min-w-0 flex-1 text-left" onclick={() => onshow(timeline)}>
+          <button
+            type="button"
+            class="min-w-0 flex-1 text-left disabled:opacity-50"
+            {disabled}
+            onclick={() => onshow(timeline)}
+          >
             <span class="block text-sm font-semibold text-text"
               >{m.studio_timeline_version({ number: String(timeline.version_number) })}</span
             >
@@ -142,6 +158,7 @@
                   })}
                   aria-haspopup="menu"
                   aria-expanded={menu.expanded}
+                  {disabled}
                   onclick={menu.toggle}
                   class="grid h-9 w-9 place-items-center rounded-lg border border-border text-text-muted"
                   ><MoreHorizontal size={17} aria-hidden="true" /></button

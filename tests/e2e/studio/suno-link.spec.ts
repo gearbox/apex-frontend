@@ -210,7 +210,9 @@ test('@cross-browser imports a song after credit confirmation and processing ret
   await creditDialog.getByRole('button', { name: 'Use a credit' }).click();
   await expect(page.getByText(/retrying in/)).toBeVisible();
   await expect(page.getByText(/Suno.s timing saved as a draft/)).toBeVisible();
-  await expect(page.getByText('Timing draft (not reviewed)')).toBeVisible();
+  const review = page.getByRole('link', { name: 'Review timing' });
+  await expect(review).toBeVisible();
+  await expect(review).toHaveAttribute('href', /\/tracks\/t1\/audio\/suno-audio\/timeline$/);
   await expect(page.getByRole('link', { name: /Open in Suno/ })).toHaveAttribute(
     'href',
     'https://suno.com/song/credit-processing-song',
@@ -281,7 +283,12 @@ test('@cross-browser imports a song after credit confirmation and processing ret
   await page.locator('#track-audio-row-suno-audio [data-audio-menu]').click();
   await page.getByRole('menuitem', { name: 'Fetch timing' }).click();
   await expect(page.getByText(/Timing draft saved/)).toBeVisible();
-  await expect(page.getByText('Timing draft (not reviewed)')).toBeVisible();
+  const reviewAfterFetch = page.getByRole('link', { name: 'Review timing' });
+  await expect(reviewAfterFetch).toBeVisible();
+  await expect(reviewAfterFetch).toHaveAttribute(
+    'href',
+    /\/tracks\/t1\/audio\/suno-audio\/timeline$/,
+  );
 });
 
 test('@cross-browser connects from the sheet and reopens the Suno tab', async ({

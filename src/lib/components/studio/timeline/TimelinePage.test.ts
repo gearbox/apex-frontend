@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { QueryClient } from '@tanstack/svelte-query';
 import { http, HttpResponse } from 'msw';
 import type { Component } from 'svelte';
+import { goto } from '$app/navigation';
 import QueryHarness from '../../../../tests/QueryHarness.svelte';
 import { MOCK_BASE_URL as BASE } from '../../../../mocks/config';
 import { server } from '../../../../mocks/server';
@@ -15,6 +16,7 @@ import {
   makeTrackDetail,
 } from '../../../../mocks/factories/studio';
 import { toasts, clearToasts } from '$lib/stores/toasts';
+import { studioKeys } from '$lib/queries/studio';
 import TimelinePage from './TimelinePage.svelte';
 import * as m from '$paraglide/messages';
 
@@ -82,22 +84,41 @@ const timelines = [
   }),
 ];
 
-function installHandlers(options: { audioGone?: boolean } = {}) {
+function installHandlers(
+  options: {
+    audioGone?: boolean;
+    audioGoneAfterLoad?: boolean;
+    audioErrorAfterLoad?: boolean;
+    currentSummary?: boolean;
+    deleteTimeline?: boolean;
+  } = {},
+) {
+  let audioRequests = 0;
+  let currentTimelineId = options.currentSummary ? 'timeline-suno' : null;
   server.use(
-    http.get(`${BASE}/v1/studio/audio/audio-a`, () =>
-      options.audioGone
+    http.get(`${BASE}/v1/studio/audio/audio-a`, () => {
+      audioRequests += 1;
+      return options.audioGone || (options.audioGoneAfterLoad && audioRequests > 1)
         ? HttpResponse.json(
             { error: 'audio_version_not_found', message: 'Gone', status_code: 404 },
             { status: 404 },
           )
-        : HttpResponse.json(audio),
-    ),
+        : options.audioErrorAfterLoad && audioRequests === 2
+          ? HttpResponse.json(
+              { error: 'server_error', message: 'Failed', status_code: 500 },
+              { status: 500 },
+            )
+          : HttpResponse.json(audio);
+    }),
     http.get(`${BASE}/v1/studio/tracks/track-a`, () =>
       HttpResponse.json(makeTrackDetail({ id: 'track-a', title: 'First track' })),
     ),
     http.get(`${BASE}/v1/studio/audio/audio-a/timelines`, () =>
       HttpResponse.json({
-        items: timelines.map(({ content: _content, ...summary }) => summary),
+        items: timelines.map(({ content: _content, ...summary }) => ({
+          ...summary,
+          is_current: summary.id === currentTimelineId,
+        })),
         limit: 50,
         has_more: false,
         next_cursor: null,
@@ -122,6 +143,19 @@ function installHandlers(options: { audioGone?: boolean } = {}) {
             { status: 404 },
           );
     }),
+    http.put(`${BASE}/v1/studio/audio/audio-a/current-timeline`, async ({ request }) => {
+      const body = (await request.json()) as { timeline_id: string | null };
+      currentTimelineId = body.timeline_id;
+      return HttpResponse.json({ ...audio, current_timeline_id: body.timeline_id });
+    }),
+    ...(options.deleteTimeline
+      ? [
+          http.delete(
+            `${BASE}/v1/studio/timelines/:timeline_id`,
+            () => new HttpResponse(null, { status: 204 }),
+          ),
+        ]
+      : []),
   );
 }
 
@@ -134,13 +168,16 @@ function mount(query = '') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  return render(QueryHarness, {
-    props: {
-      component: TimelinePage as Component<object>,
-      componentProps: { projectId: 'project-a', trackId: 'track-a', audioId: 'audio-a' },
-      client,
-    },
-  });
+  return {
+    client,
+    ...render(QueryHarness, {
+      props: {
+        component: TimelinePage as Component<object>,
+        componentProps: { projectId: 'project-a', trackId: 'track-a', audioId: 'audio-a' },
+        client,
+      },
+    }),
+  };
 }
 
 beforeEach(() => {
@@ -179,13 +216,41 @@ describe('TimelinePage', () => {
     ).toBe(true);
   });
 
-  it('uses keyboard transport without intercepting keys in a button', async () => {
+  it('keyboard transport leaves browser, link, and dialog keys alone', async () => {
     mount('?version=timeline-user');
     await screen.findByText('First line');
     await fireEvent.keyDown(window, { key: 'ArrowRight' });
     expect(screen.getByText('0:05.00 / 3:00.00')).toBeTruthy();
     const playButton = screen.getByRole('button', { name: m.audio_play() });
     await fireEvent.keyDown(playButton, { key: 'ArrowRight' });
+    expect(screen.getByText('0:05.00 / 3:00.00')).toBeTruthy();
+
+    const browserBack = new KeyboardEvent('keydown', {
+      key: 'ArrowLeft',
+      altKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(browserBack);
+    expect(browserBack.defaultPrevented).toBe(false);
+    expect(screen.getByText('0:05.00 / 3:00.00')).toBeTruthy();
+
+    const backLink = screen.getByRole('link', { name: m.studio_timeline_back_to_track() });
+    const space = new KeyboardEvent('keydown', {
+      key: ' ',
+      code: 'Space',
+      bubbles: true,
+      cancelable: true,
+    });
+    backLink.dispatchEvent(space);
+    expect(space.defaultPrevented).toBe(false);
+    expect(screen.getByRole('button', { name: m.audio_play() })).toBeTruthy();
+
+    await fireEvent.click(
+      screen.getByRole('button', { name: m.studio_timeline_versions({ count: '2' }) }),
+    );
+    const dialog = screen.getByRole('dialog');
+    await fireEvent.keyDown(dialog, { key: 'ArrowRight' });
     expect(screen.getByText('0:05.00 / 3:00.00')).toBeTruthy();
   });
 
@@ -197,5 +262,104 @@ describe('TimelinePage', () => {
     expect(
       screen.getByRole('link', { name: m.studio_timeline_back_to_track() }).getAttribute('href'),
     ).toBe('/app/studio/project-a/tracks/track-a');
+  });
+
+  it('audio deleted while open shows the gone banner and disables actions', async () => {
+    server.resetHandlers();
+    installHandlers({ audioGoneAfterLoad: true });
+    const mounted = mount('?version=timeline-suno');
+    await screen.findByText('First line');
+    await mounted.client.refetchQueries({
+      queryKey: studioKeys.audioVersion('track-a', 'audio-a'),
+    });
+
+    const banner = await screen.findByText(m.studio_timeline_audio_gone());
+    expect(banner.closest('[role="status"]')).toBeTruthy();
+    expect(banner.closest('[role="status"]')?.querySelector('a')?.getAttribute('href')).toBe(
+      '/app/studio/project-a/tracks/track-a',
+    );
+    expect(screen.getByText('First line')).toBeTruthy();
+    expect(
+      screen
+        .getByRole('button', { name: m.studio_timeline_use_current() })
+        .hasAttribute('disabled'),
+    ).toBe(true);
+    expect(
+      screen
+        .getByRole('button', { name: m.studio_timeline_actions({ number: '2' }) })
+        .hasAttribute('disabled'),
+    ).toBe(true);
+    expect(
+      screen
+        .getByRole('button', { name: m.studio_timeline_versions({ count: '2' }) })
+        .hasAttribute('disabled'),
+    ).toBe(true);
+  });
+
+  it('audio refetch error keeps the page with Retry', async () => {
+    server.resetHandlers();
+    installHandlers({ audioErrorAfterLoad: true });
+    const mounted = mount();
+    await screen.findByText('First line');
+    await mounted.client.refetchQueries({
+      queryKey: studioKeys.audioVersion('track-a', 'audio-a'),
+    });
+
+    expect(await screen.findByText(m.studio_timeline_loading_error())).toBeTruthy();
+    expect(screen.getByText('First line')).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: m.common_retry() }));
+    await waitFor(() => expect(screen.queryByText(m.studio_timeline_loading_error())).toBeNull());
+    expect(screen.getByText('First line')).toBeTruthy();
+  });
+
+  it("uses the list's current flag for the Suno draft banner", async () => {
+    server.resetHandlers();
+    installHandlers({ currentSummary: true });
+    mount('?version=timeline-suno');
+    await screen.findByText('First line');
+    expect(screen.queryByText(m.studio_timeline_suno_draft_help())).toBeNull();
+  });
+
+  it('deleting the shown version opens the default without an unavailable toast', async () => {
+    vi.mocked(goto).mockClear();
+    server.resetHandlers();
+    installHandlers({ deleteTimeline: true });
+    mount('?version=timeline-suno');
+    await screen.findByText('First line');
+    await fireEvent.click(
+      screen.getByRole('button', { name: m.studio_timeline_actions({ number: '2' }) }),
+    );
+    await fireEvent.click(screen.getByRole('menuitem', { name: m.common_delete() }));
+    const dialog = screen.getByRole('dialog', {
+      name: m.studio_timeline_delete_title({ number: '2' }),
+    });
+    await fireEvent.click(dialog.querySelector('button:last-of-type')!);
+
+    await waitFor(() =>
+      expect(goto).toHaveBeenCalledWith(
+        '/app/studio/project-a/tracks/track-a/audio/audio-a/timeline',
+        { replaceState: true, keepFocus: true, noScroll: true },
+      ),
+    );
+    expect(
+      get(toasts).some((toast) => toast.message === m.studio_timeline_version_unavailable()),
+    ).toBe(false);
+  });
+
+  it('stop using toasts the cleared message', async () => {
+    server.resetHandlers();
+    installHandlers({ currentSummary: true });
+    mount('?version=timeline-suno');
+    await screen.findByText('First line');
+    await fireEvent.click(
+      screen.getByRole('button', { name: m.studio_timeline_actions({ number: '2' }) }),
+    );
+    await fireEvent.click(screen.getByRole('menuitem', { name: m.studio_timeline_stop_using() }));
+
+    await waitFor(() =>
+      expect(
+        get(toasts).some((toast) => toast.message === m.studio_timeline_current_cleared()),
+      ).toBe(true),
+    );
   });
 });

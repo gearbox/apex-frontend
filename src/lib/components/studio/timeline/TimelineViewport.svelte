@@ -20,6 +20,7 @@
   type SectionSpan = components['schemas']['SectionSpan'];
   type LineSpan = components['schemas']['LineSpan'];
   type DetailPeaks = components['schemas']['AudioDetailPeaksResponse'];
+  type DetailQuerySnapshot = { data: DetailPeaks | undefined; error: unknown; isError: boolean };
 
   let {
     assetRef,
@@ -51,7 +52,8 @@
   let canvas = $state<HTMLCanvasElement>();
   let viewportWidth = $state(640);
   let scrollLeft = $state(0);
-  let programmaticScroll = false;
+  let expectedScrollLeft: number | null = null;
+  let drawFrame = 0;
   const contentWidth = $derived(timelineContentWidth(viewportWidth, zoom));
   const visible = $derived(
     visibleTimelineWindow(scrollLeft, viewportWidth, durationMs, viewportWidth, zoom),
@@ -63,17 +65,11 @@
     queries: chunks.map((chunk) => detailPeaksChunkQueryOptions(assetRef, chunk)),
   }));
   const detailResults = $derived(Array.from(details));
-  const detailNotReady = $derived(
-    detailResults.some(
-      (query) => query.error instanceof ApiRequestError && query.error.status_code === 409,
-    ),
-  );
+  const detailNotReady = $derived(detailResults.some(isNotReady));
   const failedChunks = $derived(
     chunks.filter((_, index) => {
-      const error = detailResults[index]?.error;
-      return (
-        error !== undefined && !(error instanceof ApiRequestError && error.status_code === 409)
-      );
+      const query = detailResults[index];
+      return query ? isChunkFailure(query) : false;
     }),
   );
   const overviewError = $derived(overview.isRefetchError && overview.data !== undefined);
@@ -97,23 +93,75 @@
     if (!autoFollow || !activeScroller || width <= 0) return;
     const playheadPx = msToPx(current, durationMs, width, zoom);
     if (playheadPx < activeScroller.scrollLeft || playheadPx > activeScroller.scrollLeft + width) {
-      programmaticScroll = true;
       activeScroller.scrollLeft = Math.max(0, playheadPx - width * 0.5);
       scrollLeft = activeScroller.scrollLeft;
-      setTimeout(() => (programmaticScroll = false), 0);
+      expectedScrollLeft = activeScroller.scrollLeft;
     }
   });
 
   $effect(() => {
-    const width = contentWidth;
+    const width = viewportWidth;
     const overviewPeaks = overview.data?.peaks ?? [];
-    const chunkResults = detailResults;
-    const useOverview = zoom === 1 || detailNotReady;
+    const chunkResults: DetailQuerySnapshot[] = detailResults.map((query) => ({
+      data: query.data as DetailPeaks | undefined,
+      error: query.error,
+      isError: query.isError,
+    }));
+    const activeZoom = zoom;
+    const activeChunks = chunks;
+    const activeVisible = visible;
+    const activeScrollLeft = scrollLeft;
+    const overviewOnly = detailNotReady;
     const activeCanvas = canvas;
     if (!activeCanvas || width <= 0) return;
+    if (drawFrame) cancelAnimationFrame(drawFrame);
+    drawFrame = requestAnimationFrame(() => {
+      drawFrame = 0;
+      drawWaveform(
+        activeCanvas,
+        width,
+        overviewPeaks,
+        chunkResults,
+        activeZoom,
+        activeChunks,
+        activeVisible,
+        activeScrollLeft,
+        overviewOnly,
+      );
+    });
+    return () => {
+      if (drawFrame) cancelAnimationFrame(drawFrame);
+      drawFrame = 0;
+    };
+  });
+
+  function isNotReady(query: { isError: boolean; error: unknown }): boolean {
+    return (
+      query.isError &&
+      query.error instanceof ApiRequestError &&
+      query.error.status_code === 409 &&
+      query.error.error === 'peaks_not_ready'
+    );
+  }
+
+  function isChunkFailure(query: { isError: boolean; error: unknown }): boolean {
+    return query.isError && !isNotReady(query);
+  }
+
+  function drawWaveform(
+    activeCanvas: HTMLCanvasElement,
+    width: number,
+    overviewPeaks: readonly number[],
+    chunkResults: readonly DetailQuerySnapshot[],
+    activeZoom: TimelineZoom,
+    activeChunks: readonly number[],
+    activeVisible: { startMs: number; endMs: number },
+    activeScrollLeft: number,
+    overviewOnly: boolean,
+  ) {
     const height = 180;
     const dpr = window.devicePixelRatio || 1;
-    activeCanvas.width = Math.max(1, Math.ceil(width * dpr));
+    activeCanvas.width = Math.max(1, Math.floor(width * dpr));
     activeCanvas.height = height * dpr;
     activeCanvas.style.width = `${width}px`;
     activeCanvas.style.height = `${height}px`;
@@ -127,43 +175,73 @@
     context.moveTo(0, height / 2);
     context.lineTo(width, height / 2);
     context.stroke();
-    drawPeakPairs(context, overviewPeaks, width, durationMs, height, 1024);
-    if (!useOverview) {
+    const loadedRanges = overviewOnly
+      ? []
+      : chunkResults.flatMap((query) => {
+          const detail = query.data;
+          if (!detail) return [];
+          return [
+            {
+              startMs: detail.from_bucket * detail.bucket_ms,
+              endMs: (detail.from_bucket + detail.total_buckets) * detail.bucket_ms,
+            },
+          ];
+        });
+    drawPeakPairs(
+      context,
+      overviewPeaks,
+      height,
+      loadedRanges,
+      overviewOnly,
+      activeZoom,
+      activeScrollLeft,
+    );
+    if (!overviewOnly && activeZoom !== 1) {
       chunkResults.forEach((query, index) => {
         if (query.data) {
-          drawDetail(context, query.data as DetailPeaks, width, durationMs, height);
-        } else if (
-          query.error &&
-          !(query.error instanceof ApiRequestError && query.error.status_code === 409)
-        ) {
-          const start = chunks[index] * 60_000;
-          const end = Math.min(durationMs, start + 60_000);
-          context.strokeStyle = 'rgba(148, 163, 184, 0.55)';
-          context.beginPath();
-          context.moveTo(msToPx(start, durationMs, width), height / 2);
-          context.lineTo(msToPx(end, durationMs, width), height / 2);
-          context.stroke();
+          drawDetail(context, query.data, height, activeZoom, activeScrollLeft);
+        } else if (isChunkFailure(query)) {
+          const chunk = activeChunks[index];
+          if (chunk === undefined) return;
+          drawFailedChunk(context, chunk, height, activeVisible, activeZoom, activeScrollLeft);
         }
       });
     }
-  });
+  }
+
+  function xForTime(
+    milliseconds: number,
+    activeZoom: TimelineZoom,
+    activeScrollLeft: number,
+  ): number {
+    return msToPx(milliseconds, durationMs, viewportWidth, activeZoom) - activeScrollLeft;
+  }
 
   function drawPeakPairs(
     context: CanvasRenderingContext2D,
     peaks: readonly number[],
-    width: number,
-    duration: number,
     height: number,
-    buckets: number,
+    loadedRanges: readonly { startMs: number; endMs: number }[],
+    forceOverview: boolean,
+    activeZoom: TimelineZoom,
+    activeScrollLeft: number,
   ) {
-    if (peaks.length < 2 || duration <= 0) return;
+    if (peaks.length < 2 || durationMs <= 0) return;
     context.strokeStyle = 'rgba(112, 175, 226, 0.85)';
-    context.lineWidth = Math.max(1, Math.min(2, width / buckets));
+    context.lineWidth = 1;
     context.beginPath();
     const center = height / 2;
     const amplitude = height * 0.34;
+    const buckets = Math.floor(peaks.length / 2);
     for (let index = 0; index < Math.floor(peaks.length / 2); index += 1) {
-      const x = ((index + 0.5) / buckets) * width;
+      const time = ((index + 0.5) / buckets) * durationMs;
+      if (
+        !forceOverview &&
+        loadedRanges.some((range) => time >= range.startMs && time < range.endMs)
+      )
+        continue;
+      const x = xForTime(time, activeZoom, activeScrollLeft);
+      if (x < 0 || x > viewportWidth) continue;
       const min = (peaks[index * 2] ?? 0) / 128;
       const max = (peaks[index * 2 + 1] ?? 0) / 128;
       context.moveTo(x, center - max * amplitude);
@@ -175,24 +253,49 @@
   function drawDetail(
     context: CanvasRenderingContext2D,
     detail: DetailPeaks,
-    width: number,
-    duration: number,
     height: number,
+    activeZoom: TimelineZoom,
+    activeScrollLeft: number,
   ) {
-    if (detail.peaks.length < 2 || duration <= 0) return;
+    if (detail.peaks.length < 2 || durationMs <= 0) return;
     context.strokeStyle = 'rgba(112, 175, 226, 0.95)';
-    context.lineWidth = Math.max(1, msToPx(detail.bucket_ms, duration, width));
+    context.lineWidth = Math.max(
+      1,
+      msToPx(detail.bucket_ms, durationMs, viewportWidth, activeZoom),
+    );
     context.beginPath();
     const center = height / 2;
     const amplitude = height * 0.4;
     for (let index = 0; index < Math.floor(detail.peaks.length / 2); index += 1) {
       const time = (detail.from_bucket + index) * detail.bucket_ms;
-      const x = msToPx(time, duration, width);
+      const x = xForTime(time, activeZoom, activeScrollLeft);
+      if (x < 0 || x > viewportWidth) continue;
       const min = (detail.peaks[index * 2] ?? 0) / 128;
       const max = (detail.peaks[index * 2 + 1] ?? 0) / 128;
       context.moveTo(x, center - max * amplitude);
       context.lineTo(x, center - min * amplitude);
     }
+    context.stroke();
+  }
+
+  function drawFailedChunk(
+    context: CanvasRenderingContext2D,
+    chunk: number,
+    height: number,
+    activeVisible: { startMs: number; endMs: number },
+    activeZoom: TimelineZoom,
+    activeScrollLeft: number,
+  ) {
+    const start = Math.max(activeVisible.startMs, chunk * 60_000);
+    const end = Math.min(activeVisible.endMs, durationMs, (chunk + 1) * 60_000);
+    if (end <= start) return;
+    context.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+    context.beginPath();
+    context.moveTo(Math.max(0, xForTime(start, activeZoom, activeScrollLeft)), height / 2);
+    context.lineTo(
+      Math.min(viewportWidth, xForTime(end, activeZoom, activeScrollLeft)),
+      height / 2,
+    );
     context.stroke();
   }
 
@@ -209,32 +312,53 @@
   function handleScroll() {
     if (!scroller) return;
     scrollLeft = scroller.scrollLeft;
-    if (!programmaticScroll) follow = false;
+    if (expectedScrollLeft !== null && Math.abs(scroller.scrollLeft - expectedScrollLeft) <= 1) {
+      expectedScrollLeft = null;
+      return;
+    }
+    expectedScrollLeft = null;
   }
 
   function handleWheel(event: WheelEvent) {
+    follow = false;
     if (event.ctrlKey || event.metaKey) {
       event.preventDefault();
-      follow = false;
       const levels: TimelineZoom[] = [1, 2, 4, 8, 16];
       const index = levels.indexOf(zoom);
       zoom = levels[Math.max(0, Math.min(levels.length - 1, index + (event.deltaY > 0 ? -1 : 1)))];
       return;
     }
-    follow = false;
+  }
+
+  function handlePointerDown(event: PointerEvent) {
+    if (event.target instanceof Node && scroller?.contains(event.target)) follow = false;
+  }
+
+  function handleTouchMove(event: TouchEvent) {
+    if (event.target instanceof Node && scroller?.contains(event.target)) follow = false;
+  }
+
+  function handleScrollKeydown(event: KeyboardEvent) {
+    if (
+      event.target === scroller &&
+      ['ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)
+    ) {
+      follow = false;
+    }
   }
 
   function retryDetails() {
     detailResults.forEach((query) => {
-      if (
-        query.error &&
-        !(query.error instanceof ApiRequestError && query.error.status_code === 409)
-      ) {
-        void query.refetch();
-      }
+      if (isChunkFailure(query)) void query.refetch();
     });
   }
 </script>
+
+<svelte:window
+  onpointerdown={handlePointerDown}
+  ontouchmove={handleTouchMove}
+  onkeydown={handleScrollKeydown}
+/>
 
 <section class="min-w-0" aria-label={m.studio_timeline_waveform()}>
   {#if overviewError}
@@ -267,11 +391,16 @@
       >
     </div>
   {/if}
+  <!-- The native overflow region is focusable so keyboard scrolling can turn Follow off. -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div
     bind:this={scroller}
     class="timeline-scroll overflow-x-auto rounded-xl border border-border bg-surface/60"
     onscroll={handleScroll}
     onwheel={handleWheel}
+    tabindex="0"
+    role="region"
+    aria-label={m.studio_timeline_waveform()}
   >
     <div
       class="relative h-[180px]"
@@ -279,7 +408,7 @@
       onclick={handleClick}
       role="presentation"
     >
-      <canvas bind:this={canvas} class="absolute inset-0" aria-hidden="true"></canvas>
+      <canvas bind:this={canvas} class="sticky left-0 top-0 block" aria-hidden="true"></canvas>
       <SectionLane {sections} spans={sectionSpans} {durationMs} widthPx={contentWidth} />
       <LineLane spans={lineSpans} {durationMs} widthPx={contentWidth} />
       <span

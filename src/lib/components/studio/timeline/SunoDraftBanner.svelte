@@ -7,11 +7,13 @@
     coverage,
     complete,
     pending = false,
+    disabled = false,
     onmakecurrent,
   }: {
     coverage: Coverage;
     complete: boolean;
     pending?: boolean;
+    disabled?: boolean;
     onmakecurrent: () => void;
   } = $props();
 </script>
@@ -28,7 +30,7 @@
   <button
     type="button"
     class="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-bg disabled:opacity-50"
-    disabled={pending}
+    disabled={pending || disabled}
     aria-busy={pending}
     onclick={onmakecurrent}>{m.studio_timeline_use_current()}</button
   >

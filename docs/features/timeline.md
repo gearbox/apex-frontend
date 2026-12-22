@@ -22,11 +22,17 @@ Audio versions and timeline summaries are read through `studioTimelines.ts`. Pla
 
 Current selection and deletion share `studioMutationKeys.trackAudio(trackId)` and `studioScopes.track(trackId)` with audio writes and Suno timing import. Cache writes merge into the current timeline list and audio caches. Once the last queued write settles, audio, timeline list, and audio version are reconciled from the server.
 
+Audio attach, rename, delete, current selection, and Fetch timing writes refresh the track's timeline-list and audio-version cache prefixes. Deleting an audio version also drops its cached timeline summaries, audio detail, and timeline documents.
+
 ## Playback and waveform
 
 `TimelinePlayback` owns the state for one protected `MediaAudio` element. It exposes milliseconds, duration, pause state, play, pause, toggle, and clamped seek. It claims the shared audio focus so other players pause. `timeupdate` and animation frames keep the playhead current. Space toggles playback; left and right seek five seconds, or one second with Shift, while editable controls and buttons keep their normal keyboard behavior.
 
+The audio element is the playback state source. The controller observes `play`, `playing`, `pause`, `ended`, `emptied`, and `timeupdate` so native media controls and `load()` recovery update pause state, frame scheduling, and audio focus.
+
 Fit draws the 1024-bucket overview. Zoom levels 2×, 4×, 8× and 16× request only the visible fixed 60-second detail chunks, keyed by `libraryKeys.detailPeaks(assetRef, chunk)`. A detail response is placed from its returned `from_bucket`, including the short final chunk. `409 peaks_not_ready` uses the overview at every zoom and shows one notice. Other failed chunks draw a flat line and show a retry notice. The canvas is decorative; section and line facts are also available in the HTML lanes and lyrics list.
+
+The waveform canvas stays viewport-sized at every zoom and draws the visible time window translated by `scrollLeft`. Loaded detail ranges replace the overview, while unfilled ranges retain it. Follow turns off on wheel, pointer, touch, or focused scroller keyboard input; a scroll matching the playhead's recorded target keeps Follow on.
 
 `viewport.ts` owns millisecond-to-pixel mapping and visible-window math. Section blocks, line ticks, playhead, and seek position use those helpers so the later editor can add handles to the same coordinates.
 

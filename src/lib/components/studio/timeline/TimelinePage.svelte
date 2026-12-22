@@ -59,6 +59,7 @@
   let missingTimelineIds = $state<Set<string>>(new Set());
   let missingTimelineNotices = $state<Set<string>>(new Set());
   let unknownVersionNotice = $state<string | null>(null);
+  let deletingShownTimelineId = $state<string | null>(null);
   let zoom = $state<TimelineZoom>(1);
   let follow = $state(true);
 
@@ -103,10 +104,10 @@
       shownTimeline?.content ?? { sections: [], lines: [] },
     ),
   );
-  const audioDeleted = $derived(
-    audio.isLoadingError &&
-      audio.error instanceof ApiRequestError &&
-      audio.error.error === 'audio_version_not_found',
+  const audioGone = $derived(
+    (audio.error instanceof ApiRequestError && audio.error.error === 'audio_version_not_found') ||
+      (timelinesQuery.error instanceof ApiRequestError &&
+        timelinesQuery.error.error === 'audio_version_not_found'),
   );
   const timelineDeleted = $derived(
     timelineQuery.isLoadingError &&
@@ -120,11 +121,22 @@
 
   $effect(() => {
     const id = requestedVersionId;
-    if (!id || !timelinesQuery.isSuccess || timelineRows.some((timeline) => timeline.id === id))
+    if (
+      !id ||
+      deletingShownTimelineId === id ||
+      !timelinesQuery.isSuccess ||
+      timelineRows.some((timeline) => timeline.id === id)
+    )
       return;
     if (unknownVersionNotice === id) return;
     unknownVersionNotice = id;
     addToast({ type: 'info', message: m.studio_timeline_version_unavailable() });
+  });
+
+  $effect(() => {
+    if (deletingShownTimelineId && requestedVersionId !== deletingShownTimelineId) {
+      deletingShownTimelineId = null;
+    }
   });
 
   $effect(() => {
@@ -149,6 +161,10 @@
   });
 
   $effect(() => {
+    if (audioGone) playback.pause();
+  });
+
+  $effect(() => {
     if (
       import.meta.env.DEV &&
       shownTimeline &&
@@ -169,11 +185,23 @@
     const target = event.target;
     return (
       target instanceof Element &&
-      Boolean(target.closest('input, textarea, select, button, [contenteditable="true"]'))
+      Boolean(
+        target.closest(
+          'a[href], input, textarea, select, button, summary, .timeline-scroll, [contenteditable="true"], [role="slider"], [role="menuitem"], [role="tab"], [role="option"], dialog[open], [role="dialog"]',
+        ),
+      )
     );
   }
 
   function handleKeydown(event: KeyboardEvent) {
+    if (
+      event.defaultPrevented ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      ((event.code === 'Space' || event.key === ' ') && event.repeat)
+    )
+      return;
     if (isKeyboardControl(event)) return;
     if (event.code === 'Space' || event.key === ' ') {
       event.preventDefault();
@@ -197,15 +225,17 @@
   async function setCurrent(timelineId: string | null) {
     const captured = sessions.capture();
     const requestTimelineId = timelineId;
+    const successMessage =
+      timelineId === null ? m.studio_timeline_current_cleared() : m.studio_timeline_current_set();
     try {
       await setCurrentMutation.mutateAsync(requestTimelineId);
       if (!captured.active) {
-        addToast({ type: 'info', message: m.studio_timeline_current_set() });
+        addToast({ type: 'info', message: successMessage });
         return;
       }
       addToast({
         type: 'success',
-        message: m.studio_timeline_current_set(),
+        message: successMessage,
       });
     } catch (error) {
       const message = timelineError(error);
@@ -216,8 +246,21 @@
   async function deleteTimeline(timelineId: string): Promise<boolean> {
     const captured = sessions.capture();
     const requestTimelineId = timelineId;
+    const wasShown = requestedVersionId === timelineId && shownSummary?.id === timelineId;
+    if (wasShown) deletingShownTimelineId = timelineId;
+
+    const returnToDefault = () => {
+      if (!wasShown || !captured.active) return;
+      void goto(studioTrackTimeline(projectId, trackId, audioId), {
+        replaceState: true,
+        keepFocus: true,
+        noScroll: true,
+      });
+    };
+
     try {
       await deleteMutation.mutateAsync(requestTimelineId);
+      returnToDefault();
       if (!captured.active) {
         addToast({ type: 'info', message: m.studio_timeline_deleted() });
         return true;
@@ -226,9 +269,11 @@
       return true;
     } catch (error) {
       if (error instanceof ApiRequestError && error.error === 'timeline_not_found') {
+        returnToDefault();
         addToast({ type: 'info', message: m.studio_timeline_delete_missing() });
         return true;
       }
+      if (wasShown) deletingShownTimelineId = null;
       const message = timelineError(error);
       if (message) addToast({ type: 'error', message });
       return false;
@@ -298,23 +343,23 @@
     />
   {/if}
 
-  {#if audio.isPending}
+  {#if audio.isPending && !audioGone}
     <h1 class="font-display text-2xl font-semibold text-text">{m.studio_timeline_title()}</h1>
     <p role="status" class="mt-4 text-sm text-text-muted">{m.common_loading()}</p>
   {:else if audio.isLoadingError || !audio.data}
     <h1 class="font-display text-2xl font-semibold text-text">{m.studio_timeline_title()}</h1>
     <div
       class="mt-4 max-w-xl rounded-xl border border-border bg-surface p-4"
-      role={audioDeleted ? 'status' : 'alert'}
+      role={audioGone ? 'status' : 'alert'}
     >
       <p class="text-sm text-text">
-        {audioDeleted ? m.studio_timeline_audio_gone() : m.studio_timeline_loading_error()}
+        {audioGone ? m.studio_timeline_audio_gone() : m.studio_timeline_loading_error()}
       </p>
       <div class="mt-3 flex gap-4 text-sm">
         <a class="font-semibold text-accent underline" href={studioTrack(projectId, trackId)}
           >{m.studio_timeline_back_to_track()}</a
         >
-        {#if !audioDeleted}<button
+        {#if !audioGone}<button
             type="button"
             class="font-semibold text-accent underline"
             onclick={retryAudio}>{m.common_retry()}</button
@@ -334,12 +379,50 @@
         {track.data?.title ?? m.studio_timeline_title()}
       </p>
       <h1 class="font-display text-2xl font-semibold text-text">{audioLabel}</h1>
-      {#if shownSummary}<TimelineCoverage {coverage} complete={shownSummary.is_complete} />{/if}
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        {#if shownSummary}<TimelineCoverage {coverage} complete={shownSummary.is_complete} />{/if}
+        {#if timelinesQuery.data}
+          <TimelineVersions
+            mode="mobile"
+            disabled={audioGone}
+            timelines={timelineRows}
+            shownId={shownSummary?.id ?? ''}
+            setCurrentPending={setCurrentMutation.isPending}
+            deletePending={deleteMutation.isPending}
+            onshow={showTimeline}
+            onsetcurrent={setCurrent}
+            ondelete={deleteTimeline}
+            onexport={(summary, format: TimelineFormat) => void exportVersion(summary, format)}
+          />
+        {/if}
+      </div>
     </header>
+
+    {#if audioGone}
+      <div
+        class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm text-warning"
+        role="status"
+      >
+        <span>{m.studio_timeline_audio_gone()}</span>
+        <a class="font-semibold underline" href={studioTrack(projectId, trackId)}
+          >{m.studio_timeline_back_to_track()}</a
+        >
+      </div>
+    {:else if audio.isRefetchError && audio.data}
+      <div
+        class="mb-4 flex items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-warning"
+        role="status"
+      >
+        <span>{m.studio_timeline_loading_error()}</span>
+        <button type="button" class="font-semibold underline" onclick={retryAudio}
+          >{m.common_retry()}</button
+        >
+      </div>
+    {/if}
 
     <div class="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
       <div class="min-w-0">
-        {#if timelinesQuery.isRefetchError && timelinesQuery.data}
+        {#if !audioGone && timelinesQuery.isRefetchError && timelinesQuery.data}
           <div
             class="mb-3 flex items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-warning"
             role="status"
@@ -351,7 +434,7 @@
               onclick={() => void timelinesQuery.refetch()}>{m.common_retry()}</button
             >
           </div>
-        {:else if timelinesQuery.isLoadingError && !timelinesQuery.data}
+        {:else if !audioGone && timelinesQuery.isLoadingError && !timelinesQuery.data}
           <div
             class="mb-3 flex items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-warning"
             role="status"
@@ -405,10 +488,11 @@
             >
           </div>
         {:else if shownTimeline}
-          {#if shownTimeline.origin === 'aligner' && !shownTimeline.is_current}
+          {#if shownTimeline.origin === 'aligner' && !shownSummary?.is_current}
             <SunoDraftBanner
               {coverage}
-              complete={shownTimeline.is_complete}
+              complete={shownSummary?.is_complete ?? shownTimeline.is_complete}
+              disabled={audioGone}
               pending={setCurrentMutation.isPending}
               onmakecurrent={() => void setCurrent(shownTimeline.id)}
             />
@@ -471,6 +555,8 @@
 
       {#if timelinesQuery.data}
         <TimelineVersions
+          mode="desktop"
+          disabled={audioGone}
           timelines={timelineRows}
           shownId={shownSummary?.id ?? ''}
           setCurrentPending={setCurrentMutation.isPending}
