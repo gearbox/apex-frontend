@@ -3,13 +3,19 @@ import type { components } from '$lib/api/types';
 import { casefold, normalizeBlock, normalizeText } from '$lib/studio/normalize';
 import { codePointLength } from '$lib/studio/text';
 import { STUDIO_LIMITS } from '$lib/studio/limits';
-import { makeCastMember, makeCastMemberSummary, makeCastReference } from '../factories/studio';
+import {
+  makeCastLook,
+  makeCastMember,
+  makeCastMemberSummary,
+  makeCastReference,
+} from '../factories/studio';
 import {
   addMockCastMember,
   getMockCastMember,
   listMockCastMembers,
   mockCastPerformerCount,
   nextMockCastMemberId,
+  nextMockCastLookId,
   nextMockCastReferenceId,
   removeMockCastMember,
   resetMockCastStore,
@@ -23,6 +29,8 @@ type CastMemberCreate = components['schemas']['CastMemberCreate'];
 type CastReference = components['schemas']['CastReferenceOut'];
 type CastReferenceIn = components['schemas']['CastReferenceIn'];
 type CastReferencePatch = components['schemas']['CastReferencePatch'];
+type CastLookIn = components['schemas']['CastLookIn'];
+type CastLookPatch = components['schemas']['CastLookPatch'];
 
 function apiError(status: number, error: string, message: string, detail?: unknown) {
   return HttpResponse.json(
@@ -139,6 +147,44 @@ function labelTaken(member: CastMember, label: string, currentId?: string) {
   );
 }
 
+function lookNameTaken(member: CastMember, name: string, currentId?: string): boolean {
+  const normalized = casefold(normalizeText(name));
+  return member.looks.some(
+    (look) => look.id !== currentId && casefold(normalizeText(look.name)) === normalized,
+  );
+}
+
+function validateLookReferences(
+  member: CastMember,
+  ids: string[],
+): Array<{ path: string; code: string }> {
+  if (ids.length === 0) return [issue('reference_ids', 'empty')];
+  const issues: Array<{ path: string; code: string }> = [];
+  const seen = new Set<string>();
+  const validIds = new Set(member.references.map((reference) => reference.id));
+  ids.forEach((id, index) => {
+    if (seen.has(id)) issues.push(issue(`reference_ids[${index}]`, 'duplicate_reference'));
+    seen.add(id);
+    if (!validIds.has(id)) issues.push(issue(`reference_ids[${index}]`, 'reference_not_found'));
+  });
+  return issues;
+}
+
+function orderLookReferences(member: CastMember, ids: string[]): string[] {
+  const selected = new Set(ids);
+  return [...member.references]
+    .sort((a, b) => a.position - b.position)
+    .filter((reference) => selected.has(reference.id))
+    .map((reference) => reference.id);
+}
+
+function sortMemberLooks(member: CastMember): void {
+  member.looks = member.looks
+    .map((look, index) => ({ look, index, key: casefold(normalizeText(look.name)) }))
+    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.index - b.index))
+    .map(({ look }) => look);
+}
+
 function referenceFromInput(input: CastReferenceIn, position: number): CastReference {
   const asset = getMockLibraryAsset(input.asset);
   return makeCastReference({
@@ -181,6 +227,15 @@ export const castMemberInUseHandler = http.delete(`${BASE}/v1/studio/cast/:membe
   }),
 );
 
+export const castLookNameTakenHandler = http.post(`${BASE}/v1/studio/cast/:member_id/looks`, () =>
+  apiError(409, 'cast_look_name_taken', 'This look name is already in use.'),
+);
+
+export const castLookNotFoundHandler = http.all(
+  `${BASE}/v1/studio/cast/:member_id/looks/:look_id`,
+  () => apiError(404, 'cast_look_not_found', 'Look not found.'),
+);
+
 export const performerLinkErrorHandler = http.patch(`${BASE}/v1/studio/artists/:artist_id`, () =>
   apiError(404, 'cast_member_not_found', 'Cast member not found.'),
 );
@@ -189,6 +244,8 @@ export const studioCastHandlers = [
   http.get(`${BASE}/v1/studio/cast`, ({ request }) => {
     const url = new URL(request.url);
     const holding = url.searchParams.get('holding');
+    if (holding && !/^(upload|output):[A-Za-z0-9_-]+$/u.test(holding))
+      return apiError(400, 'invalid_asset_ref', 'The asset reference is invalid.');
     const members = listMockCastMembers().filter(
       (member) => !holding || member.references.some((reference) => reference.asset === holding),
     );
@@ -368,5 +425,69 @@ export const studioCastHandlers = [
     const byId = new Map(member.references.map((reference) => [reference.id, reference]));
     member.references = body.reference_ids.map((id, position) => ({ ...byId.get(id)!, position }));
     return HttpResponse.json(member);
+  }),
+  http.post(`${BASE}/v1/studio/cast/:member_id/looks`, async ({ params, request }) => {
+    const member = getMockCastMember(String(params.member_id));
+    if (!member) return apiError(404, 'cast_member_not_found', 'Cast member not found.');
+    const body = (await request.json()) as CastLookIn;
+    const name = normalizeText(body.name ?? '');
+    const issues: Array<{ path: string; code: string }> = [];
+    if (!name) issues.push(issue('name', 'empty_after_normalization'));
+    else if (codePointLength(name) > STUDIO_LIMITS.castLookName)
+      issues.push(issue('name', 'too_long_after_normalization'));
+    issues.push(
+      ...validateLookReferences(
+        member,
+        Array.isArray(body.reference_ids) ? body.reference_ids : [],
+      ),
+    );
+    if (issues.length) return apiError(422, 'document_invalid', 'The look is invalid.', { issues });
+    if (lookNameTaken(member, name))
+      return apiError(409, 'cast_look_name_taken', 'This look name is already in use.');
+    if (member.looks.length >= STUDIO_LIMITS.castLooks)
+      return apiError(409, 'cast_limit_reached', 'The look limit has been reached.', {
+        kind: 'looks',
+        limit: STUDIO_LIMITS.castLooks,
+      });
+    const look = makeCastLook({
+      id: nextMockCastLookId(),
+      name,
+      reference_ids: orderLookReferences(member, body.reference_ids),
+    });
+    member.looks.push(look);
+    sortMemberLooks(member);
+    return HttpResponse.json(look, { status: 201 });
+  }),
+  http.patch(`${BASE}/v1/studio/cast/:member_id/looks/:look_id`, async ({ params, request }) => {
+    const member = getMockCastMember(String(params.member_id));
+    if (!member) return apiError(404, 'cast_member_not_found', 'Cast member not found.');
+    const look = member.looks.find((item) => item.id === params.look_id);
+    if (!look) return apiError(404, 'cast_look_not_found', 'Look not found.');
+    const patch = (await request.json()) as CastLookPatch;
+    const name = patch.name === undefined ? look.name : normalizeText(patch.name);
+    const issues: Array<{ path: string; code: string }> = [];
+    if (patch.name !== undefined) {
+      if (!name) issues.push(issue('name', 'empty_after_normalization'));
+      else if (codePointLength(name) > STUDIO_LIMITS.castLookName)
+        issues.push(issue('name', 'too_long_after_normalization'));
+    }
+    if (patch.reference_ids !== undefined)
+      issues.push(...validateLookReferences(member, patch.reference_ids));
+    if (issues.length) return apiError(422, 'document_invalid', 'The look is invalid.', { issues });
+    if (patch.name !== undefined && lookNameTaken(member, name, look.id))
+      return apiError(409, 'cast_look_name_taken', 'This look name is already in use.');
+    if (patch.name !== undefined) look.name = name;
+    if (patch.reference_ids !== undefined)
+      look.reference_ids = orderLookReferences(member, patch.reference_ids);
+    sortMemberLooks(member);
+    return HttpResponse.json(look);
+  }),
+  http.delete(`${BASE}/v1/studio/cast/:member_id/looks/:look_id`, ({ params }) => {
+    const member = getMockCastMember(String(params.member_id));
+    if (!member) return apiError(404, 'cast_member_not_found', 'Cast member not found.');
+    const index = member.looks.findIndex((look) => look.id === params.look_id);
+    if (index < 0) return apiError(404, 'cast_look_not_found', 'Look not found.');
+    member.looks.splice(index, 1);
+    return new HttpResponse(null, { status: 204 });
   }),
 ];

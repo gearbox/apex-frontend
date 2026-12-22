@@ -3,7 +3,8 @@ import apiClient from '$lib/api/client';
 import { ApiRequestError, parseApiError } from '$lib/api/errors';
 import type { components } from '$lib/api/types';
 import { invalidateLibraryAssetMetadata } from '$lib/queries/library';
-import { isCastMemberNotFound } from '$lib/studio/castErrors';
+import { isCastLookNotFound, isCastMemberNotFound } from '$lib/studio/castErrors';
+import { casefold, normalizeText } from '$lib/studio/normalize';
 import { studioKeys, studioScopes } from './studio';
 import { studioMutationKeys } from './studioTracks';
 
@@ -12,6 +13,9 @@ type CastReference = components['schemas']['CastReferenceOut'];
 type CastMemberCreate = components['schemas']['CastMemberCreate'];
 type CastMemberPatch = components['schemas']['CastMemberPatch'];
 type CastReferencePatch = components['schemas']['CastReferencePatch'];
+type CastLook = components['schemas']['CastLookOut'];
+type CastLookIn = components['schemas']['CastLookIn'];
+type CastLookPatch = components['schemas']['CastLookPatch'];
 type CastPage = components['schemas']['CursorPage_src.api.schemas.studio.CastMemberSummary_'];
 type ReferenceMove = 'cover' | 'earlier' | 'later';
 
@@ -70,6 +74,66 @@ function mergeMember(qc: QueryClient, id: string, member: CastMember): void {
   );
 }
 
+function orderedLooks(looks: CastLook[]): CastLook[] {
+  return looks
+    .map((look, index) => ({ look, index, key: casefold(normalizeText(look.name)) }))
+    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.index - b.index))
+    .map(({ look }) => look);
+}
+
+export function applyLookAdded(member: CastMember, look: CastLook): CastMember {
+  const byId = new Map(member.looks.map((item) => [item.id, item]));
+  byId.set(look.id, look);
+  return { ...member, looks: orderedLooks([...byId.values()]) };
+}
+
+export function applyLookChanged(member: CastMember, look: CastLook): CastMember {
+  let found = false;
+  const looks = member.looks.map((item) => {
+    if (item.id !== look.id) return item;
+    found = true;
+    return look;
+  });
+  return found ? { ...member, looks: orderedLooks(looks) } : member;
+}
+
+export function applyLookRemoved(member: CastMember, lookId: string): CastMember {
+  return { ...member, looks: member.looks.filter((look) => look.id !== lookId) };
+}
+
+export function lookReferenceIdsInOrder(member: CastMember, ids: Iterable<string>): string[] {
+  const selected = new Set(ids);
+  return orderedReferences(member)
+    .filter((reference) => selected.has(reference.id))
+    .map((reference) => reference.id);
+}
+
+/** `cached` is the query-cache look at submit (AGENTS U1), never the sheet's opening look. */
+export function lookPatch(
+  member: CastMember,
+  cached: CastLook,
+  value: { name: string; referenceIds: Iterable<string> },
+): CastLookPatch {
+  const patch: CastLookPatch = {};
+  const name = normalizeText(value.name);
+  if (name !== normalizeText(cached.name)) patch.name = name;
+
+  const referenceIds = lookReferenceIdsInOrder(member, value.referenceIds);
+  const baselineReferenceIds = lookReferenceIdsInOrder(member, cached.reference_ids);
+  const sameReferences =
+    referenceIds.length === baselineReferenceIds.length &&
+    referenceIds.every((id) => baselineReferenceIds.includes(id));
+  if (!sameReferences) patch.reference_ids = referenceIds;
+
+  return patch;
+}
+
+export function lookDiffers(member: CastMember, a: CastLook, b: CastLook): boolean {
+  return (
+    Object.keys(lookPatch(member, a, { name: b.name, referenceIds: b.reference_ids })).length > 0
+  );
+}
+
 /** Library holds change per write; member/list caches refresh once the member's queue drains. */
 export function reconcileCastMember(
   qc: QueryClient,
@@ -97,6 +161,88 @@ export function castListInfiniteQueryOptions() {
       return data;
     },
     getNextPageParam: (page: CastPage) => page.next_cursor ?? undefined,
+  };
+}
+
+export function castHoldingQueryOptions(assetRef: string) {
+  return {
+    queryKey: studioKeys.castHolding(assetRef),
+    queryFn: async () => {
+      const { data, error, response } = await apiClient.GET('/v1/studio/cast', {
+        params: { query: { holding: assetRef, limit: 50 } },
+      });
+      if (error) throw new ApiRequestError(parseApiError(error, response.status));
+      return data;
+    },
+  };
+}
+
+export function createCastLookMutationOptions(qc: QueryClient, memberId: string) {
+  return {
+    mutationKey: studioMutationKeys.castMember(memberId),
+    scope: { id: studioScopes.castMember(memberId) },
+    mutationFn: async (body: CastLookIn) => {
+      const { data, error, response } = await apiClient.POST('/v1/studio/cast/{member_id}/looks', {
+        params: { path: { member_id: memberId } },
+        body,
+      });
+      if (error) throw new ApiRequestError(parseApiError(error, response.status));
+      return data;
+    },
+    onSuccess: (look: CastLook) => {
+      qc.setQueryData<CastMember>(studioKeys.castMember(memberId), (member) =>
+        member ? applyLookAdded(member, look) : member,
+      );
+    },
+    onSettled: () => reconcileCastMember(qc, memberId, { library: false }),
+  };
+}
+
+export function patchCastLookMutationOptions(qc: QueryClient, memberId: string) {
+  return {
+    mutationKey: studioMutationKeys.castMember(memberId),
+    scope: { id: studioScopes.castMember(memberId) },
+    mutationFn: async ({ lookId, patch }: { lookId: string; patch: CastLookPatch }) => {
+      const { data, error, response } = await apiClient.PATCH(
+        '/v1/studio/cast/{member_id}/looks/{look_id}',
+        { params: { path: { member_id: memberId, look_id: lookId } }, body: patch },
+      );
+      if (error) throw new ApiRequestError(parseApiError(error, response.status));
+      return data;
+    },
+    onSuccess: (look: CastLook) => {
+      qc.setQueryData<CastMember>(studioKeys.castMember(memberId), (member) =>
+        member ? applyLookChanged(member, look) : member,
+      );
+    },
+    onSettled: () => reconcileCastMember(qc, memberId, { library: false }),
+  };
+}
+
+export function deleteCastLookMutationOptions(qc: QueryClient, memberId: string) {
+  return {
+    mutationKey: studioMutationKeys.castMember(memberId),
+    scope: { id: studioScopes.castMember(memberId) },
+    mutationFn: async (lookId: string) => {
+      const { error, response } = await apiClient.DELETE(
+        '/v1/studio/cast/{member_id}/looks/{look_id}',
+        { params: { path: { member_id: memberId, look_id: lookId } }, body: undefined },
+      );
+      if (error) throw new ApiRequestError(parseApiError(error, response.status));
+      return lookId;
+    },
+    onSuccess: (lookId: string) => {
+      qc.setQueryData<CastMember>(studioKeys.castMember(memberId), (member) =>
+        member ? applyLookRemoved(member, lookId) : member,
+      );
+    },
+    onError: (error: unknown, lookId: string) => {
+      if (!isCastLookNotFound(error)) return;
+      qc.setQueryData<CastMember>(studioKeys.castMember(memberId), (member) =>
+        member ? applyLookRemoved(member, lookId) : member,
+      );
+    },
+    onSettled: () => reconcileCastMember(qc, memberId, { library: false }),
   };
 }
 

@@ -1,4 +1,3 @@
-import { makeGrokVideoModelInfo } from '../../../src/mocks/factories/providers';
 import AxeBuilder from '@axe-core/playwright';
 import { Buffer } from 'node:buffer';
 import type { Locator, Page } from '@playwright/test';
@@ -22,6 +21,85 @@ function makeMedia(
     variants,
   };
 }
+
+test.describe('Library cast holders', () => {
+  test('held image details name cast members and link to their pages', async ({
+    authenticatedPage: page,
+  }) => {
+    const assetRef = 'upload:cast-holder-e2e';
+    const media = { ...makeMedia('/v1/content/uploads/cast-holder-e2e'), asset_ref: assetRef };
+    const heldItem = {
+      ...itemUpload,
+      asset_ref: assetRef,
+      media,
+      held: true,
+      available_actions: ['download', 'favorite'],
+    };
+    const detail = {
+      ...heldItem,
+      display_title: 'Cast reference image',
+      prompt: null,
+      negative_prompt: null,
+      provider: null,
+      aspect_ratio: null,
+      token_cost: null,
+      completed_at: null,
+      lineage: null,
+      descendants: { job_count: 0, frame_count: 0 },
+    };
+    const member = {
+      id: '00000000-0000-4000-8000-000000000812',
+      name: 'Mira Vale',
+      appearance: null,
+      reference_count: 1,
+      look_count: 0,
+      cover: null,
+      created_at: '2025-01-01T00:00:00Z',
+      updated_at: '2025-01-01T00:00:00Z',
+    };
+
+    await page.route('**/v1/providers', jsonRoute({ providers: [], user_context: null }));
+    await page.route(
+      '**/v1/studio/artists**',
+      jsonRoute({ items: [], limit: 50, has_more: false }),
+    );
+    await page.route('**/v1/studio/cast**', (route) => {
+      const url = new URL(route.request().url());
+      return jsonRoute({
+        items: url.searchParams.get('holding') === assetRef ? [member] : [],
+        limit: 50,
+        has_more: false,
+        next_cursor: null,
+      })(route);
+    });
+    await page.route(
+      (url) => url.pathname === '/v1/library',
+      jsonRoute({
+        items: [heldItem],
+        limit: 20,
+        has_more: false,
+        next_cursor: null,
+      }),
+    );
+    await page.route('**/v1/library/assets/**', jsonRoute(detail));
+
+    // Enter Studio once so its capability probe resolves; the Library must not call the
+    // holding endpoint while that capability is still unknown.
+    await page.goto('/app/cast');
+    await expect(page.getByRole('heading', { name: 'Cast', level: 1 })).toBeVisible();
+    await page.getByRole('link', { name: 'Library' }).click();
+    await expect(page.getByText(/1\s*loaded/i)).toBeVisible({ timeout: 5000 });
+    await page.locator('[class*="grid"] button.absolute.inset-0.z-0').first().click();
+    const details = page.getByRole('dialog', { name: 'Asset details' });
+    await expect(details.getByTestId('library-held-badge')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Used by cast' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Mira Vale' })).toHaveAttribute(
+      'href',
+      '/app/cast/00000000-0000-4000-8000-000000000812',
+    );
+    await expect(page.getByRole('button', { name: 'Delete' })).toHaveCount(0);
+  });
+});
 
 // Single-output t2i image asset — opens AssetDetailsSheet on click.
 const itemImageSingle = {
@@ -233,7 +311,13 @@ const mockProvidersResponse = {
           supports_negative_prompt: true,
           aspect_ratios: ['1:1', '16:9', '3:4'],
           image: null,
-          video: makeGrokVideoModelInfo().video,
+          video: {
+            bills_input_video_seconds: false,
+            min_duration: 1,
+            max_duration: 15,
+            resolutions: ['480p', '720p'],
+            supported_parameters: [],
+          },
         },
       ],
     },

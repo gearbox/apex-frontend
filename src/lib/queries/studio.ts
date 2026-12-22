@@ -36,6 +36,7 @@ export const studioKeys = {
   artists: () => [...studioKeys.all, 'artists'] as const,
   artist: (id: string) => [...studioKeys.all, 'artist', id] as const,
   cast: () => [...studioKeys.all, 'cast'] as const,
+  castHolding: (assetRef: string) => [...studioKeys.cast(), 'holding', assetRef] as const,
   castMember: (id: string) => [...studioKeys.all, 'cast-member', id] as const,
   chats: (artistId: string) => [...studioKeys.artist(artistId), 'chats'] as const,
   chat: (chatId: string) => [...studioKeys.all, 'chat', chatId] as const,

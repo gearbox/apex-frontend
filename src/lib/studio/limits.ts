@@ -22,6 +22,8 @@ export const STUDIO_LIMITS = {
   castDescription: 2000,
   castReferences: 12,
   castReferenceLabel: 40,
+  castLooks: 12,
+  castLookName: 60,
   persona: 4000,
   voiceNotes: 2000,
   memoryTitle: 120,

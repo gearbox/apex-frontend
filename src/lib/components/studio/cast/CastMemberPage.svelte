@@ -16,6 +16,7 @@
     type CastMemberFormValue,
   } from './CastMemberForm.svelte';
   import CastReferenceGrid from './CastReferenceGrid.svelte';
+  import CastLooksSection from './CastLooksSection.svelte';
   import AddReferenceSheet from './AddReferenceSheet.svelte';
   import DeleteCastMemberDialog from './DeleteCastMemberDialog.svelte';
   import ConfirmDialog from '$lib/components/shared/ConfirmDialog.svelte';
@@ -522,6 +523,8 @@
           {m.studio_cast_no_references()}
         </p>{/if}
     </section>
+
+    <CastLooksSection {member} {memberGone} onrefresh={() => memberQuery.refetch()} />
 
     <section class="rounded-2xl border border-danger/30 bg-surface p-5 md:p-7">
       <h2 class="font-display text-lg font-semibold text-danger">

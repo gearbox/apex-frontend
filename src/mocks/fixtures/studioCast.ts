@@ -7,6 +7,7 @@ type Artist = components['schemas']['ArtistOut'];
 let members: MockCastMember[] = [];
 let nextMemberId = 1;
 let nextReferenceId = 1;
+let nextLookId = 1;
 let performerByArtist = new Map<string, string>();
 let heldAssetRefs = new Set<string>();
 
@@ -34,6 +35,10 @@ export function nextMockCastMemberId(): string {
 
 export function nextMockCastReferenceId(): string {
   return `00000000-0000-4000-8001-${String(nextReferenceId++).padStart(12, '0')}`;
+}
+
+export function nextMockCastLookId(): string {
+  return `00000000-0000-4000-8002-${String(nextLookId++).padStart(12, '0')}`;
 }
 
 export function setMockCastPerformer(artistId: string, memberId: string | null): void {
@@ -66,6 +71,7 @@ export function resetMockCastStore(): void {
   members = [];
   nextMemberId = 1;
   nextReferenceId = 1;
+  nextLookId = 1;
   performerByArtist = new Map();
   heldAssetRefs = new Set();
 }
