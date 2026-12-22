@@ -6,6 +6,7 @@
   import { ApiRequestError } from '$lib/api/errors';
   import {
     detailChunksForWindow,
+    detailLoadedRange,
     msToPx,
     pxToMs,
     timelineContentWidth,
@@ -180,12 +181,7 @@
       : chunkResults.flatMap((query) => {
           const detail = query.data;
           if (!detail) return [];
-          return [
-            {
-              startMs: detail.from_bucket * detail.bucket_ms,
-              endMs: (detail.from_bucket + detail.total_buckets) * detail.bucket_ms,
-            },
-          ];
+          return [detailLoadedRange(detail)];
         });
     drawPeakPairs(
       context,
@@ -331,11 +327,11 @@
   }
 
   function handlePointerDown(event: PointerEvent) {
-    if (event.target instanceof Node && scroller?.contains(event.target)) follow = false;
+    if (event.target === event.currentTarget) follow = false;
   }
 
-  function handleTouchMove(event: TouchEvent) {
-    if (event.target instanceof Node && scroller?.contains(event.target)) follow = false;
+  function handleTouchMove() {
+    follow = false;
   }
 
   function handleScrollKeydown(event: KeyboardEvent) {
@@ -354,11 +350,7 @@
   }
 </script>
 
-<svelte:window
-  onpointerdown={handlePointerDown}
-  ontouchmove={handleTouchMove}
-  onkeydown={handleScrollKeydown}
-/>
+<svelte:window onkeydown={handleScrollKeydown} />
 
 <section class="min-w-0" aria-label={m.studio_timeline_waveform()}>
   {#if overviewError}
@@ -398,6 +390,8 @@
     class="timeline-scroll overflow-x-auto rounded-xl border border-border bg-surface/60"
     onscroll={handleScroll}
     onwheel={handleWheel}
+    onpointerdown={handlePointerDown}
+    ontouchmove={handleTouchMove}
     tabindex="0"
     role="region"
     aria-label={m.studio_timeline_waveform()}

@@ -32,7 +32,7 @@ The audio element is the playback state source. The controller observes `play`, 
 
 Fit draws the 1024-bucket overview. Zoom levels 2×, 4×, 8× and 16× request only the visible fixed 60-second detail chunks, keyed by `libraryKeys.detailPeaks(assetRef, chunk)`. A detail response is placed from its returned `from_bucket`, including the short final chunk. `409 peaks_not_ready` uses the overview at every zoom and shows one notice. Other failed chunks draw a flat line and show a retry notice. The canvas is decorative; section and line facts are also available in the HTML lanes and lyrics list.
 
-The waveform canvas stays viewport-sized at every zoom and draws the visible time window translated by `scrollLeft`. Loaded detail ranges replace the overview, while unfilled ranges retain it. Follow turns off on wheel, pointer, touch, or focused scroller keyboard input; a scroll matching the playhead's recorded target keeps Follow on.
+The waveform canvas stays viewport-sized at every zoom and draws the visible time window translated by `scrollLeft`. Loaded detail ranges replace the overview, while unfilled ranges retain it. Follow turns off on wheel input, a pointer press on the scroller itself, touch drag, or focused scroller keyboard input; clicking or tapping the waveform to seek keeps Follow on. A scroll matching the playhead's recorded target keeps Follow on.
 
 `viewport.ts` owns millisecond-to-pixel mapping and visible-window math. Section blocks, line ticks, playhead, and seek position use those helpers so the later editor can add handles to the same coordinates.
 

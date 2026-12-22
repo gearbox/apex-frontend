@@ -346,6 +346,102 @@ describe('TimelinePage', () => {
     ).toBe(false);
   });
 
+  it('a late delete keeps a newer version selection', async () => {
+    let markDeleteStarted!: () => void;
+    const deleteStarted = new Promise<void>((resolve) => {
+      markDeleteStarted = resolve;
+    });
+    let releaseDelete!: () => void;
+    const deleteGate = new Promise<void>((resolve) => {
+      releaseDelete = resolve;
+    });
+    server.use(
+      http.delete(`${BASE}/v1/studio/timelines/:timeline_id`, async () => {
+        markDeleteStarted();
+        await deleteGate;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    vi.mocked(goto).mockClear();
+    mount('?version=timeline-suno');
+    await screen.findByText('First line');
+    await fireEvent.click(
+      screen.getByRole('button', { name: m.studio_timeline_actions({ number: '2' }) }),
+    );
+    await fireEvent.click(screen.getByRole('menuitem', { name: m.common_delete() }));
+    const dialog = screen.getByRole('dialog', {
+      name: m.studio_timeline_delete_title({ number: '2' }),
+    });
+    await fireEvent.click(dialog.querySelector('button:last-of-type')!);
+    await deleteStarted;
+
+    state.setPage?.({
+      url: new URL(
+        'http://localhost/app/studio/project-a/tracks/track-a/audio/audio-a/timeline?version=timeline-user',
+      ),
+    });
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByText(m.studio_timeline_version({ number: '1' }))
+          .some((element) => element.closest('li')?.getAttribute('aria-current') === 'true'),
+      ).toBe(true),
+    );
+
+    releaseDelete();
+    await waitFor(() =>
+      expect(get(toasts).some((toast) => toast.message === m.studio_timeline_deleted())).toBe(true),
+    );
+    expect(goto).not.toHaveBeenCalled();
+    expect(
+      get(toasts).some((toast) => toast.message === m.studio_timeline_version_unavailable()),
+    ).toBe(false);
+  });
+
+  it('retry skips the unlinked lyrics query', async () => {
+    server.resetHandlers();
+    installHandlers();
+    let planRequests = 0;
+    const requestedVersionIds: string[] = [];
+    server.use(
+      http.get(`${BASE}/v1/studio/audio/audio-a`, () =>
+        HttpResponse.json({ ...audio, lyrics_version_id: null }),
+      ),
+      http.get(`${BASE}/v1/studio/versions/`, () => {
+        requestedVersionIds.push('');
+        return HttpResponse.json(
+          { error: 'not_found', message: 'Missing', status_code: 404 },
+          { status: 404 },
+        );
+      }),
+      http.get(`${BASE}/v1/studio/versions/:version_id`, ({ params }) => {
+        const versionId = String(params.version_id);
+        requestedVersionIds.push(versionId);
+        if (versionId === plan.id && planRequests++ === 0) {
+          return HttpResponse.json(
+            { error: 'server_error', message: 'Failed', status_code: 500 },
+            { status: 500 },
+          );
+        }
+        return versionId === plan.id
+          ? HttpResponse.json(plan)
+          : HttpResponse.json(
+              { error: 'not_found', message: 'Missing', status_code: 404 },
+              { status: 404 },
+            );
+      }),
+    );
+    mount('?version=timeline-user');
+    await screen.findByText(m.studio_timeline_linked_version_error());
+    await fireEvent.click(screen.getByRole('button', { name: m.common_retry() }));
+
+    await waitFor(() => {
+      expect(planRequests).toBe(2);
+      expect(screen.queryByText(m.studio_timeline_linked_version_error())).toBeNull();
+    });
+    expect(requestedVersionIds).not.toContain('');
+  });
+
   it('stop using toasts the cleared message', async () => {
     server.resetHandlers();
     installHandlers({ currentSummary: true });

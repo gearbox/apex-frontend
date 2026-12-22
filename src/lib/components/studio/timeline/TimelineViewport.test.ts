@@ -22,9 +22,25 @@ type ViewportProps = {
   zoom: 1 | 2 | 4 | 8 | 16;
 };
 
-const moveTo = vi.fn();
-const clearRect = vi.fn(() => moveTo.mockClear());
+let currentStrokeStyle = '';
+const overviewStrokeXs: number[] = [];
+const detailStrokeXs: number[] = [];
+const moveTo = vi.fn((x: number) => {
+  if (currentStrokeStyle === 'rgba(112, 175, 226, 0.85)') overviewStrokeXs.push(x);
+  if (currentStrokeStyle === 'rgba(112, 175, 226, 0.95)') detailStrokeXs.push(x);
+});
+const clearRect = vi.fn(() => {
+  moveTo.mockClear();
+  overviewStrokeXs.length = 0;
+  detailStrokeXs.length = 0;
+});
 const context = {
+  get strokeStyle() {
+    return currentStrokeStyle;
+  },
+  set strokeStyle(value: string | CanvasGradient | CanvasPattern) {
+    currentStrokeStyle = typeof value === 'string' ? value : '';
+  },
   setTransform: vi.fn(),
   clearRect,
   beginPath: vi.fn(),
@@ -53,6 +69,7 @@ function mount(zoom: 1 | 2 | 4 | 8 | 16, durationMs = 180_000) {
   const mounted = render(QueryHarness, { props });
   return {
     ...mounted,
+    onseek: componentProps.onseek,
     setCurrentMs: (currentMs: number) =>
       mounted.rerender({ ...props, componentProps: { ...componentProps, currentMs } }),
   };
@@ -218,6 +235,46 @@ describe('TimelineViewport', () => {
     expect(moveTo.mock.calls.some(([x]) => Math.abs(x - 1.25) < 0.01)).toBe(false);
   });
 
+  it('a pending chunk keeps its overview', async () => {
+    let markSecondChunkStarted!: () => void;
+    const secondChunkStarted = new Promise<void>((resolve) => {
+      markSecondChunkStarted = resolve;
+    });
+    let releaseSecondChunk!: () => void;
+    const secondChunkGate = new Promise<void>((resolve) => {
+      releaseSecondChunk = resolve;
+    });
+    server.use(
+      http.get(`${BASE}/v1/library/assets/:asset_ref/peaks`, async ({ request }) => {
+        const url = new URL(request.url);
+        if (url.searchParams.get('level') !== 'detail') {
+          return HttpResponse.json({
+            version: 1,
+            buckets: 1024,
+            level: 'overview',
+            peaks: Array(2048).fill(1),
+          });
+        }
+        const fromMs = Number(url.searchParams.get('from_ms'));
+        if (fromMs === 60_000) {
+          markSecondChunkStarted();
+          await secondChunkGate;
+          return HttpResponse.json(makeDetailPeaks(3000, 24_000, 3000));
+        }
+        return HttpResponse.json(makeDetailPeaks(0, 24_000, 3000));
+      }),
+    );
+    mount(4, 480_000);
+    await secondChunkStarted;
+    await waitFor(() => expect(overviewStrokeXs.some((x) => x > 320 && x < 640)).toBe(true));
+
+    releaseSecondChunk();
+    await waitFor(() => {
+      expect(overviewStrokeXs.some((x) => x > 320 && x < 640)).toBe(false);
+      expect(detailStrokeXs.some((x) => x > 320 && x < 640)).toBe(true);
+    });
+  });
+
   it('follow survives its own scroll and turns off on wheel input', async () => {
     server.use(
       http.get(`${BASE}/v1/library/assets/:asset_ref/peaks`, () =>
@@ -242,6 +299,44 @@ describe('TimelineViewport', () => {
     const userScroll = scroller.scrollLeft;
     await mounted.setCurrentMs(180_000);
     expect(scroller.scrollLeft).toBe(userScroll);
+  });
+
+  it('seeking by click keeps Follow', async () => {
+    server.use(
+      http.get(`${BASE}/v1/library/assets/:asset_ref/peaks`, () =>
+        HttpResponse.json({ version: 1, buckets: 1024, level: 'overview', peaks: [] }),
+      ),
+    );
+    const mounted = mount(4);
+    const scroller = document.querySelector('.timeline-scroll');
+    if (!(scroller instanceof HTMLDivElement))
+      throw new Error('Timeline scroller was not rendered.');
+    const content = scroller.firstElementChild;
+    if (!(content instanceof HTMLDivElement)) throw new Error('Timeline content was not rendered.');
+
+    await fireEvent.pointerDown(content);
+    await fireEvent.click(content, { clientX: 100 });
+    expect(mounted.onseek).toHaveBeenCalled();
+    await mounted.setCurrentMs(60_000);
+
+    expect(scroller.scrollLeft).toBeGreaterThan(0);
+  });
+
+  it('pointerdown on the scroller itself turns Follow off', async () => {
+    server.use(
+      http.get(`${BASE}/v1/library/assets/:asset_ref/peaks`, () =>
+        HttpResponse.json({ version: 1, buckets: 1024, level: 'overview', peaks: [] }),
+      ),
+    );
+    const mounted = mount(4);
+    const scroller = document.querySelector('.timeline-scroll');
+    if (!(scroller instanceof HTMLDivElement))
+      throw new Error('Timeline scroller was not rendered.');
+
+    await fireEvent.pointerDown(scroller);
+    await mounted.setCurrentMs(60_000);
+
+    expect(scroller.scrollLeft).toBe(0);
   });
 
   it('falls back to overview and shows one notice when detail peaks are not ready', async () => {

@@ -35,6 +35,19 @@ export interface VisibleTimelineWindow {
   endMs: number;
 }
 
+/** The time range a detail response covers: its own buckets, never the song's total. */
+export function detailLoadedRange(detail: {
+  from_bucket: number;
+  bucket_ms: number;
+  peaks: readonly number[];
+}) {
+  const buckets = Math.floor(detail.peaks.length / 2);
+  return {
+    startMs: detail.from_bucket * detail.bucket_ms,
+    endMs: (detail.from_bucket + buckets) * detail.bucket_ms,
+  };
+}
+
 /** Find the half-open audio-time window visible in a horizontally scrolled viewport. */
 export function visibleTimelineWindow(
   scrollLeft: number,

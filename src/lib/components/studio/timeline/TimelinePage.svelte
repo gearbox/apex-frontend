@@ -250,7 +250,15 @@
     if (wasShown) deletingShownTimelineId = timelineId;
 
     const returnToDefault = () => {
-      if (!wasShown || !captured.active) return;
+      if (!wasShown || !captured.active || requestedVersionId !== requestTimelineId) {
+        if (
+          requestedVersionId !== requestTimelineId &&
+          deletingShownTimelineId === requestTimelineId
+        ) {
+          deletingShownTimelineId = null;
+        }
+        return;
+      }
       void goto(studioTrackTimeline(projectId, trackId, audioId), {
         replaceState: true,
         keepFocus: true,
@@ -324,6 +332,11 @@
       if (captured.active) addToast({ type: 'error', message: m.studio_timeline_export_error() });
       else addToast({ type: 'info', message: m.studio_timeline_export_ready() });
     }
+  }
+
+  function retryLinkedVersions() {
+    if (audio.data?.plan_version_id) void planQuery.refetch();
+    if (audio.data?.lyrics_version_id) void lyricsQuery.refetch();
   }
 
   function retryAudio() {
@@ -447,19 +460,14 @@
             >
           </div>
         {/if}
-        {#if planQuery.isError || lyricsQuery.isError}
+        {#if (audio.data?.plan_version_id && planQuery.isError) || (audio.data?.lyrics_version_id && lyricsQuery.isError)}
           <div
             class="mb-3 flex items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-warning"
             role="status"
           >
             <span>{m.studio_timeline_linked_version_error()}</span>
-            <button
-              type="button"
-              class="font-semibold underline"
-              onclick={() => {
-                void planQuery.refetch();
-                void lyricsQuery.refetch();
-              }}>{m.common_retry()}</button
+            <button type="button" class="font-semibold underline" onclick={retryLinkedVersions}
+              >{m.common_retry()}</button
             >
           </div>
         {/if}
