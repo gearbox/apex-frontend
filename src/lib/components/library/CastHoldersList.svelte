@@ -47,20 +47,9 @@
         </li>
       {/each}
     </ul>
-    {#if holdersQuery.isRefetchError}
-      <p role="status" class="text-sm text-warning">
-        {m.studio_cast_holders_load_error()}
-        <button
-          type="button"
-          class="ml-2 font-semibold text-accent"
-          onclick={() => void holdersQuery.refetch()}
-        >
-          {m.common_retry()}
-        </button>
-      </p>
-    {/if}
   </section>
-{:else if holdersQuery.isLoadingError}
+{/if}
+{#if holdersQuery.isError}
   <div
     role="status"
     class="rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-text"
