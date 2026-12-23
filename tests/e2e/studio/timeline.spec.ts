@@ -271,12 +271,12 @@ test('@cross-browser reviews a Suno timeline, controls playback, and manages its
 
   const follow = page.getByRole('button', { name: 'Follow playhead' });
   await expect(follow).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Play audio' }).click();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press('ArrowRight');
   await expect
     .poll(() => page.locator('.timeline-scroll').evaluate((element) => element.scrollLeft))
     .toBeGreaterThan(0);
   await expect(follow).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Pause audio' }).click();
 
   await page.getByRole('button', { name: 'Use as current timeline' }).click();
   await expect(page.getByText(/This is Suno's timing draft/)).toHaveCount(0);

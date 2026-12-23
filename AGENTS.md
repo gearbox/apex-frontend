@@ -11,7 +11,7 @@
 - Network: `openapi-fetch`, generated from `src/lib/api/schema.json`.
 - PWA: `@vite-pwa/sveltekit`; i18n: Paraglide JS, locales en / ru / sr in `messages/`.
 - Tests: Vitest, Testing Library, MSW and Playwright.
-- Hosting: Cloudflare static build; see `docs/cloudflare-pages-build.md`.
+- Hosting: Cloudflare static build; see `docs/cloudflare-pages-build.md`, including its build memory budget.
 
 ## Code map
 

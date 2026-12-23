@@ -40,6 +40,13 @@ pnpm install --frozen-lockfile && pnpm build
 Without `SKIP_DEPENDENCY_INSTALL`, this command repeats Cloudflare's automatic dependency
 installation.
 
+## Build memory
+
+The client build currently needs about 2.1 GB of Node.js heap. The shared build script sets
+the heap to 4,096 MB; `APEX_BUILD_HEAP_MB` overrides that value. CI uses 3,072 MB as an early
+warning budget. If CI reaches that budget, check the client module count in the Vite build
+output before raising the limit: the current build processes about 6,966 client modules.
+
 ## Cloudflare Pages (only if the project is moved to Pages)
 
 Set the build output directory to `build`. Pages also installs dependencies automatically, so

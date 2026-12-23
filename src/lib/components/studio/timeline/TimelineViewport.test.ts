@@ -69,6 +69,7 @@ function mount(zoom: 1 | 2 | 4 | 8 | 16, durationMs = 180_000) {
   const mounted = render(QueryHarness, { props });
   return {
     ...mounted,
+    client,
     onseek: componentProps.onseek,
     setCurrentMs: (currentMs: number) =>
       mounted.rerender({ ...props, componentProps: { ...componentProps, currentMs } }),
@@ -78,6 +79,8 @@ function mount(zoom: 1 | 2 | 4 | 8 | 16, durationMs = 180_000) {
 beforeEach(() => {
   moveTo.mockClear();
   clearRect.mockClear();
+  overviewStrokeXs.length = 0;
+  detailStrokeXs.length = 0;
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -154,6 +157,69 @@ describe('TimelineViewport', () => {
     await waitFor(() => expect(requests).toBe(1));
     await waitFor(() => expect(moveTo.mock.calls.length).toBeGreaterThan(1500));
     expect(screen.queryByText(m.studio_timeline_detail_retry())).toBeNull();
+  });
+
+  it('offers retry when the first overview load fails', async () => {
+    let requests = 0;
+    let shouldFail = true;
+    server.use(
+      http.get(`${BASE}/v1/library/assets/:asset_ref/peaks`, () => {
+        requests += 1;
+        if (shouldFail) {
+          return HttpResponse.json(
+            { error: 'server_error', message: 'Failed', status_code: 500 },
+            { status: 500 },
+          );
+        }
+        return HttpResponse.json({
+          version: 1,
+          buckets: 1024,
+          level: 'overview',
+          peaks: Array(2048).fill(1),
+        });
+      }),
+    );
+    mount(1);
+
+    await waitFor(() => expect(requests).toBe(2), { timeout: 3000 });
+    await screen.findByText(m.studio_timeline_waveform_retry());
+    shouldFail = false;
+    await fireEvent.click(screen.getByRole('button', { name: m.common_retry() }));
+
+    await waitFor(() => expect(requests).toBe(3));
+    await waitFor(() => expect(screen.queryByText(m.studio_timeline_waveform_retry())).toBeNull());
+    await waitFor(() => expect(overviewStrokeXs.length).toBeGreaterThan(0));
+  });
+
+  it('keeps cached peaks when an overview refetch fails', async () => {
+    let requests = 0;
+    server.use(
+      http.get(`${BASE}/v1/library/assets/:asset_ref/peaks`, () => {
+        requests += 1;
+        return requests === 1
+          ? HttpResponse.json({
+              version: 1,
+              buckets: 1024,
+              level: 'overview',
+              peaks: Array(2048).fill(1),
+            })
+          : HttpResponse.json(
+              { error: 'server_error', message: 'Failed', status_code: 500 },
+              { status: 500 },
+            );
+      }),
+    );
+    const mounted = mount(1);
+
+    await waitFor(() => expect(requests).toBe(1));
+    await waitFor(() => expect(overviewStrokeXs.length).toBeGreaterThan(0));
+    await mounted.client.invalidateQueries({
+      queryKey: ['library', 'peaks', 'upload:timeline-viewport'],
+    });
+
+    await waitFor(() => expect(requests).toBe(3), { timeout: 5000 });
+    await screen.findByText(m.studio_timeline_waveform_retry());
+    expect(overviewStrokeXs.length).toBeGreaterThan(0);
   });
 
   it('retry refetches only failed chunks and clears the notice', async () => {

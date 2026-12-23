@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite dev",
     "paraglide:compile": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide --strategy localStorage preferredLanguage baseLocale --emit-ts-declarations",
-    "build": "vite build",
+    "build": "NODE_OPTIONS=\"${NODE_OPTIONS:-} --max-old-space-size=${APEX_BUILD_HEAP_MB:-4096}\" vite build",
     "preview": "vite preview",
     "generate": "pnpm paraglide:compile && svelte-kit sync",
     "check": "pnpm generate && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
@@ -33,8 +33,8 @@
     "verify:mobile": "pnpm verify && pnpm test:e2e:mobile && pnpm test:pwa",
     "verify:all": "pnpm verify && pnpm test:e2e",
     "knip": "knip",
-    "build:vex": "VITE_PRODUCT_ID=vex vite build",
-    "build:synthara": "VITE_PRODUCT_ID=synthara vite build",
+    "build:vex": "VITE_PRODUCT_ID=vex pnpm run build",
+    "build:synthara": "VITE_PRODUCT_ID=synthara pnpm run build",
     "check:paths": "node scripts/check-absolute-asset-paths.mjs",
     "check:product-build": "node scripts/check-product-build.mjs"
   },

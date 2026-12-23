@@ -73,7 +73,7 @@
       return query ? isChunkFailure(query) : false;
     }),
   );
-  const overviewError = $derived(overview.isRefetchError && overview.data !== undefined);
+  const overviewError = $derived(overview.isError);
 
   onMount(() => {
     if (!scroller) return;
