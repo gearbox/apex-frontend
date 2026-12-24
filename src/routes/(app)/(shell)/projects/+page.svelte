@@ -3,7 +3,7 @@
   import { projectsInfiniteQueryOptions } from '$lib/queries/studioProjects';
   import { artistsQueryOptions } from '$lib/queries/studio';
   import { sunoConnectionQueryOptions, sunoState } from '$lib/queries/sunoLink';
-  import { studioIntegrations, studioNewProject, studioProject } from '$lib/studio/paths';
+  import { studioNewProject, studioProject } from '$lib/studio/paths';
   import { ROUTES } from '$lib/utils/routes';
   import { artistMonogram } from '$lib/studio/artists';
   import InfiniteScrollSentinel from '$lib/components/shared/InfiniteScrollSentinel.svelte';
@@ -39,7 +39,7 @@
       <p class="mt-3 text-text-muted">{m.studio_subtitle()}</p>
     </div>
     {#if connectionState !== 'off' && connectionState !== 'loading'}
-      <a class="rounded-xl border border-border px-5 py-3" href={studioIntegrations()}
+      <a class="rounded-xl border border-border px-5 py-3" href={ROUTES.integrations}
         >{m.studio_integrations_link()}</a
       >
     {/if}

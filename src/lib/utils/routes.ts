@@ -7,8 +7,8 @@ export const ROUTES = {
   create: '/create',
   artists: '/artists',
   cast: '/cast',
-  studio: '/projects',
-  studioIntegrations: '/integrations',
+  projects: '/projects',
+  integrations: '/integrations',
   library: '/library',
   sessions: '/sessions',
   jobs: '/jobs',
@@ -19,6 +19,11 @@ export const ROUTES = {
   /** Reached only through versioned "Read" links; intentionally absent from navigation. */
   consent: '/consent',
 } as const;
+
+/** Detail page for one job. */
+export function jobDetail(id: string): string {
+  return `${ROUTES.jobs}/${encodeURIComponent(id)}`;
+}
 
 // `satisfies` turns a future document type into a compile error rather than a silent fallback.
 const LEGAL_ROUTES = {

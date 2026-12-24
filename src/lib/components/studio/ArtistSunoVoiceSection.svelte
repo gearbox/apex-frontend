@@ -18,7 +18,7 @@
     type SunoVoicesState,
   } from '$lib/queries/sunoVoices';
   import { componentSession } from '$lib/utils/sessionTracker';
-  import { studioIntegrations } from '$lib/studio/paths';
+  import { ROUTES } from '$lib/utils/routes';
   import { addToast } from '$lib/stores/toasts';
   import SunoVoicePicker from '$lib/components/studio/audio/SunoVoicePicker.svelte';
   import * as m from '$paraglide/messages';
@@ -114,7 +114,7 @@
         <p class="text-sm text-text-muted">
           {voicesState === 'reauth' ? m.suno_status_reauth() : m.artist_suno_voice_connect_hint()}
         </p>
-        <a href={studioIntegrations()} class="text-sm font-semibold text-accent underline">
+        <a href={ROUTES.integrations} class="text-sm font-semibold text-accent underline">
           {m.artist_suno_voice_connected_services()}
         </a>
       </div>

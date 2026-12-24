@@ -17,6 +17,7 @@
   import { appDisplayName } from '$lib/stores/product';
   import { formatDate } from '$lib/utils/format';
   import * as m from '$paraglide/messages';
+  import { ROUTES } from '$lib/utils/routes';
   const qc = useQueryClient();
   const connection = createQuery(sunoConnectionQueryOptions);
   const disconnect = createMutation(() => disconnectSunoMutationOptions(qc));
@@ -36,7 +37,7 @@
     connecting = true;
     error = '';
     try {
-      await startSunoConnect('/integrations', { generate });
+      await startSunoConnect(ROUTES.integrations, { generate });
     } catch (cause) {
       error = sunoErrorMessage(cause);
     } finally {

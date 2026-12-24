@@ -1,8 +1,8 @@
+import type { RouteId } from '$app/types';
 import { ROUTES } from '$lib/utils/routes';
 export const studioNewProject = (artistId?: string) =>
-  `${ROUTES.studio}/new${artistId ? `?artist=${encodeURIComponent(artistId)}` : ''}`;
-export const studioIntegrations = () => `${ROUTES.studio}/integrations`;
-export const studioProject = (id: string) => `${ROUTES.studio}/${encodeURIComponent(id)}`;
+  `${ROUTES.projects}/new${artistId ? `?artist=${encodeURIComponent(artistId)}` : ''}`;
+export const studioProject = (id: string) => `${ROUTES.projects}/${encodeURIComponent(id)}`;
 export const studioProjectSettings = (id: string) => `${studioProject(id)}/settings`;
 export const studioTrack = (projectId: string, trackId: string) =>
   `${studioProject(projectId)}/tracks/${encodeURIComponent(trackId)}`;
@@ -37,18 +37,22 @@ export function workspaceBack(
   trackId?: string | null,
 ): string {
   if (
-    routeId === '/(app)/(workspace)/projects/[projectId]/tracks/[trackId]/import' ||
-    routeId === '/(app)/(workspace)/projects/[projectId]/tracks/[trackId]/history' ||
-    routeId === '/(app)/(workspace)/projects/[projectId]/tracks/[trackId]/edit' ||
-    routeId === '/(app)/(workspace)/projects/[projectId]/tracks/[trackId]/audio/[audioId]/timeline'
+    routeId ===
+      ('/(app)/(workspace)/projects/[projectId]/tracks/[trackId]/import' satisfies RouteId) ||
+    routeId ===
+      ('/(app)/(workspace)/projects/[projectId]/tracks/[trackId]/history' satisfies RouteId) ||
+    routeId ===
+      ('/(app)/(workspace)/projects/[projectId]/tracks/[trackId]/edit' satisfies RouteId) ||
+    routeId ===
+      ('/(app)/(workspace)/projects/[projectId]/tracks/[trackId]/audio/[audioId]/timeline' satisfies RouteId)
   ) {
     return trackId ? studioTrack(projectId, trackId) : studioProject(projectId);
   }
   if (
-    routeId === '/(app)/(workspace)/projects/[projectId]/settings' ||
-    routeId === '/(app)/(workspace)/projects/[projectId]/tracks/[trackId]'
+    routeId === ('/(app)/(workspace)/projects/[projectId]/settings' satisfies RouteId) ||
+    routeId === ('/(app)/(workspace)/projects/[projectId]/tracks/[trackId]' satisfies RouteId)
   ) {
     return studioProject(projectId);
   }
-  return ROUTES.studio;
+  return ROUTES.projects;
 }

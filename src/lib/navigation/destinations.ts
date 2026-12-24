@@ -51,13 +51,13 @@ export const NAV_DESTINATIONS = {
   },
   studio: {
     id: 'studio',
-    href: ROUTES.studio,
+    href: ROUTES.projects,
     label: () => m.nav_studio(),
     sheetLabel: () => m.nav_studio(),
     pageTitle: () => m.studio_title(),
     icon: AudioLines,
     requires: 'studio',
-    isActive: byPrefix(ROUTES.studio),
+    isActive: bySection([ROUTES.projects, ROUTES.integrations]),
   },
   artists: {
     id: 'artists',

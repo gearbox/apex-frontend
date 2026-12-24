@@ -160,7 +160,7 @@
   // Redirect when auth resolves to unauthenticated
   $effect(() => {
     if (!checking && $currentAuthStatus === 'unauthenticated') {
-      const redirect = encodeURIComponent($page.url.pathname);
+      const redirect = encodeURIComponent($page.url.pathname + $page.url.search);
       goto(`/login?redirect=${redirect}`, { replaceState: true });
     }
   });

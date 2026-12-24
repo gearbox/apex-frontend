@@ -4,6 +4,7 @@
   import { MoreHorizontal } from '@lucide/svelte';
   import { timeAgo } from '$lib/utils/format';
   import { mediaFallbackSrc } from '$lib/media/index';
+  import { jobDetail } from '$lib/utils/routes';
   import JobStatusBadge from './JobStatusBadge.svelte';
   import JobTypeIcon from './JobTypeIcon.svelte';
   import type { components } from '$lib/api/types';
@@ -30,7 +31,7 @@
 </script>
 
 <a
-  href="/jobs/{job.id}"
+  href={jobDetail(job.id)}
   class="relative flex items-center gap-3 rounded-xl border border-border bg-surface p-3 text-left transition-colors hover:border-border-active hover:bg-surface-hover"
   class:z-20={menuOpen}
 >
@@ -88,7 +89,7 @@
           onclick={(e) => {
             e.preventDefault();
             onMenuToggle?.(null);
-            goto('/jobs/' + job.id);
+            goto(jobDetail(job.id));
           }}
           class="w-full px-3 py-2 text-left text-sm text-text hover:bg-surface-hover"
         >

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
+  import { ROUTES } from '$lib/utils/routes';
 
-  onMount(() => goto('/billing?tab=buy', { replaceState: true }));
+  onMount(() => goto(ROUTES.billingTopUp, { replaceState: true }));
 </script>

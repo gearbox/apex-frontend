@@ -16,7 +16,7 @@
 ## Code map
 
 - `src/lib/`: `actions`, `activity`, `api`, `content`, `queries`, `stores`, `services`, `components/<area>`, `studio`, `media`, `library`, `product`, `navigation`, `integrations`, `legal`, `i18n`, `themes`, `utils`, `pwa`.
-- `src/routes/`: `(auth)`, `(legal)`, `(connect)`, `(app)/(shell)` for standard pages, `(app)/(workspace)` for full-height Studio and interview workspaces, plus `billing` and `offline`.
+- `src/routes/`: `(auth)`, `(legal)`, `(connect)`, `(app)/(shell)` for standard pages, `(app)/(workspace)` for full-height Studio and interview workspaces, plus `offline`.
 - `src/mocks/`: MSW handlers, factories and fixtures; `tests/e2e/`: Playwright specs and fixtures.
 - `messages/`: Paraglide catalogs; `docs/features/`: area rules; `docs/contracts/`: frontend/backend contracts.
 

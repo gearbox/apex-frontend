@@ -3,6 +3,27 @@ import ts from 'typescript-eslint';
 import svelte from 'eslint-plugin-svelte';
 import globals from 'globals';
 
+const NO_PRODUCT_BRANCHING = [
+  'BinaryExpression[operator=/^[!=]==?$/] > Literal[value=/^(vex|synthara)$/]',
+  'SwitchCase > Literal.test[value=/^(vex|synthara)$/]',
+].map((selector) => ({
+  selector,
+  message:
+    'Do not branch on a product id. Add a field to ProductProfile (src/lib/product/profiles.ts) instead.',
+}));
+
+const APP_PATH =
+  '/^\\/(app|admin|artists|billing|cast|create|integrations|jobs|library|profile|projects|sessions)([\\/?#]|$)/';
+const NO_HARDCODED_APP_PATHS = [
+  // `routeId.endsWith('/profile')` inspects a route id; it is not a link.
+  `Literal[value=${APP_PATH}]:not(CallExpression[callee.property.name="endsWith"] > Literal)`,
+  `TemplateLiteral > TemplateElement:first-child[value.raw=${APP_PATH}]`,
+  `SvelteAttribute[key.name="href"] > SvelteLiteral:first-child[value=${APP_PATH}]`,
+].map((selector) => ({
+  selector,
+  message: 'Do not hardcode an app path. Use ROUTES (src/lib/utils/routes.ts) or a path helper.',
+}));
+
 export default ts.config(
   js.configs.recommended,
   ...ts.configs.recommended,
@@ -69,20 +90,12 @@ export default ts.config(
     files: ['src/**/*.ts', 'src/**/*.svelte'],
     ignores: ['src/lib/product/**', 'src/**/*.test.ts', 'src/mocks/**'],
     rules: {
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector: 'BinaryExpression[operator=/^[!=]==?$/] > Literal[value=/^(vex|synthara)$/]',
-          message:
-            'Do not branch on a product id. Add a field to ProductProfile (src/lib/product/profiles.ts) instead.',
-        },
-        {
-          selector: 'SwitchCase > Literal.test[value=/^(vex|synthara)$/]',
-          message:
-            'Do not branch on a product id. Add a field to ProductProfile (src/lib/product/profiles.ts) instead.',
-        },
-      ],
+      'no-restricted-syntax': ['error', ...NO_PRODUCT_BRANCHING, ...NO_HARDCODED_APP_PATHS],
     },
+  },
+  {
+    files: ['src/lib/utils/routes.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...NO_PRODUCT_BRANCHING] },
   },
   {
     rules: {

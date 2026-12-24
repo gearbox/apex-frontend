@@ -387,7 +387,7 @@
       addToast({
         type: 'warning',
         message: m.error_no_active_gpu_session(),
-        action: { label: m.create_start_session_cta(), href: '/sessions' },
+        action: { label: m.create_start_session_cta(), href: ROUTES.sessions },
       });
     } else if (apiErr.error === 'insufficient_balance') {
       addToast({

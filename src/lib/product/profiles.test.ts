@@ -6,7 +6,7 @@ describe('product profiles', () => {
   it('has valid identity, routes and navigation slots', () => {
     for (const [id, profile] of Object.entries(PRODUCT_PROFILES)) {
       expect(profile.id).toBe(id);
-      expect(profile.home.route).toMatch(/^\/app\//);
+      expect(profile.home.route).not.toMatch(/^\/app\//);
       const { desktopMain, mobileTabs, moreSheet } = profile.navigation;
       for (const destination of [
         ...desktopMain,

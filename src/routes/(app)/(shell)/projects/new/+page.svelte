@@ -180,7 +180,7 @@
 </script>
 
 <section class="mx-auto max-w-3xl px-4 py-8">
-  <a href={ROUTES.studio} class="text-accent">← {m.studio_back()}</a>
+  <a href={ROUTES.projects} class="text-accent">← {m.studio_back()}</a>
   <h1 class="mt-5 font-display text-3xl font-semibold">{m.studio_new_project()}</h1>
   <form class="mt-6 space-y-6 rounded-2xl border border-border bg-surface p-6" onsubmit={submit}>
     <label class="block"

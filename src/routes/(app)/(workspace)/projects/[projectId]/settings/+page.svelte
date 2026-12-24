@@ -155,7 +155,7 @@
       removed = true;
       confirmRemove = false;
       addToast({ type: 'success', message: m.studio_removed() });
-      await goto(ROUTES.studio);
+      await goto(ROUTES.projects);
     } catch (e) {
       error = projectDisableError(e);
     } finally {

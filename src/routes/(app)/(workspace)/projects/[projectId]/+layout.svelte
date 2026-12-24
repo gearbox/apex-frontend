@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { page } from '$app/stores';
+  import type { RouteId } from '$app/types';
   import { createQuery } from '@tanstack/svelte-query';
   import { projectQueryOptions } from '$lib/queries/studioProjects';
   import { artistsQueryOptions } from '$lib/queries/studio';
@@ -18,7 +19,9 @@
   const artists = createQuery(artistsQueryOptions);
   let routeId = $derived($page.route.id ?? '');
   let isSettings = $derived(routeId.endsWith('/settings'));
-  let isOverview = $derived(routeId === '/(app)/(workspace)/projects/[projectId]');
+  let isOverview = $derived(
+    routeId === ('/(app)/(workspace)/projects/[projectId]' satisfies RouteId),
+  );
   let isTrackDocument = $derived(
     routeId.endsWith('/import') ||
       routeId.endsWith('/history') ||
@@ -49,7 +52,7 @@
         ? m.studio_not_found()
         : m.studio_loading_error()}
     </h1>
-    <a class="text-accent" href={ROUTES.studio}>{m.studio_back()}</a
+    <a class="text-accent" href={ROUTES.projects}>{m.studio_back()}</a
     >{#if !(project.error instanceof ApiRequestError && project.error.status_code === 404)}<button
         onclick={() => void project.refetch()}>{m.studio_retry()}</button
       >{/if}
@@ -61,7 +64,7 @@
         >{/if}{/snippet}</WorkspaceTopBar
   >
   <header class="hidden items-center gap-3 border-b border-border px-6 py-4 md:flex">
-    <a href={ROUTES.studio} class="text-accent">{m.studio_title()}</a><span>/</span><strong
+    <a href={ROUTES.projects} class="text-accent">{m.studio_title()}</a><span>/</span><strong
       >{project.data.name}</strong
     >{#if artist}<a class="ml-4 text-text-muted" href={`${ROUTES.artists}/${artist.id}`}
         >{artist.name}</a
