@@ -59,6 +59,8 @@ jobs:
       - uses: ./.github/actions/setup-project
       - run: pnpm generate
       - run: pnpm build
+        env:
+          APEX_BUILD_HEAP_MB: 3072
       - run: pnpm check:paths
       - run: pnpm check:product-build --product vex
       # `pnpm preview` is SvelteKit's Vite preview. Besides the static adapter
@@ -76,6 +78,8 @@ jobs:
           if-no-files-found: error
           retention-days: 1
       - run: pnpm build:synthara
+        env:
+          APEX_BUILD_HEAP_MB: 3072
       - run: pnpm check:paths
       - run: pnpm check:product-build --product synthara
 

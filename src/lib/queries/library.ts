@@ -48,6 +48,8 @@ export const libraryKeys = {
   assets: () => ['library', 'asset'] as const,
   asset: (assetRef: string) => ['library', 'asset', assetRef] as const,
   peaks: (assetRef: string) => ['library', 'peaks', assetRef] as const,
+  detailPeaks: (assetRef: string, chunk: number) =>
+    ['library', 'detail-peaks', assetRef, chunk] as const,
   groups: () => ['library', 'group'] as const,
   group: (jobId: string) => ['library', 'group', jobId] as const,
   lineage: (assetRef: string) => ['library', 'lineage', assetRef] as const,

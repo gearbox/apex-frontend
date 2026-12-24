@@ -28,10 +28,12 @@ import {
   importWarningMessage,
   artworkError,
   releaseTextApiIssues,
+  timelineError,
 } from './formErrors';
 import { ApiRequestError } from '$lib/api/errors';
 import { StudioProjectSetupError } from '$lib/queries/studioProjects';
 import { setLocale } from '$paraglide/runtime';
+import * as m from '$paraglide/messages';
 
 afterEach(() => setLocale('en', { reload: false }));
 
@@ -322,6 +324,21 @@ describe('isHandledGlobally', () => {
     expect(isHandledGlobally(legalReacceptanceError)).toBe(true);
     expect(isHandledGlobally(apiError('server_error', 500))).toBe(false);
     expect(isHandledGlobally(new TypeError('Network unavailable'))).toBe(false);
+  });
+});
+
+describe('timelineError', () => {
+  it("uses the caller's fallback for unmapped and non-API errors", () => {
+    const fallback = m.studio_timeline_export_error();
+    expect(timelineError(apiError('future_timeline_error', 500), fallback)).toBe(fallback);
+    expect(timelineError(new TypeError('Network unavailable'), fallback)).toBe(fallback);
+  });
+
+  it('keeps mapped and globally handled messages', () => {
+    expect(
+      timelineError(apiError('timeline_not_found', 404), m.studio_timeline_export_error()),
+    ).toBe(m.studio_timeline_missing());
+    expect(timelineError(legalReacceptanceError, m.studio_timeline_export_error())).toBe('');
   });
 });
 

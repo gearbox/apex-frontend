@@ -12,6 +12,13 @@ export const studioTrackEdit = (projectId: string, trackId: string) =>
   `${studioTrack(projectId, trackId)}/edit`;
 export const studioTrackHistory = (projectId: string, trackId: string) =>
   `${studioTrack(projectId, trackId)}/history`;
+export const studioTrackTimeline = (
+  projectId: string,
+  trackId: string,
+  audioId: string,
+  timelineId?: string,
+) =>
+  `${studioTrack(projectId, trackId)}/audio/${encodeURIComponent(audioId)}/timeline${timelineId ? `?version=${encodeURIComponent(timelineId)}` : ''}`;
 export const artistProfile = (id: string) => `${ROUTES.artists}/${encodeURIComponent(id)}/profile`;
 export const castMember = (id: string) => `${ROUTES.cast}/${encodeURIComponent(id)}`;
 export const castNew = (performerFor?: string) =>
@@ -32,7 +39,9 @@ export function workspaceBack(
   if (
     routeId === '/(app)/(workspace)/app/studio/[projectId]/tracks/[trackId]/import' ||
     routeId === '/(app)/(workspace)/app/studio/[projectId]/tracks/[trackId]/history' ||
-    routeId === '/(app)/(workspace)/app/studio/[projectId]/tracks/[trackId]/edit'
+    routeId === '/(app)/(workspace)/app/studio/[projectId]/tracks/[trackId]/edit' ||
+    routeId ===
+      '/(app)/(workspace)/app/studio/[projectId]/tracks/[trackId]/audio/[audioId]/timeline'
   ) {
     return trackId ? studioTrack(projectId, trackId) : studioProject(projectId);
   }

@@ -117,7 +117,7 @@ describe('TrackAudioPanel', () => {
       client.clear();
     },
   );
-  it('shows Suno links and an unreviewed timing draft on imported audio', async () => {
+  it('shows Suno links and a Review timing entry on imported audio', async () => {
     const imported = makeTrackAudio({
       id: 'audio-suno',
       track_id: 'track-a',
@@ -127,10 +127,33 @@ describe('TrackAudioPanel', () => {
       current_timeline_id: null,
     });
     const { client } = renderPanel([imported], { suno: true });
-    await screen.findByText('Timing draft (not reviewed)');
+    const review = await screen.findByRole('link', { name: m.studio_timeline_review_timing() });
+    expect(review.getAttribute('href')).toBe(
+      '/app/studio/project-a/tracks/track-a/audio/audio-suno/timeline',
+    );
     const link = screen.getByRole('link', { name: /Open in Suno/ });
     expect(link.getAttribute('href')).toBe('https://suno.com/song/song%2Fa');
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    client.clear();
+  });
+  it('offers Timeline for versions with timelines and shows current completeness', async () => {
+    const timed = makeTrackAudio({
+      id: 'audio-timed',
+      track_id: 'track-a',
+      version_number: 2,
+      is_current: true,
+      timeline_count: 1,
+      current_timeline_id: 'timeline-a',
+      timeline_complete: false,
+    });
+    const { client } = renderPanel([timed], { current: true });
+    await screen.findByText(m.studio_audio_partly_timed());
+    await screen.findByRole('button', { name: m.studio_audio_all_versions({ count: 1 }) });
+    await expandRows(1);
+    await fireEvent.click(
+      document.querySelector('#track-audio-row-audio-timed [data-audio-menu]')!,
+    );
+    expect(screen.getByRole('menuitem', { name: m.studio_timeline_title() })).toBeTruthy();
     client.clear();
   });
   it('shows the empty state and adds the counted limit to the header', async () => {

@@ -18,6 +18,14 @@ export const studioKeys = {
   tracks: (id: string) => [...studioKeys.project(id), 'tracks'] as const,
   track: (id: string) => [...studioKeys.all, 'track', id] as const,
   audio: (trackId: string) => [...studioKeys.track(trackId), 'audio'] as const,
+  audioVersions: (trackId: string) => [...studioKeys.track(trackId), 'audio-version'] as const,
+  audioVersion: (trackId: string, audioId: string) =>
+    [...studioKeys.audioVersions(trackId), audioId] as const,
+  timelinesAll: (trackId: string) => [...studioKeys.track(trackId), 'timelines'] as const,
+  timelines: (trackId: string, audioId: string) =>
+    [...studioKeys.timelinesAll(trackId), audioId] as const,
+  timeline: (trackId: string, timelineId: string) =>
+    [...studioKeys.track(trackId), 'timeline', timelineId] as const,
   releases: (trackId: string) => [...studioKeys.track(trackId), 'releases'] as const,
   sunoGenerations: (trackId: string) => [...studioKeys.track(trackId), 'suno-generations'] as const,
   sunoGeneration: (id: string) => [...studioKeys.all, 'suno-generation', id] as const,

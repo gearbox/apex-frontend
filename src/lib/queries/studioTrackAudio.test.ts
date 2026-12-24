@@ -128,16 +128,44 @@ describe('track audio mutations', () => {
     qc.clear();
   });
 
-  it('invalidates track audio and track queries after a settled write', () => {
+  it('reconcile refreshes timeline lists and audio details after a settled write', () => {
     const qc = new QueryClient();
     const invalidate = vi.spyOn(qc, 'invalidateQueries');
     reconcileTrackAudio(qc, 'project-a', 'track-a');
-    expect(invalidate).toHaveBeenCalledTimes(3);
+    expect(invalidate).toHaveBeenCalledTimes(5);
     expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
       studioKeys.audio('track-a'),
       studioKeys.track('track-a'),
+      studioKeys.timelinesAll('track-a'),
+      studioKeys.audioVersions('track-a'),
       studioKeys.tracks('project-a'),
     ]);
+    qc.clear();
+  });
+
+  it('audio delete drops timeline lists and every cached detail for that audio', () => {
+    const qc = new QueryClient();
+    qc.setQueryData(studioKeys.timelines('track-a', 'audio-old'), { items: [] });
+    qc.setQueryData(studioKeys.audioVersion('track-a', 'audio-old'), audio('audio-old', 1));
+    qc.setQueryData(studioKeys.timeline('track-a', 'timeline-old'), {
+      id: 'timeline-old',
+      audio_version_id: 'audio-old',
+    });
+    qc.setQueryData(studioKeys.timeline('track-a', 'timeline-other'), {
+      id: 'timeline-other',
+      audio_version_id: 'audio-other',
+    });
+    const options = deleteAudioMutationOptions(qc, 'track-a');
+
+    options.onSuccess(undefined, { id: 'audio-old' });
+
+    expect(qc.getQueryData(studioKeys.timelines('track-a', 'audio-old'))).toBeUndefined();
+    expect(qc.getQueryData(studioKeys.audioVersion('track-a', 'audio-old'))).toBeUndefined();
+    expect(qc.getQueryData(studioKeys.timeline('track-a', 'timeline-old'))).toBeUndefined();
+    expect(qc.getQueryData(studioKeys.timeline('track-a', 'timeline-other'))).toEqual({
+      id: 'timeline-other',
+      audio_version_id: 'audio-other',
+    });
     qc.clear();
   });
 

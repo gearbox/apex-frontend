@@ -95,6 +95,8 @@ export function reconcileTrackAudio(
   if (qc.isMutating({ mutationKey: studioMutationKeys.trackAudio(trackId) }) > 1) return;
   void qc.invalidateQueries({ queryKey: studioKeys.audio(trackId), exact: true });
   void qc.invalidateQueries({ queryKey: studioKeys.track(trackId), exact: true });
+  void qc.invalidateQueries({ queryKey: studioKeys.timelinesAll(trackId) });
+  void qc.invalidateQueries({ queryKey: studioKeys.audioVersions(trackId) });
   if (projectId) void qc.invalidateQueries({ queryKey: studioKeys.tracks(projectId) });
 }
 
@@ -156,6 +158,16 @@ export function deleteAudioMutationOptions(qc: QueryClient, trackId: string) {
       qc.setQueryData<InfiniteData<AudioPage>>(studioKeys.audio(trackId), (old) =>
         removeAudio(old, id),
       );
+      qc.removeQueries({ queryKey: studioKeys.timelines(trackId, id), exact: true });
+      qc.removeQueries({ queryKey: studioKeys.audioVersion(trackId, id), exact: true });
+      qc.removeQueries({
+        predicate: (query) => {
+          if (query.queryKey[0] !== 'studio' || query.queryKey[1] !== 'track') return false;
+          if (query.queryKey[2] !== trackId || query.queryKey[3] !== 'timeline') return false;
+          const timeline = query.state.data as { audio_version_id?: unknown } | undefined;
+          return timeline?.audio_version_id === id;
+        },
+      });
     },
     onSettled: () => reconcileTrackAudio(qc, cachedProjectId(qc, trackId), trackId),
   };

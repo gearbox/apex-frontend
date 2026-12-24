@@ -23,6 +23,7 @@ import {
   makeAudioMediaObject,
 } from '../factories/media';
 import { codePointLength } from '$lib/studio/text';
+import { makeDetailPeaks } from '../factories/studio';
 
 const mockProjects = [
   {
@@ -314,17 +315,28 @@ export const libraryHandlers = [
     );
   }),
 
-  // Deterministic audio overview used by the full player and waveform tests.
-  http.get(`${BASE}/v1/library/assets/:asset_ref/peaks`, () =>
-    HttpResponse.json({
+  // Deterministic overview and 60-second detail windows used by timeline waveforms.
+  http.get(`${BASE}/v1/library/assets/:asset_ref/peaks`, ({ request }) => {
+    const url = new URL(request.url);
+    if (url.searchParams.get('level') === 'detail') {
+      const totalBuckets = 9000;
+      const fromMs = Number(url.searchParams.get('from_ms') ?? 0);
+      const toMs = Number(url.searchParams.get('to_ms') ?? totalBuckets * 20);
+      const fromBucket = Math.min(totalBuckets, Math.floor(fromMs / 20));
+      const toBucket = Math.min(totalBuckets, Math.ceil(toMs / 20));
+      return HttpResponse.json(
+        makeDetailPeaks(fromBucket, totalBuckets, Math.max(0, toBucket - fromBucket)),
+      );
+    }
+    return HttpResponse.json({
       version: 1,
       buckets: 1024,
       level: 'overview',
       peaks: Array.from({ length: 2048 }, (_, index) =>
         index % 2 === 0 ? -Math.round((index % 18) * 4) : Math.round((index % 26) * 3),
       ),
-    }),
-  ),
+    });
+  }),
 
   // Asset detail
   http.get(`${BASE}/v1/library/assets/:asset_ref`, ({ params }) => {
@@ -467,3 +479,22 @@ export const libraryHandlers = [
     return new HttpResponse(null, { status: 204 });
   }),
 ];
+
+/** Named override for audio uploaded before detail peaks were backfilled. */
+export const detailPeaksNotReadyHandler = http.get(
+  `${BASE}/v1/library/assets/:asset_ref/peaks`,
+  ({ request }) => {
+    if (new URL(request.url).searchParams.get('level') !== 'detail') {
+      return HttpResponse.json({
+        version: 1,
+        buckets: 1024,
+        level: 'overview',
+        peaks: Array.from({ length: 2048 }, (_, index) => (index % 2 === 0 ? -24 : 36)),
+      });
+    }
+    return HttpResponse.json(
+      { error: 'peaks_not_ready', message: 'Detailed peaks are not ready.', status_code: 409 },
+      { status: 409 },
+    );
+  },
+);
