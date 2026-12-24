@@ -358,13 +358,13 @@ test.describe('Artist interview', () => {
     authenticatedPage: page,
   }) => {
     await wireInterviewApi(page, { chatListStatus: 404 });
-    await page.goto(`/app/artists/${artist.id}`);
+    await page.goto(`/artists/${artist.id}`);
     await expect(page.getByRole('heading', { name: artist.name })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Interview' })).toHaveCount(0);
 
     await page.unroute('**/v1/studio/**');
     await wireInterviewApi(page);
-    await page.goto(`/app/artists/${artist.id}`);
+    await page.goto(`/artists/${artist.id}`);
     await expect(page.getByRole('link', { name: 'Interview' })).toBeVisible();
   });
 
@@ -373,7 +373,7 @@ test.describe('Artist interview', () => {
   }) => {
     await page.clock.install();
     await wireInterviewApi(page);
-    await page.goto(`/app/artists/${artist.id}/interview/new`);
+    await page.goto(`/artists/${artist.id}/interview/new`);
     await page
       .getByRole('textbox', { name: 'Ask your artist something…' })
       .fill('Why did you leave?');
@@ -392,7 +392,7 @@ test.describe('Artist interview', () => {
     authenticatedPage: page,
   }) => {
     await wireInterviewApi(page, { failReply: true });
-    await page.goto(`/app/artists/${artist.id}/interview/new`);
+    await page.goto(`/artists/${artist.id}/interview/new`);
     await page
       .getByRole('textbox', { name: 'Ask your artist something…' })
       .fill('Tell me about the song');
@@ -442,7 +442,7 @@ test.describe('Artist interview', () => {
     const state = await wireInterviewApi(page, { messagePages: [newer, older] });
     state.chats.set(chat.id, chat);
     state.messages.set(chat.id, [...older, ...newer]);
-    await page.goto(`/app/artists/${artist.id}/interview/${chat.id}`);
+    await page.goto(`/artists/${artist.id}/interview/${chat.id}`);
     const showEarlier = page.getByRole('button', { name: 'Show earlier messages' });
     await expect(showEarlier).toBeVisible();
     await showEarlier.scrollIntoViewIfNeeded();
@@ -472,7 +472,7 @@ test.describe('Artist interview', () => {
     const state = await wireInterviewApi(page);
     state.chats.set(chat.id, chat);
     state.setDeleteBusyOnce();
-    await page.goto(`/app/artists/${artist.id}/interview/${chat.id}`);
+    await page.goto(`/artists/${artist.id}/interview/${chat.id}`);
     await openChatAction(page, 'Rename');
     await page.getByLabel('Title').fill('After rename');
     await page.getByRole('button', { name: 'Save' }).click();
@@ -482,13 +482,13 @@ test.describe('Artist interview', () => {
     await dialog.getByRole('button', { name: 'Delete' }).click();
     await expect(dialog.getByRole('alert')).toContainText('finishing a reply');
     await dialog.getByRole('button', { name: 'Delete' }).click();
-    await expect(page).toHaveURL(new RegExp(`/app/artists/${artist.id}/interview$`, 'u'));
+    await expect(page).toHaveURL(new RegExp(`/artists/${artist.id}/interview$`, 'u'));
   });
 
   test('402 keeps the question and shows a top-up action', async ({ authenticatedPage: page }) => {
     const state = await wireInterviewApi(page);
     state.setSendStatus(402);
-    await page.goto(`/app/artists/${artist.id}/interview/new`);
+    await page.goto(`/artists/${artist.id}/interview/new`);
     const input = page.getByRole('textbox', { name: 'Ask your artist something…' });
     await input.fill('Keep this question');
     await page.getByRole('button', { name: 'Send question' }).click();
@@ -514,7 +514,7 @@ test.describe('Artist interview', () => {
     });
     state.chats.set(chat.id, chat);
     state.messages.set(chat.id, [makeMessage(chat.id, { id: 'question-memory-bridge' }), reply]);
-    await page.goto(`/app/artists/${artist.id}/interview/${chat.id}`);
+    await page.goto(`/artists/${artist.id}/interview/${chat.id}`);
     await page.getByRole('button', { name: 'Message actions' }).last().click();
     const saveAction = page.getByRole('menuitem', { name: 'Save as memory' });
     await expect(saveAction).toContainText(
@@ -565,7 +565,7 @@ test.describe('Artist interview', () => {
     });
     state.chats.set(chat.id, chat);
     state.messages.set(chat.id, [makeMessage(chat.id, { id: 'question-late-memory-save' }), reply]);
-    await page.goto(`/app/artists/${artist.id}/interview/${chat.id}`);
+    await page.goto(`/artists/${artist.id}/interview/${chat.id}`);
     await page.getByRole('button', { name: 'Message actions' }).last().click();
     await page.getByRole('menuitem', { name: 'Save as memory' }).click();
     await expect(page.getByLabel('What happened?')).toHaveValue(reply.content);
@@ -599,7 +599,7 @@ test.describe('Artist interview', () => {
     });
     state.chats.set(chat.id, chat);
     state.messages.set(chat.id, [question]);
-    await page.goto(`/app/artists/${artist.id}/interview/${chat.id}`);
+    await page.goto(`/artists/${artist.id}/interview/${chat.id}`);
     await page.getByRole('button', { name: 'Message actions' }).click();
     await page.getByRole('menuitem', { name: 'Write it myself' }).click();
     await expect(page.getByLabel('What happened?')).toHaveValue(question.content);
@@ -629,14 +629,14 @@ test.describe('Artist interview', () => {
         content: excerpt,
       }),
     ]);
-    await page.goto(`/app/artists/${artist.id}/interview/${chat.id}`);
+    await page.goto(`/artists/${artist.id}/interview/${chat.id}`);
     await page.getByRole('button', { name: 'Message actions' }).last().click();
     await page.getByRole('menuitem', { name: 'Use as track idea' }).click();
     await expect(page.getByRole('heading', { name: 'Use as track idea' })).toBeVisible();
     await expectNoSeriousAxeViolations(page);
     await page.getByRole('button', { name: /Mira’s songs/u }).click();
     await page.getByRole('button', { name: 'Rain Song' }).click();
-    await expect(page).toHaveURL(/\/app\/studio\/idea-project\/tracks\/idea-track$/u);
+    await expect(page).toHaveURL(/\/projects\/idea-project\/tracks\/idea-track$/u);
     await expect(page.locator('#run-plan-brief')).toHaveValue(excerpt);
     await expect(page).not.toHaveURL(/compose=plan/u);
   });
@@ -683,7 +683,7 @@ test.describe('Artist interview', () => {
       });
     });
 
-    await page.goto(`/app/artists/${artist.id}/interview/${chat.id}`);
+    await page.goto(`/artists/${artist.id}/interview/${chat.id}`);
     await streamStarted;
     await page.getByRole('button', { name: 'Message actions' }).click();
     await page.getByRole('menuitem', { name: 'Save as memory' }).click();
@@ -723,10 +723,10 @@ test.describe('Artist interview', () => {
         content: 'A clear answer.',
       }),
     ]);
-    await page.goto(`/app/artists/${artist.id}/interview`);
+    await page.goto(`/artists/${artist.id}/interview`);
     await expect(page.getByRole('heading', { level: 2, name: 'Interview' })).toBeVisible();
     await expectNoSeriousAxeViolations(page);
-    await page.goto(`/app/artists/${artist.id}/interview/${chat.id}`);
+    await page.goto(`/artists/${artist.id}/interview/${chat.id}`);
     await expect(page.getByRole('heading', { level: 1, name: 'Axe interview' })).toBeVisible();
     await expectNoSeriousAxeViolations(page);
   });

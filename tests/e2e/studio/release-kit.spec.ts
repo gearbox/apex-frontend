@@ -331,10 +331,10 @@ test('@cross-browser prepares album and track release kits', async ({
   authenticatedPage: page,
 }, testInfo) => {
   await stubStudio(page, true, true);
-  await page.goto('/app/studio/new');
+  await page.goto('/projects/new');
   await page.getByLabel('Project name').fill('Track releases');
   await page.getByRole('button', { name: 'Create project' }).click();
-  await expect(page).toHaveURL(/\/app\/studio\/p1$/);
+  await expect(page).toHaveURL(/\/projects\/p1$/);
   const addTrack = page.locator('#new-track-desktop, #new-track-mobile').filter({ visible: true });
   await addTrack.fill('Release track');
   await addTrack.press('Enter');
@@ -342,10 +342,10 @@ test('@cross-browser prepares album and track release kits', async ({
     .getByRole('link', { name: /Release track/ })
     .filter({ visible: true })
     .click();
-  await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1$/);
+  await expect(page).toHaveURL(/\/projects\/p1\/tracks\/t1$/);
 
   const fixture = await installReleaseKitApi(page);
-  await page.goto('/app/studio/p1');
+  await page.goto('/projects/p1');
   await expect(page.getByRole('heading', { name: 'Album art' })).toBeVisible();
   await page.getByRole('button', { name: 'Set artwork' }).click();
   let sheet = page.getByRole('dialog', { name: 'Artwork' });
@@ -355,7 +355,7 @@ test('@cross-browser prepares album and track release kits', async ({
   await expect(sheet).toHaveCount(0);
   await expect(page.getByRole('img', { name: 'Album art for Track releases' })).toBeVisible();
 
-  await page.goto('/app/studio/p1/tracks/t1');
+  await page.goto('/projects/p1/tracks/t1');
   await expect(page.getByRole('region', { name: 'Release kit' })).toContainText('Album art');
   await page.getByRole('button', { name: 'Change' }).click();
   sheet = page.getByRole('dialog', { name: 'Artwork' });
@@ -414,11 +414,11 @@ test('@cross-browser prepares album and track release kits', async ({
     await saveButton.click();
   }
 
-  await page.goto('/app/studio/p1/settings');
+  await page.goto('/projects/p1/settings');
   await page.getByLabel('Description').fill('The album story.');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('Saved');
-  await page.goto('/app/studio/p1');
+  await page.goto('/projects/p1');
   await expect(page.getByText('The album story.')).toBeVisible();
 });
 
@@ -434,7 +434,7 @@ test('@cross-browser uses the selected Suno version cover', async ({ authenticat
     await importGate;
     await route.fallback();
   });
-  await page.goto('/app/studio/p1/tracks/t1');
+  await page.goto('/projects/p1/tracks/t1');
   await page.getByRole('button', { name: 'Set artwork' }).click();
   const sheet = page.getByRole('dialog', { name: 'Artwork' });
   const sunoTab = sheet.getByRole('button', { name: 'Suno' });
@@ -462,7 +462,7 @@ test('@cross-browser crops a refused Suno cover in the artwork sheet', async ({
 }) => {
   await createReleaseKitTrack(page);
   const fixture = await installReleaseKitApi(page, { sunoCover: 'refusal' });
-  await page.goto('/app/studio/p1/tracks/t1');
+  await page.goto('/projects/p1/tracks/t1');
   await page.getByRole('button', { name: 'Set artwork' }).click();
   const sheet = page.getByRole('dialog', { name: 'Artwork' });
   await sheet.getByRole('button', { name: 'Suno' }).click();
@@ -484,10 +484,10 @@ test('@cross-browser the picker fetches the next page only after scrolling', asy
   authenticatedPage: page,
 }) => {
   await stubStudio(page, true, true);
-  await page.goto('/app/studio/new');
+  await page.goto('/projects/new');
   await page.getByLabel('Project name').fill('Picker paging');
   await page.getByRole('button', { name: 'Create project' }).click();
-  await expect(page).toHaveURL(/\/app\/studio\/p1$/);
+  await expect(page).toHaveURL(/\/projects\/p1$/);
   await installReleaseKitApi(page);
 
   function pickerPage(pageNumber: number) {
@@ -524,7 +524,7 @@ test('@cross-browser the picker fetches the next page only after scrolling', asy
     },
   );
 
-  await page.goto('/app/studio/p1');
+  await page.goto('/projects/p1');
   await page.getByRole('button', { name: 'Set artwork' }).click();
   const sheet = page.getByRole('dialog', { name: 'Artwork' });
   await expect(sheet.getByRole('button', { name: 'Use picker-1-0.jpg' })).toBeVisible();
@@ -542,10 +542,10 @@ test('@cross-browser a failed next page uses the default retry then waits for Tr
   authenticatedPage: page,
 }) => {
   await stubStudio(page, true, true);
-  await page.goto('/app/studio/new');
+  await page.goto('/projects/new');
   await page.getByLabel('Project name').fill('Picker retry');
   await page.getByRole('button', { name: 'Create project' }).click();
-  await expect(page).toHaveURL(/\/app\/studio\/p1$/);
+  await expect(page).toHaveURL(/\/projects\/p1$/);
   await installReleaseKitApi(page);
 
   function pickerPage(pageNumber: number) {
@@ -594,7 +594,7 @@ test('@cross-browser a failed next page uses the default retry then waits for Tr
     },
   );
 
-  await page.goto('/app/studio/p1');
+  await page.goto('/projects/p1');
   await page.getByRole('button', { name: 'Set artwork' }).click();
   const sheet = page.getByRole('dialog', { name: 'Artwork' });
   await expect(sheet.getByRole('button', { name: 'Use retry-1-0.jpg' })).toBeVisible();

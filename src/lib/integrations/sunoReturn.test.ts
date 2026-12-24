@@ -41,7 +41,7 @@ describe('Suno return fragment', () => {
     const state = { index: 1 };
     const history = { state, replaceState: vi.fn() } as unknown as History;
     const location = {
-      pathname: '/app/studio/p/tracks/t',
+      pathname: '/projects/p/tracks/t',
       search: '?foo=1&suno=add&bar=2',
       hash: '#suno=connected',
     } as Location;
@@ -49,7 +49,7 @@ describe('Suno return fragment', () => {
     expect(history.replaceState).toHaveBeenCalledWith(
       state,
       '',
-      '/app/studio/p/tracks/t?foo=1&bar=2',
+      '/projects/p/tracks/t?foo=1&bar=2',
     );
     const captured: SunoReturn | null = takeSunoReturn();
     expect(captured).toEqual({
@@ -65,7 +65,7 @@ describe('Suno return fragment', () => {
   it('reopens on the Generate tab once for ?suno=generate', () => {
     const history = { state: null, replaceState: vi.fn() } as unknown as History;
     const location = {
-      pathname: '/app/studio/p/tracks/t',
+      pathname: '/projects/p/tracks/t',
       search: '?suno=generate',
       hash: '#suno=connected',
     } as Location;
@@ -77,7 +77,7 @@ describe('Suno return fragment', () => {
   it('reopens the import fill disclosure once for ?suno=fill', () => {
     const history = { state: null, replaceState: vi.fn() } as unknown as History;
     const location = {
-      pathname: '/app/studio/p/tracks/t/import',
+      pathname: '/projects/p/tracks/t/import',
       search: '?suno=fill',
       hash: '#suno=connected',
     } as Location;
@@ -85,17 +85,17 @@ describe('Suno return fragment', () => {
     expect(takeSunoReturn()?.reopenSource).toBe('fill');
     expect(takeSunoReopen(location.pathname)).toBe('fill');
     expect(takeSunoReopen(location.pathname)).toBeNull();
-    expect(takeSunoReopen('/app/studio/p/tracks/t')).toBeNull();
+    expect(takeSunoReopen('/projects/p/tracks/t')).toBeNull();
   });
   it('strips prototype property markers without selecting a reopen source', () => {
     const history = { state: null, replaceState: vi.fn() } as unknown as History;
     const location = {
-      pathname: '/app/studio/p/tracks/t',
+      pathname: '/projects/p/tracks/t',
       search: '?foo=1&suno=constructor',
       hash: '#suno=connected',
     } as Location;
     captureSunoReturn(location, history);
-    expect(history.replaceState).toHaveBeenCalledWith(null, '', '/app/studio/p/tracks/t?foo=1');
+    expect(history.replaceState).toHaveBeenCalledWith(null, '', '/projects/p/tracks/t?foo=1');
     expect(takeSunoReturn()?.reopenSource).toBeNull();
     expect(takeSunoReopen(location.pathname)).toBeNull();
   });

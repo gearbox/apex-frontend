@@ -157,7 +157,7 @@ test.describe('Artists diary', () => {
         { title: 'Second', body: 'Second memory.' },
         { title: 'Third', body: 'Third memory.' },
       ]);
-      await page.goto('/app/artists/artist-probe');
+      await page.goto('/artists/artist-probe');
 
       for (const title of ['First', 'Second', 'Third']) {
         const article = page
@@ -204,7 +204,7 @@ test.describe('Artists diary', () => {
         { title: 'First', body: longBody },
         { title: 'Short', body: 'Short.' },
       ]);
-      await page.goto('/app/artists/artist-probe');
+      await page.goto('/artists/artist-probe');
 
       const firstArticle = page
         .getByRole('article')
@@ -230,7 +230,7 @@ test.describe('Artists diary', () => {
     async ({ authenticatedPage: page }) => {
       await page.setViewportSize({ width: 375, height: 812 });
       await stubDiary(page, []);
-      await page.goto('/app/artists/artist-probe');
+      await page.goto('/artists/artist-probe');
       await page.getByRole('button', { name: '+ Memory' }).click();
       const dialog = page.getByRole('dialog', { name: 'Quick capture' });
       await dialog.getByLabel('What happened?').fill('Mobile draft text');
@@ -263,7 +263,7 @@ test.describe('Artists diary', () => {
         error: 'memory_limit_reached',
         message: 'Memory cap',
       });
-      await page.goto('/app/artists/artist-probe');
+      await page.goto('/artists/artist-probe');
       await page.getByRole('button', { name: '+ Memory' }).click();
       const dialog = page.getByRole('dialog', { name: 'Quick capture' });
       const body = dialog.getByRole('textbox', { name: 'What happened?' });
@@ -374,13 +374,13 @@ test.describe('Artists diary', () => {
         return route.continue();
       });
 
-      await page.goto('/app/artists');
+      await page.goto('/artists');
       await expect(page.getByRole('heading', { name: "Who's your first artist?" })).toBeVisible();
       await page.getByRole('link', { name: 'Create an artist' }).click();
       await page.getByRole('radio', { name: 'Human' }).click();
       await page.getByLabel('Name').fill('Iris Vale');
       await page.getByRole('button', { name: 'Create and write the first memory' }).click();
-      await expect(page).toHaveURL(/\/app\/artists\/artist-e2e-1(?:\?compose=1)?$/);
+      await expect(page).toHaveURL(/\/artists\/artist-e2e-1(?:\?compose=1)?$/);
 
       if (testInfo.project.name === 'mobile-chrome') {
         await expect(page.getByRole('dialog', { name: 'Quick capture' })).toBeVisible();
@@ -477,7 +477,7 @@ test.describe('Artists diary', () => {
       return route.continue();
     });
 
-    await page.goto('/app/artists/artist-context');
+    await page.goto('/artists/artist-context');
     const article = page.getByRole('article');
     await expect(article.getByRole('heading', { name: memory.title })).toBeVisible();
     await article.click({ button: 'right' });
@@ -573,26 +573,26 @@ test.describe('Artists diary', () => {
       return route.continue();
     });
 
-    await page.goto('/app/artists');
+    await page.goto('/artists');
     await page.getByRole('link', { name: 'Create an artist' }).click();
     await page.getByLabel('Name').fill('Artist One');
     await page.getByRole('button', { name: 'Create and write the first memory' }).click();
-    await expect(page).toHaveURL(/\/app\/artists\/artist-switch-1/);
+    await expect(page).toHaveURL(/\/artists\/artist-switch-1/);
     await expect(page.getByRole('heading', { level: 1, name: 'Artist One' })).toBeVisible();
 
-    await page.goto('/app/artists/new');
+    await page.goto('/artists/new');
     await page.getByLabel('Name').fill('Artist Two');
     await page.getByRole('button', { name: 'Create and write the first memory' }).click();
-    await expect(page).toHaveURL(/\/app\/artists\/artist-switch-2/);
+    await expect(page).toHaveURL(/\/artists\/artist-switch-2/);
     await expect(page.getByRole('heading', { level: 1, name: 'Artist Two' })).toBeVisible();
     const switcher = page.getByRole('navigation', { name: 'Your artists' });
     await switcher.getByRole('link', { name: 'Artist One' }).click();
-    await expect(page).toHaveURL(/\/app\/artists\/artist-switch-1$/);
+    await expect(page).toHaveURL(/\/artists\/artist-switch-1$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Artist One' })).toBeVisible();
     const firstComposer = page.getByRole('textbox', { name: 'What happened?' });
     await firstComposer.fill('Draft that belongs only to artist one.');
     await switcher.getByRole('link', { name: 'Artist Two' }).click();
-    await expect(page).toHaveURL(/\/app\/artists\/artist-switch-2$/);
+    await expect(page).toHaveURL(/\/artists\/artist-switch-2$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Artist Two' })).toBeVisible();
 
     const secondComposer = page.getByRole('textbox', { name: 'What happened?' });

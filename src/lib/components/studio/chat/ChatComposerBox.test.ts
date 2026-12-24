@@ -15,8 +15,8 @@ import ChatComposerBox from './ChatComposerBox.svelte';
 const pageState = vi.hoisted(() => ({
   page: {
     params: { id: 'artist-1', chatId: undefined as string | undefined },
-    route: { id: '/app/artists/[id]/interview/new' },
-    url: new URL('http://localhost/app/artists/artist-1/interview/new'),
+    route: { id: '/artists/[id]/interview/new' },
+    url: new URL('http://localhost/artists/artist-1/interview/new'),
   },
 }));
 

@@ -21,7 +21,7 @@ test.describe('Profile actions', () => {
       jsonRoute({ message: 'Password changed successfully' }, 201),
     );
 
-    await page.goto('/app/profile');
+    await page.goto('/profile');
 
     await page.getByRole('button', { name: 'Change Password' }).click();
     await expect(page.getByRole('dialog')).toBeVisible({ timeout: 5000 });
@@ -38,7 +38,7 @@ test.describe('Profile actions', () => {
   test('2. Change Password — validation prevents submit with mismatched passwords', async ({
     authenticatedPage: page,
   }) => {
-    await page.goto('/app/profile');
+    await page.goto('/profile');
 
     await page.getByRole('button', { name: 'Change Password' }).click();
     await expect(page.getByRole('dialog')).toBeVisible({ timeout: 5000 });
@@ -52,7 +52,7 @@ test.describe('Profile actions', () => {
   });
 
   test('3. Change Password — too short message visible', async ({ authenticatedPage: page }) => {
-    await page.goto('/app/profile');
+    await page.goto('/profile');
 
     await page.getByRole('button', { name: 'Change Password' }).click();
     await expect(page.getByRole('dialog')).toBeVisible({ timeout: 5000 });
@@ -74,7 +74,7 @@ test.describe('Profile actions', () => {
       ),
     );
 
-    await page.goto('/app/profile');
+    await page.goto('/profile');
 
     await page.getByRole('button', { name: 'Change Password' }).click();
     await expect(page.getByRole('dialog')).toBeVisible({ timeout: 5000 });
@@ -94,7 +94,7 @@ test.describe('Profile actions', () => {
       jsonRoute({ message: 'All sessions revoked' }, 201),
     );
 
-    await page.goto('/app/profile');
+    await page.goto('/profile');
 
     await page.getByRole('button', { name: 'Sign out all devices' }).click();
     await expect(page.getByRole('dialog')).toBeVisible({ timeout: 5000 });
@@ -123,7 +123,7 @@ test.describe('Profile actions', () => {
       }
     });
 
-    await page.goto('/app/profile');
+    await page.goto('/profile');
     const deleteAccountButton = page.getByRole('button', { name: 'Delete Account' });
     await expect(deleteAccountButton).toBeVisible({ timeout: 5000 });
     await deleteAccountButton.click();
@@ -145,7 +145,7 @@ test.describe('Profile actions', () => {
   test('7. Delete Account — wrong confirmation word keeps button disabled', async ({
     authenticatedPage: page,
   }) => {
-    await page.goto('/app/profile');
+    await page.goto('/profile');
 
     await page.getByRole('button', { name: 'Delete Account' }).click();
     await expect(page.getByRole('dialog')).toBeVisible({ timeout: 5000 });
@@ -165,7 +165,7 @@ test.describe('Profile actions', () => {
   test('8. User Stats section is visible with correct values', async ({
     authenticatedPage: page,
   }) => {
-    await page.goto('/app/profile');
+    await page.goto('/profile');
 
     const stats = page.getByRole('region', { name: 'Usage' });
     await expect(stats).toBeVisible({ timeout: 5000 });

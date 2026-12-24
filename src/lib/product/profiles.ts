@@ -43,7 +43,7 @@ export const PRODUCT_PROFILES = {
   },
   synthara: {
     id: 'synthara',
-    home: { route: ROUTES.create, whenCapable: { capability: 'studio', route: ROUTES.studio } },
+    home: { route: ROUTES.create, whenCapable: { capability: 'studio', route: ROUTES.projects } },
     defaultTheme: 'nocturne',
     navigation: {
       desktopMain: [D.Studio, D.Artists, D.Create, D.Library, D.Sessions, D.Jobs, D.Billing],

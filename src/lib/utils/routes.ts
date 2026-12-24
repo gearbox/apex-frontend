@@ -1,24 +1,29 @@
 import type { LegalDocType } from '$lib/api/legal';
 
 export const ROUTES = {
-  billing: '/app/billing',
+  billing: '/billing',
   /** Top-up / checkout entry point linked from credit CTAs. */
-  billingTopUp: '/app/billing?tab=buy',
-  create: '/app/create',
-  artists: '/app/artists',
-  cast: '/app/cast',
-  studio: '/app/studio',
-  studioIntegrations: '/app/studio/integrations',
-  library: '/app/library',
-  sessions: '/app/sessions',
-  jobs: '/app/jobs',
-  profile: '/app/profile',
-  admin: '/app/admin',
+  billingTopUp: '/billing?tab=buy',
+  create: '/create',
+  artists: '/artists',
+  cast: '/cast',
+  projects: '/projects',
+  integrations: '/integrations',
+  library: '/library',
+  sessions: '/sessions',
+  jobs: '/jobs',
+  profile: '/profile',
+  admin: '/admin',
   terms: '/terms',
   privacy: '/privacy',
   /** Reached only through versioned "Read" links; intentionally absent from navigation. */
   consent: '/consent',
 } as const;
+
+/** Detail page for one job. */
+export function jobDetail(id: string): string {
+  return `${ROUTES.jobs}/${encodeURIComponent(id)}`;
+}
 
 // `satisfies` turns a future document type into a compile error rather than a silent fallback.
 const LEGAL_ROUTES = {

@@ -33,7 +33,7 @@ sends `null`. Filling a song with reported options selects Use these; filling a 
 leaves the current choice alone. Pasting text never changes the options choice.
 
 `integrations/sunoReturn.ts` handles add, generate, and fill return markers. The connected-services
-route is `/app/studio/integrations`.
+route is `/integrations`.
 
 ## Suno cover imports
 

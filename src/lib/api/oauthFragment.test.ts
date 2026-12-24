@@ -10,10 +10,10 @@ afterEach(() => clearCapturedOAuthFragment());
 
 describe('parseOAuthFragment', () => {
   it('parses login and sanitizes its return path', () => {
-    expect(parseOAuthFragment('#result=login&code=opaque&return_to=%2Fapp%2Fgallery')).toEqual({
+    expect(parseOAuthFragment('#result=login&code=opaque&return_to=%2Fgallery')).toEqual({
       result: 'login',
       code: 'opaque',
-      returnTo: '/app/gallery',
+      returnTo: '/gallery',
     });
     expect(parseOAuthFragment('#result=login&code=opaque&return_to=%2F%2Fevil')).toEqual({
       result: 'login',

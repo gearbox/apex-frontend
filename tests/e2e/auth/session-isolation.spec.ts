@@ -140,20 +140,20 @@ test('A logout then B login in the same tab does not retain A library state @cro
   await page.getByLabel('Email').fill('a@example.com');
   await page.getByLabel('Password').fill('password123');
   await page.getByRole('button', { name: 'Sign In' }).click();
-  await expect(page).toHaveURL(/\/app\/create/);
+  await expect(page).toHaveURL(/\/create/);
 
-  await page.goto('/app/library');
+  await page.goto('/library');
   await expect(page.getByRole('button', { name: 'A private library item' })).toHaveCount(1);
 
-  await page.goto('/app/profile');
+  await page.goto('/profile');
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page).toHaveURL(/\/login/);
 
   await page.getByLabel('Email').fill('b@example.com');
   await page.getByLabel('Password').fill('password123');
   await page.getByRole('button', { name: 'Sign In' }).click();
-  await expect(page).toHaveURL(/\/app\/create/);
-  await page.goto('/app/library');
+  await expect(page).toHaveURL(/\/create/);
+  await page.goto('/library');
 
   // Mobile browsers can take an extra render turn to mount the grid after the auth-bound cache
   // reset. Keep the assertion bound to B's specific card rather than racing that transition.

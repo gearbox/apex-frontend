@@ -67,7 +67,7 @@ test.describe('local frame extraction', () => {
         ),
       ).toBe(true);
       await f.dialog.getByRole('button', { name: 'Use as input' }).first().click();
-      await expect(page).toHaveURL(/\/app\/create/);
+      await expect(page).toHaveURL(/\/create/);
     },
   );
   test(

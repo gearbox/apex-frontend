@@ -27,7 +27,7 @@ test.describe('Artists capability gate', () => {
         return route.fulfill({ status: 404 });
       });
 
-      await page.goto('/app/artists');
+      await page.goto('/artists');
 
       await expect(page).toHaveURL(/\/login/);
       expect(probeRequests).toBe(0);
@@ -53,13 +53,13 @@ test.describe('Artists capability gate', () => {
         ),
       );
 
-      await page.goto('/app/artists');
+      await page.goto('/artists');
 
-      await expect(page).toHaveURL(/\/app\/create$/);
+      await expect(page).toHaveURL(/\/create$/);
       await expect(page.getByRole('link', { name: 'Artists' })).toHaveCount(0);
 
-      await page.goto('/app/artists/artist-disabled');
-      await expect(page).toHaveURL(/\/app\/create$/);
+      await page.goto('/artists/artist-disabled');
+      await expect(page).toHaveURL(/\/create$/);
       await expect(page.getByRole('link', { name: 'Artists' })).toHaveCount(0);
     },
   );
@@ -73,7 +73,7 @@ test.describe('Artists capability gate', () => {
       await page.route('**/v1/auth/product-info', jsonRoute(syntharaProduct));
       await page.route('**/v1/studio/artists*', jsonRoute(artistPage));
 
-      await page.goto('/app/artists');
+      await page.goto('/artists');
 
       await expect(page.getByRole('heading', { name: "Who's your first artist?" })).toBeVisible();
       await expect(page.getByRole('link', { name: 'Create an artist' })).toBeVisible();
@@ -111,7 +111,7 @@ test.describe('Artists capability gate', () => {
         });
       });
 
-      await page.goto('/app/artists');
+      await page.goto('/artists');
       await expect.poll(() => probeRequests).toBeGreaterThanOrEqual(1);
       await page.clock.runFor(1);
       await page.clock.fastForward(30_000);
@@ -146,12 +146,12 @@ test.describe('Artists capability gate', () => {
       });
 
       const productInfo = page.waitForResponse('**/v1/auth/product-info');
-      await page.goto('/app/create');
+      await page.goto('/create');
       await productInfo;
       await expect(page.locator('.desktop-shell, .mobile-shell')).toBeVisible();
       await expect.poll(() => probeRequests).toBe(0);
-      await page.goto('/app/artists');
-      await expect(page).toHaveURL(/\/app\/create$/);
+      await page.goto('/artists');
+      await expect(page).toHaveURL(/\/create$/);
       await expect.poll(() => probeRequests).toBe(1);
     },
   );

@@ -22,7 +22,7 @@ test.describe('iOS install onboarding @mobile-webkit', () => {
     authenticatedPage: page,
   }) => {
     await prepareCleanIosBrowser(page);
-    await page.goto('/app/create');
+    await page.goto('/create');
 
     const dialog = page.getByRole('dialog', { name: 'Install app' });
     await expect(dialog).toBeVisible();
@@ -43,7 +43,7 @@ test.describe('iOS install onboarding @mobile-webkit', () => {
   }) => {
     await prepareCleanIosBrowser(page);
     await emulateStandaloneMode(page);
-    await page.goto('/app/create');
+    await page.goto('/create');
 
     await expect
       .poll(() =>

@@ -12,17 +12,17 @@ async function expectNoSeriousAxeViolations(page: import('@playwright/test').Pag
 }
 
 async function createTrack(page: import('@playwright/test').Page) {
-  await page.goto('/app/studio/new');
+  await page.goto('/projects/new');
   await page.getByLabel('Project name').fill('Suno roundtrip');
   await page.getByRole('button', { name: 'Create project' }).click();
-  await expect(page).toHaveURL(/\/app\/studio\/p1$/);
+  await expect(page).toHaveURL(/\/projects\/p1$/);
   const input = page.getByPlaceholder('New track').filter({ visible: true });
   await input.fill('Song');
   await input.press('Enter');
   const link = page.getByRole('link', { name: /Song/ }).filter({ visible: true });
   await expect(link).toBeVisible();
   await link.click();
-  await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1$/);
+  await expect(page).toHaveURL(/\/projects\/p1\/tracks\/t1$/);
 }
 
 test(
@@ -50,7 +50,7 @@ test(
     await page.getByRole('button', { name: 'Preview' }).click();
     await expect(page.getByText('Plan: new version')).toBeVisible();
     await page.getByRole('button', { name: 'Import', exact: true }).click();
-    await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1$/);
+    await expect(page).toHaveURL(/\/projects\/p1\/tracks\/t1$/);
     await expect(page.getByText('A line of lyrics')).toBeVisible();
     await expect(page.getByText('Second line')).toBeVisible();
     await expect(page.getByText('New plan v1 and lyrics v1')).toBeVisible();
@@ -79,7 +79,7 @@ test(
     }
     await dialog.getByRole('button', { name: 'Close' }).click();
     await page.getByRole('link', { name: 'History' }).click();
-    await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1\/history$/);
+    await expect(page).toHaveURL(/\/projects\/p1\/tracks\/t1\/history$/);
     await expect(page.getByRole('heading', { name: 'Version history' })).toBeVisible();
     await expect(page.getByText('Current')).toHaveCount(2);
     await expectNoSeriousAxeViolations(page);

@@ -36,6 +36,6 @@ See the [Wan video contract](https://github.com/gearbox/apex/blob/master/docs/co
 - `src/lib/components/library/AssetDetailsSheet.test.ts`
 - `src/lib/components/library/CastHoldersList.test.ts`
 - `src/lib/library/deleteErrors.test.ts`
-- `src/routes/(app)/(shell)/app/library/library-page.test.ts`
+- `src/routes/(app)/(shell)/library/library-page.test.ts`
 - `src/lib/queries/jobs.test.ts`
 - `tests/e2e/library/library.spec.ts`

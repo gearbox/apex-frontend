@@ -85,7 +85,7 @@ test.describe('Library cast holders', () => {
 
     // Enter Studio once so its capability probe resolves; the Library must not call the
     // holding endpoint while that capability is still unknown.
-    await page.goto('/app/cast');
+    await page.goto('/cast');
     await expect(page.getByRole('heading', { name: 'Cast', level: 1 })).toBeVisible();
     await page.getByRole('link', { name: 'Library' }).click();
     await expect(page.getByText(/1\s*loaded/i)).toBeVisible({ timeout: 5000 });
@@ -95,7 +95,7 @@ test.describe('Library cast holders', () => {
     await expect(page.getByRole('heading', { name: 'Used by cast' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Mira Vale' })).toHaveAttribute(
       'href',
-      '/app/cast/00000000-0000-4000-8000-000000000812',
+      '/cast/00000000-0000-4000-8000-000000000812',
     );
     await expect(page.getByRole('button', { name: 'Delete' })).toHaveCount(0);
   });
@@ -382,7 +382,7 @@ test.describe('Library deletion', () => {
     async ({ authenticatedPage: page }) => {
       await page.route((url) => url.pathname === '/v1/library', jsonRoute(mockLibraryPage));
 
-      await page.goto('/app/library');
+      await page.goto('/library');
       await expect(page.getByText(/\d+\s*loaded/i)).toBeVisible({ timeout: 5000 });
 
       const { swipeWrapper } = await revealDeleteAction(page);
@@ -408,7 +408,7 @@ test.describe('Library deletion', () => {
     async ({ authenticatedPage: page }) => {
       await page.route((url) => url.pathname === '/v1/library', jsonRoute(mockLibraryPage));
 
-      await page.goto('/app/library');
+      await page.goto('/library');
       await expect(page.getByText(/\d+\s*loaded/i)).toBeVisible({ timeout: 5000 });
 
       const { swipeWrapper, swipeContent } = await revealDeleteAction(page);
@@ -431,7 +431,7 @@ test.describe('Library deletion', () => {
     async ({ authenticatedPage: page }) => {
       await page.route((url) => url.pathname === '/v1/library', jsonRoute(mockLibraryPage));
 
-      await page.goto('/app/library');
+      await page.goto('/library');
       await expect(page.getByText(/\d+\s*loaded/i)).toBeVisible({ timeout: 5000 });
 
       const swipeContent = page.locator('.swipe-wrapper').first().locator('.swipe-content');
@@ -450,7 +450,7 @@ test.describe('Library deletion', () => {
       return route.continue();
     });
 
-    await page.goto('/app/library');
+    await page.goto('/library');
     await expect(page.getByText(/\d+\s*loaded/i)).toBeVisible({ timeout: 5000 });
 
     // Open the single-output asset details sheet
@@ -484,7 +484,7 @@ test.describe('Library deletion', () => {
       return jsonRoute(mockAssetDetailImage)(route);
     });
 
-    await page.goto('/app/library');
+    await page.goto('/library');
     await expect(page.getByText(/\d+\s*loaded/i)).toBeVisible({ timeout: 5000 });
 
     await page.locator('[class*="grid"] button.absolute.inset-0.z-0').first().click();
@@ -521,7 +521,7 @@ test.describe('Library deletion', () => {
       return jsonRoute(mockAssetDetailImage)(route);
     });
 
-    await page.goto('/app/library');
+    await page.goto('/library');
     await expect(page.getByText(/\d+\s*loaded/i)).toBeVisible({ timeout: 5000 });
 
     await page.locator('[class*="grid"] button.absolute.inset-0.z-0').first().click();
@@ -544,7 +544,7 @@ test.describe('Library deletion', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.route((url) => url.pathname === '/v1/library', jsonRoute(mockLibraryPage));
 
-    await page.goto('/app/library');
+    await page.goto('/library');
     await expect(page.getByText(/\d+\s*loaded/i)).toBeVisible({ timeout: 5000 });
 
     const firstCard = page.locator('[class*="grid"] button.absolute.inset-0.z-0').first();
@@ -573,7 +573,7 @@ test.describe('Library actions — Remix / Reproduce', () => {
     await page.route((url) => url.pathname === '/v1/library', jsonRoute(mockLibraryPage));
     await page.route('**/v1/library/assets/**', jsonRoute(mockAssetDetailImage));
 
-    await page.goto('/app/library');
+    await page.goto('/library');
     await expect(page.getByText(/\d+\s*loaded/i)).toBeVisible({ timeout: 5000 });
 
     await page.locator('[class*="grid"] button.absolute.inset-0.z-0').first().click();
@@ -585,7 +585,7 @@ test.describe('Library actions — Remix / Reproduce', () => {
 
     await page.getByRole('button', { name: 'Remix' }).click();
 
-    await expect(page).toHaveURL(/\/app\/create/, { timeout: 5000 });
+    await expect(page).toHaveURL(/\/create/, { timeout: 5000 });
 
     const promptTextarea = page.locator('textarea').first();
     await expect(promptTextarea).toHaveValue(
@@ -625,7 +625,7 @@ test.describe('Library actions — Remix / Reproduce', () => {
       }),
     );
 
-    await page.goto('/app/library');
+    await page.goto('/library');
     await expect(page.getByText(/\d+\s*loaded/i)).toBeVisible({ timeout: 5000 });
 
     // Third card is the single-output video asset
@@ -636,7 +636,7 @@ test.describe('Library actions — Remix / Reproduce', () => {
 
     await page.getByRole('button', { name: 'Reproduce' }).click();
 
-    await expect(page).toHaveURL(/\/app\/create/, { timeout: 5000 });
+    await expect(page).toHaveURL(/\/create/, { timeout: 5000 });
     const promptTextarea = page.locator('textarea').first();
     await expect(promptTextarea).toHaveValue(/City lights at night timelapse/i, { timeout: 3000 });
     await expect(page.getByText('From generated')).not.toBeVisible();
@@ -741,7 +741,7 @@ test.describe('Library actions — Remix / Reproduce', () => {
       }),
     );
 
-    await page.goto('/app/library');
+    await page.goto('/library');
     await expect(page.getByText(/\d+\s*loaded/i)).toBeVisible({ timeout: 5000 });
 
     await page.locator('[class*="grid"] button.absolute.inset-0.z-0').first().click();
@@ -751,7 +751,7 @@ test.describe('Library actions — Remix / Reproduce', () => {
 
     await page.getByRole('button', { name: 'Reproduce' }).click();
 
-    await expect(page).toHaveURL(/\/app\/create/, { timeout: 5000 });
+    await expect(page).toHaveURL(/\/create/, { timeout: 5000 });
     // The original owned video source_media survives the replay, in its original position —
     // the submitted `generation_type` below confirms it resolves to V2V, not a T2I fallback.
     await expect(page.getByText('From uploads')).toBeVisible();
@@ -777,7 +777,7 @@ test.describe('Library actions — Remix / Reproduce', () => {
     await page.route('**/v1/library/groups/job_002', jsonRoute(mockGroupDetail));
     await page.route('**/v1/library/assets/**', jsonRoute(mockAssetDetailGroup));
 
-    await page.goto('/app/library');
+    await page.goto('/library');
     await expect(page.getByText(/\d+\s*loaded/i)).toBeVisible({ timeout: 5000 });
 
     // Second card is the multi-output i2i job — opens the rich viewer directly.
@@ -788,7 +788,7 @@ test.describe('Library actions — Remix / Reproduce', () => {
 
     await page.getByRole('button', { name: 'Remix' }).click();
 
-    await expect(page).toHaveURL(/\/app\/create/, { timeout: 5000 });
+    await expect(page).toHaveURL(/\/create/, { timeout: 5000 });
     await expect(page.getByText(/Source Image/i)).toBeVisible();
     await expect(page.getByText('From generated')).toBeVisible();
   });
@@ -919,14 +919,14 @@ test.describe('Library actions — positional role source (Phase 4)', () => {
   test('Use as Last Frame opens Create with Last frame filled, First frame empty, Generate disabled — then fills First frame for an FLF2V request', async ({
     authenticatedPage: page,
   }) => {
-    await page.goto('/app/library');
+    await page.goto('/library');
     await expect(page.getByText(/\d+\s*loaded/i)).toBeVisible({ timeout: 5000 });
 
     await page.locator('[class*="grid"] button.absolute.inset-0.z-0').first().click();
     await expect(page.getByText('A lighthouse at dusk').first()).toBeVisible({ timeout: 3000 });
 
     await page.getByRole('button', { name: 'Use as Last Frame' }).click();
-    await expect(page).toHaveURL(/\/app\/create/, { timeout: 5000 });
+    await expect(page).toHaveURL(/\/create/, { timeout: 5000 });
 
     const lastFrameSlot = page.getByTestId('role-slot-last_frame');
     const firstFrameSlot = page.getByTestId('role-slot-first_frame');
@@ -1003,7 +1003,7 @@ test.describe('Library page', () => {
     async ({ authenticatedPage: page }) => {
       await page.route((url) => url.pathname === '/v1/library', jsonRoute(mockLibraryPage));
 
-      await page.goto('/app/library');
+      await page.goto('/library');
       await expect(page.locator('.animate-pulse').first()).not.toBeVisible({ timeout: 5000 });
 
       await expect(page.getByText(/4.*loaded/i)).toBeVisible();
@@ -1016,7 +1016,7 @@ test.describe('Library page', () => {
       jsonRoute({ items: [], limit: 20, has_more: false, next_cursor: null }),
     );
 
-    await page.goto('/app/library');
+    await page.goto('/library');
     await expect(
       page.getByText('Your library is empty. Create or upload something!'),
     ).toBeVisible();
@@ -1032,7 +1032,7 @@ test.describe('Library page', () => {
       });
     });
 
-    await page.goto('/app/library');
+    await page.goto('/library');
     await expect(page.getByText(/\d+\s*loaded/i)).toBeVisible({ timeout: 5000 });
 
     const imageRequest = page.waitForRequest(
@@ -1049,7 +1049,7 @@ test.describe('Library page', () => {
     await page.route((url) => url.pathname === '/v1/library', jsonRoute(mockLibraryPage));
     await page.route('**/v1/library/assets/**', jsonRoute(mockAssetDetailImage));
 
-    await page.goto('/app/library');
+    await page.goto('/library');
     await expect(page.getByText(/\d+\s*loaded/i)).toBeVisible({ timeout: 5000 });
 
     await page.locator('[class*="grid"] button.absolute.inset-0.z-0').first().click();
@@ -1079,7 +1079,7 @@ test.describe('Library page', () => {
       }),
     );
 
-    await page.goto('/app/library');
+    await page.goto('/library');
     await expect(page.getByText(/\d+\s*loaded/i)).toBeVisible({ timeout: 5000 });
 
     await page.locator('[class*="grid"] button.absolute.inset-0.z-0').nth(1).click();
@@ -1105,7 +1105,7 @@ test.describe('Library page', () => {
     await page.route((url) => url.pathname === '/v1/library', jsonRoute(mockLibraryPage));
     await page.route('**/v1/library/assets/**', jsonRoute(mockAssetDetailImage));
 
-    await page.goto('/app/library');
+    await page.goto('/library');
     await expect(page.getByText(/\d+\s*loaded/i)).toBeVisible({ timeout: 5000 });
 
     await page.locator('[class*="grid"] button.absolute.inset-0.z-0').first().click();
@@ -1126,7 +1126,7 @@ test.describe('Library page', () => {
   }) => {
     await page.route((url) => url.pathname === '/v1/library', jsonRoute(mockLibraryPage));
 
-    await page.goto('/app/library');
+    await page.goto('/library');
     await expect(page.getByText(/\d+\s*loaded/i)).toBeVisible({ timeout: 5000 });
 
     await expect(page.getByText('Generated').first()).toBeVisible();
@@ -1141,7 +1141,7 @@ test.describe('Library page', () => {
     async ({ authenticatedPage: page }) => {
       await page.route((url) => url.pathname === '/v1/library', jsonRoute(mockLibraryPage));
 
-      await page.goto('/app/library');
+      await page.goto('/library');
       await expect(page.getByText(/\d+\s*loaded/i)).toBeVisible({ timeout: 5000 });
 
       const selectionControls = page.getByTestId('library-selection-control');
@@ -1188,7 +1188,7 @@ test.describe('Library page', () => {
     async ({ authenticatedPage: page }) => {
       await page.route((url) => url.pathname === '/v1/library', jsonRoute(mockLibraryPage));
 
-      await page.goto('/app/library');
+      await page.goto('/library');
       await expect(page.getByText(/\d+\s*loaded/i)).toBeVisible({ timeout: 5000 });
 
       const selectionControl = page.getByTestId('library-selection-control').first();
@@ -1243,7 +1243,7 @@ test.describe('Library media rendering', () => {
     await page.route((url) => url.pathname === '/v1/library', jsonRoute(legacyPage));
     await page.route('**/v1/library/assets/**', jsonRoute(legacyDetail));
 
-    await page.goto('/app/library');
+    await page.goto('/library');
     await expect(page.getByText(/\d+\s*loaded/i)).toBeVisible({ timeout: 5000 });
 
     await page.locator('[class*="grid"] button.absolute.inset-0.z-0').first().click();
@@ -1280,7 +1280,7 @@ test.describe('Library media rendering', () => {
     await page.route((url) => url.pathname === '/v1/library', jsonRoute(srcsetPage));
     await page.route('**/v1/library/assets/**', jsonRoute(srcsetDetail));
 
-    await page.goto('/app/library');
+    await page.goto('/library');
     await expect(page.getByText(/\d+\s*loaded/i)).toBeVisible({ timeout: 5000 });
 
     await page.locator('[class*="grid"] button.absolute.inset-0.z-0').first().click();
@@ -1389,7 +1389,7 @@ test.describe('Library held audio', () => {
       return jsonRoute(assetDetail)(route);
     });
 
-    await page.goto('/app/library?media=audio');
+    await page.goto('/library?media=audio');
     await expect(page.getByText(/1\s*loaded/i)).toBeVisible({ timeout: 5000 });
     await expect(page.getByTestId('library-held-badge')).toBeVisible();
     await expect(page.getByText('Expires soon')).toHaveCount(0);

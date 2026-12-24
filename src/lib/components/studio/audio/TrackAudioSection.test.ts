@@ -24,7 +24,7 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock('$app/stores', async () => {
   const { writable } = await import('svelte/store');
-  const initial = { url: new URL('http://localhost/app/studio/project-a/tracks/track-a') };
+  const initial = { url: new URL('http://localhost/projects/project-a/tracks/track-a') };
   const page = writable(initial);
   state.setPage = (value) => page.set(value);
   return { page };
@@ -32,7 +32,7 @@ vi.mock('$app/stores', async () => {
 
 import TrackAudioSection from './TrackAudioSection.svelte';
 
-const path = '/app/studio/project-a/tracks/track-a';
+const path = '/projects/project-a/tracks/track-a';
 const track = makeTrackDetail({
   id: 'track-a',
   library_project_id: 'project-a',

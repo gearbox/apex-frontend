@@ -7,7 +7,7 @@ test(
   { tag: '@cross-browser' },
   async ({ authenticatedPage: page }) => {
     await stubStudio(page);
-    await page.goto('/app/studio');
+    await page.goto('/projects');
     await expect(page.getByText('Start a project. An album, an EP or a single.')).toBeVisible();
     const checkAxe = async () => {
       const result = await new AxeBuilder({ page })
@@ -22,7 +22,7 @@ test(
     await checkAxe();
     await page.getByLabel('Project name').fill('A release');
     await page.getByRole('button', { name: 'Create project' }).click();
-    await expect(page).toHaveURL(/\/app\/studio\/p1$/);
+    await expect(page).toHaveURL(/\/projects\/p1$/);
     await checkAxe();
     const input = page.getByPlaceholder('New track').filter({ visible: true });
     for (const title of ['First', 'Second', 'Third']) {

@@ -7,7 +7,7 @@ for (const available of [true, false])
     async ({ authenticatedPage: page }) => {
       await stubStudio(page, available);
       await page.goto('/');
-      await expect(page).toHaveURL(available ? /\/app\/studio$/ : /\/app\/create$/);
+      await expect(page).toHaveURL(available ? /\/projects$/ : /\/create$/);
     },
   );
 
@@ -20,6 +20,6 @@ test('cold start refreshes the session once', async ({ authenticatedPage: page }
     if (path === '/v1/users/me') requests.me++;
   });
   await page.goto('/');
-  await expect(page).toHaveURL(/\/app\/studio$/);
+  await expect(page).toHaveURL(/\/projects$/);
   await expect.poll(() => requests).toEqual({ refresh: 1, me: 1 });
 });

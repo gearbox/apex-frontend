@@ -5,7 +5,7 @@ import { QueryClient } from '@tanstack/svelte-query';
 import { get } from 'svelte/store';
 import QueryHarness from '../../../tests/QueryHarness.svelte';
 import { productProfile } from '$lib/product/profile';
-const state = vi.hoisted(() => ({ path: '/app/create' }));
+const state = vi.hoisted(() => ({ path: '/create' }));
 vi.mock('$app/stores', () => ({
   page: {
     subscribe: (fn: (value: { url: URL }) => void) => {
@@ -22,9 +22,9 @@ afterEach(() => {
 });
 describe('TopBar', () => {
   it.each([
-    ['/app/admin', 'Admin Panel'],
-    ['/app/jobs', 'Jobs'],
-    ['/app/jobs/123', ''],
+    ['/admin', 'Admin Panel'],
+    ['/jobs', 'Jobs'],
+    ['/jobs/123', ''],
   ])('uses an exact title for %s', (path, title) => {
     state.path = path;
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

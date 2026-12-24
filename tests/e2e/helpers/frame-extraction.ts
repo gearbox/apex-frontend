@@ -243,7 +243,7 @@ export async function setupFrameExtraction(
       201,
     )(route);
   });
-  await page.goto('/app/library');
+  await page.goto('/library');
   await page.getByRole('button', { name: /portrait-frame-source\.mp4/ }).click();
   const lightbox = page.getByRole('dialog', { name: 'Asset details' });
   await lightbox.getByRole('button', { name: 'Extract frames' }).click();

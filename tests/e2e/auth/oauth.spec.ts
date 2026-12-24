@@ -128,7 +128,7 @@ test.describe('Google OAuth @cross-browser', () => {
       route.fulfill({
         contentType: 'text/html',
         body: redirectDocument(
-          'http://localhost:4173/auth/callback#result=login&code=c1&return_to=%2Fapp%2Flibrary',
+          'http://localhost:4173/auth/callback#result=login&code=c1&return_to=%2Flibrary',
         ),
       }),
     );
@@ -136,7 +136,7 @@ test.describe('Google OAuth @cross-browser', () => {
     await page.goto('/login');
     await page.getByRole('button', { name: 'Continue with Google' }).click();
 
-    await expect(page).toHaveURL(/\/app\/library$/);
+    await expect(page).toHaveURL(/\/library$/);
     expect(page.url()).not.toContain('#');
     expect(exchangeCalls).toBe(1);
     expect(exchangeRequestHrefs).toHaveLength(1);
@@ -247,7 +247,7 @@ test.describe('Google OAuth @cross-browser', () => {
     await expect(createAccount).toBeEnabled({ timeout: 15_000 });
     await createAccount.click();
 
-    await expect(page).toHaveURL(/\/app\/create$/);
+    await expect(page).toHaveURL(/\/create$/);
     await expect
       .poll(() => page.evaluate(() => sessionStorage.getItem('apex:oauth:pending-signup')))
       .toBeNull();
@@ -302,11 +302,11 @@ test.describe('Google OAuth @cross-browser', () => {
       return route.fulfill({ contentType: 'text/html', body: redirectDocument(destination) });
     });
 
-    await page.goto('/login?redirect=/app/library');
+    await page.goto('/login?redirect=/library');
     await page.getByRole('button', { name: 'Continue with Google' }).click();
     await expect(page.getByText(/sign-in session expired/i)).toBeVisible();
 
     await page.getByRole('button', { name: 'Try again' }).click();
-    await expect.poll(() => returnTargets).toEqual(['/app/library', '/app/library']);
+    await expect.poll(() => returnTargets).toEqual(['/library', '/library']);
   });
 });

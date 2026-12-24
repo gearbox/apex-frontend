@@ -13,7 +13,7 @@ import { setStudioCapability } from '$lib/product/testing/capabilityFixture';
 vi.mock('$app/stores', () => ({
   page: {
     subscribe: (fn: (value: { url: URL }) => void) => {
-      fn({ url: new URL('http://localhost/app/create') });
+      fn({ url: new URL('http://localhost/create') });
       return () => {};
     },
   },
@@ -89,7 +89,7 @@ describe('DesktopSidebar', () => {
       component: DesktopSidebar,
       componentProps: {},
     });
-    expect(screen.getByRole('link', { name: 'Admin' }).getAttribute('href')).toBe('/app/admin');
+    expect(screen.getByRole('link', { name: 'Admin' }).getAttribute('href')).toBe('/admin');
   });
 
   it('shows Synthara Artists only when Studio is available', () => {

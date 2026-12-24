@@ -121,7 +121,7 @@ describe('client frame modal', () => {
       lineage: { sourceAssetRef: ASSET_REF, timestampMs: 0 },
     });
     expect(prefill.mock.calls[0][0].source.assetRef).toBe(`upload:${uploaded.id}`);
-    expect(goto).toHaveBeenCalledWith('/app/create');
+    expect(goto).toHaveBeenCalledWith('/create');
     expect(invalidate).toHaveBeenCalledTimes(2);
   });
   it('keeps completed uploads when retrying a scrub after a partial batch failure', async () => {

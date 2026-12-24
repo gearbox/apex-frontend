@@ -15,7 +15,7 @@ const state = vi.hoisted(() => ({
   mutateAsync: vi.fn(),
   gotoMock: vi.fn(),
   setActiveProject: vi.fn(),
-  pageUrl: new URL('http://localhost/app/library'),
+  pageUrl: new URL('http://localhost/library'),
   activeProjectAtNavigation: null as string | null,
   selectedProject: null as string | null,
 }));
@@ -78,7 +78,7 @@ describe('ProjectNav', () => {
     state.gotoMock.mockImplementation(() => {
       state.activeProjectAtNavigation = state.selectedProject;
     });
-    state.pageUrl = new URL('http://localhost/app/library?source=output&media=image');
+    state.pageUrl = new URL('http://localhost/library?source=output&media=image');
   });
 
   it('preserves Library filters, replaces history, and updates the hand-off before navigation', async () => {
@@ -119,7 +119,7 @@ describe('ProjectNav', () => {
   });
 
   it('clears an active deleted project through the same route-aware navigation', async () => {
-    state.pageUrl = new URL('http://localhost/app/library?project=project-a&tag=tag-1');
+    state.pageUrl = new URL('http://localhost/library?project=project-a&tag=tag-1');
     render(ProjectNav, { props: { surface: 'desktop' } });
 
     await fireEvent.click(screen.getByLabelText('Delete: Campaign'));
@@ -136,7 +136,7 @@ describe('ProjectNav', () => {
   });
 
   it('clears a cross-route hand-off when that project is deleted', async () => {
-    state.pageUrl = new URL('http://localhost/app/create');
+    state.pageUrl = new URL('http://localhost/create');
     state.selectedProject = 'project-a';
     render(ProjectNav, { props: { surface: 'desktop' } });
 
@@ -147,7 +147,7 @@ describe('ProjectNav', () => {
 
     expect(state.setActiveProject).toHaveBeenCalledWith(null);
     expect(state.gotoMock).toHaveBeenCalledWith(
-      '/app/library',
+      '/library',
       expect.objectContaining({ replaceState: false }),
     );
   });

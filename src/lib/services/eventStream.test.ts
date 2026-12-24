@@ -1672,7 +1672,7 @@ describe('EventStreamService — finished studio runs', () => {
       projectId: 'project-1',
     });
     expect(get(toasts)).toHaveLength(1);
-    expect(get(toasts)[0]?.action?.href).toBe('/app/studio/project-1/tracks/track-1?run=run-1');
+    expect(get(toasts)[0]?.action?.href).toBe('/projects/project-1/tracks/track-1?run=run-1');
 
     // The frame the outage delayed arrives afterwards and adds nothing.
     MockEventSource.instances[0]._emit('studio.run.updated', frame);

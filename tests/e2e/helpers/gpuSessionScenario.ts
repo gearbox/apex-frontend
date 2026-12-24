@@ -62,7 +62,7 @@ export async function startActiveGpuSessionScenario(
  *
  * One coherent mutable state backs `/v1/providers`, `/v1/sessions`, and the deployment/operation
  * mutation endpoints, so a lifecycle test can drive one backend narrative (start -> attach ->
- * pause/resume -> remove -> stop) across both `/app/create` and `/app/sessions` without
+ * pause/resume -> remove -> stop) across both `/create` and `/sessions` without
  * hand-authoring contradictory JSON per route, and without migrating the existing focused
  * session specs (see agent_prompts/apex-frontend-phase-3-gpu-session-integration-closure-prompt.md
  * — "duplication cleanup is deferred" / "do not migrate the entire existing session suite").
@@ -569,7 +569,7 @@ export async function attachScenarioModelFromSessionsPage(
   scenario: GpuSessionScenario,
   modelName: string,
 ): Promise<void> {
-  await page.goto('/app/sessions');
+  await page.goto('/sessions');
   await expect(page.getByRole('button', { name: 'Add model' })).toBeVisible({ timeout: 8000 });
   await page.getByRole('button', { name: 'Add model' }).click();
   await page.getByRole('dialog').getByText(modelName).click();

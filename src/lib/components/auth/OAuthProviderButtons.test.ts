@@ -55,14 +55,14 @@ describe('OAuthProviderButtons', () => {
     server.use(vexGoogleProductHandler);
     const response = await fetch(`${BASE}/v1/auth/product-info`);
     productInfo.set((await response.json()) as ProductInfo);
-    render(OAuthProviderButtons, { props: { returnTo: '/app/gallery' } });
+    render(OAuthProviderButtons, { props: { returnTo: '/gallery' } });
 
     const button = screen.getByRole('button', { name: /continue with google/i });
     expect(button.querySelector('img')?.getAttribute('src')).toBe('/google-g.svg');
     await fireEvent.click(button);
     await fireEvent.click(button);
     expect(startOAuthSignIn).toHaveBeenCalledOnce();
-    expect(startOAuthSignIn).toHaveBeenCalledWith('google', '/app/gallery');
+    expect(startOAuthSignIn).toHaveBeenCalledWith('google', '/gallery');
   });
 
   it('R1-i: drops unsafe return targets before sign-in begins', async () => {

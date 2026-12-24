@@ -96,7 +96,7 @@ async function setup(page: Page, pricing: ReturnType<typeof makePricingRule>[] =
       },
     });
   });
-  await page.goto('/app/create');
+  await page.goto('/create');
   await expect(page.getByRole('button', { name: /Wan 3.0/ }).first()).toBeVisible();
   return () => body;
 }
@@ -222,7 +222,7 @@ test('Jobs hide running Delete and restore a rejected deletion @cross-browser', 
     '**/v1/library/projects**',
     jsonRoute({ items: [], has_more: false, next_cursor: null, limit: 20 }),
   );
-  await page.goto('/app/jobs');
+  await page.goto('/jobs');
   const running = page.getByRole('link').filter({ hasText: 'Running Wan' });
   await running.getByRole('button', { name: 'Job actions' }).click();
   await expect(running.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0);
@@ -273,7 +273,7 @@ test('Admin creates R2V rules for every resolution @cross-browser', async ({
     '**/v1/library/projects**',
     jsonRoute({ items: [], has_more: false, next_cursor: null, limit: 20 }),
   );
-  await page.goto('/app/admin');
+  await page.goto('/admin');
   await page.getByRole('tab', { name: 'Pricing', exact: true }).click();
   await page.getByRole('button', { name: 'Add Rule', exact: true }).click();
   await page.getByLabel('Provider', { exact: true }).selectOption('alibaba');

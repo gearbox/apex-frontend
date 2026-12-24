@@ -44,18 +44,18 @@ session, in order:
 
 1. **Prerequisites** — confirm staging backend reachability, staging account balance, and that at
    least one on-demand model reports `available: true` on `GET /v1/providers`.
-2. **Start one on-demand model** — from `/app/sessions` (or `/app/create`), start a session for
+2. **Start one on-demand model** — from `/sessions` (or `/create`), start a session for
    the chosen model. Confirm the UI shows a provisioning/starting state immediately, without a
    client-side error.
 3. **Observe the bootstrap operation** — confirm operation phase/progress text updates over time
    (`preflight` → … → `verifying`/`restart` as applicable), and that no ETA or percentage appears
    to be fabricated when the backend has not supplied one.
-4. **Wait for active** — confirm the session reaches `active` on both `/app/create` (Generate
-   becomes enabled) and `/app/sessions` (Pause/Add model/Stop become available), without manually
+4. **Wait for active** — confirm the session reaches `active` on both `/create` (Generate
+   becomes enabled) and `/sessions` (Pause/Add model/Stop become available), without manually
    refreshing.
 5. **Generate one minimal job if needed to prove routing** — submit the smallest/cheapest
    supported generation for the active model and confirm it completes and appears in the gallery.
-6. **Attach another compatible model** — from `/app/sessions`, use "Add model" to attach a second
+6. **Attach another compatible model** — from `/sessions`, use "Add model" to attach a second
    on-demand model eligible under the current provider/session state.
 7. **Observe provisioning/restart as backend dictates** — do not assume a specific transition
    sequence; record what actually happens (e.g. `none → provisioning → active`, or an intermediate
@@ -74,7 +74,7 @@ session, in order:
     session actually stops after explicit confirmation.
 13. **Verify provider runtime returns to `none`** — confirm `GET /v1/providers` (or the UI) shows
     the model's runtime back at `none`, and that the session no longer appears as active on
-    `/app/sessions`.
+    `/sessions`.
 14. **Simulate/recover from an SSE interruption if feasible** — e.g. briefly disable network to
     the SSE endpoint (dev tools network throttling/offline toggle) during an active operation,
     confirm the UI falls back to polling without erroring, then restore connectivity and confirm

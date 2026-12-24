@@ -40,7 +40,7 @@ async function boundsWithinViewport(
 }
 
 async function openStopSessionDialog(page: Page): Promise<Locator> {
-  await page.goto('/app/sessions');
+  await page.goto('/sessions');
   await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible({ timeout: 8000 });
   await page.getByRole('button', { name: 'Stop' }).click();
 
@@ -69,7 +69,7 @@ test.describe('GPU sessions — mobile layout', () => {
     async ({ authenticatedPage: page }) => {
       await startMobileScenarioWithAttachedAishaLite(page);
 
-      await page.goto('/app/sessions');
+      await page.goto('/sessions');
       await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 8000 });
 
       const overflow = await page.evaluate(
@@ -89,7 +89,7 @@ test.describe('GPU sessions — mobile layout', () => {
     async ({ authenticatedPage: page }) => {
       await startMobileScenarioWithAttachedAishaLite(page);
 
-      await page.goto('/app/sessions');
+      await page.goto('/sessions');
       const rows = page.getByLabel('Deployed models').locator('article');
       await expect(rows).toHaveCount(2, { timeout: 8000 });
       for (const row of await rows.all()) {
@@ -114,7 +114,7 @@ test.describe('GPU sessions — mobile layout', () => {
         'aisha-image',
       );
 
-      await page.goto('/app/sessions');
+      await page.goto('/sessions');
       await expect(page.getByRole('button', { name: 'Add model' })).toBeVisible({ timeout: 8000 });
       await page.getByRole('button', { name: 'Add model' }).click();
 
@@ -155,7 +155,7 @@ test.describe('GPU sessions — mobile layout', () => {
       const restartOp = scenario.beginCohortRestart(['aisha-image', 'aisha-image-lite']);
       scenario.completeAttach('aisha-image-lite', restartOp);
 
-      await page.goto('/app/sessions');
+      await page.goto('/sessions');
       const removeButton = page.getByRole('button', { name: 'Remove Aisha Lite' });
       await expect(removeButton).toBeVisible({ timeout: 8000 });
       await removeButton.click();
@@ -215,7 +215,7 @@ test.describe('GPU sessions — mobile layout', () => {
       const bottomTabs = page.locator('.btm-tabs');
       await expect(bottomTabs.getByRole('link', { name: 'Create' })).toBeVisible();
       await bottomTabs.getByRole('link', { name: 'Create' }).click();
-      await expect(page).toHaveURL(/\/app\/create/);
+      await expect(page).toHaveURL(/\/create/);
     },
   );
 
@@ -229,7 +229,7 @@ test.describe('GPU sessions — mobile layout', () => {
       ]);
       scenario.startSession('aisha-image');
 
-      await page.goto('/app/create?prompt=lifecycle+test');
+      await page.goto('/create?prompt=lifecycle+test');
       await page.getByRole('button', { name: /Aisha$/ }).click();
       await expect(page.getByText('Starting…')).toBeVisible({ timeout: 8000 });
 

@@ -209,7 +209,7 @@ test.describe('Image Picker', () => {
   test('1. "Choose from library" button appears for a model that advertises I2I', async ({
     authenticatedPage: page,
   }) => {
-    await page.goto('/app/create');
+    await page.goto('/create');
 
     await expect(page.getByRole('button', { name: /Choose from library/i })).toBeVisible();
   });
@@ -245,12 +245,12 @@ test.describe('Image Picker', () => {
       }),
     );
 
-    await page.goto('/app/create');
+    await page.goto('/create');
     await expect(page.getByRole('button', { name: /Choose from library/i })).not.toBeVisible();
   });
 
   test('3. Picker opens and shows uploads tab', async ({ authenticatedPage: page }) => {
-    await page.goto('/app/create');
+    await page.goto('/create');
 
     await page.getByRole('button', { name: /Choose from library/i }).click();
 
@@ -259,7 +259,7 @@ test.describe('Image Picker', () => {
   });
 
   test('4. Can switch to Generated tab', async ({ authenticatedPage: page }) => {
-    await page.goto('/app/create');
+    await page.goto('/create');
 
     await page.getByRole('button', { name: /Choose from library/i }).click();
     await page.getByRole('tab', { name: /Generated/i }).click();
@@ -272,7 +272,7 @@ test.describe('Image Picker', () => {
   test('5. Selecting an upload and confirming updates the preview', async ({
     authenticatedPage: page,
   }) => {
-    await page.goto('/app/create');
+    await page.goto('/create');
 
     await page.getByRole('button', { name: /Choose from library/i }).click();
 
@@ -294,7 +294,7 @@ test.describe('Image Picker', () => {
   test('uploads tab excludes videos from source-image selection', async ({
     authenticatedPage: page,
   }) => {
-    await page.goto('/app/create');
+    await page.goto('/create');
     await page.getByRole('button', { name: /Choose from library/i }).click();
 
     await expect(page.getByRole('button', { name: 'Upload: photo.jpg' })).toBeVisible();
@@ -304,7 +304,7 @@ test.describe('Image Picker', () => {
   test('an upload with no human filename still gets a meaningful accessible name', async ({
     authenticatedPage: page,
   }) => {
-    await page.goto('/app/create');
+    await page.goto('/create');
     await page.getByRole('button', { name: /Choose from library/i }).click();
 
     await expect(page.getByRole('button', { name: 'Upload: Unnamed upload' })).toBeVisible();
@@ -312,7 +312,7 @@ test.describe('Image Picker', () => {
   });
 
   test('6. Selecting a generated output auto-fills prompt', async ({ authenticatedPage: page }) => {
-    await page.goto('/app/create');
+    await page.goto('/create');
 
     await page.getByRole('button', { name: /Choose from library/i }).click();
     await page.getByRole('tab', { name: /Generated/i }).click();
@@ -328,7 +328,7 @@ test.describe('Image Picker', () => {
   });
 
   test('7. Escape closes the picker', async ({ authenticatedPage: page }) => {
-    await page.goto('/app/create');
+    await page.goto('/create');
 
     await page.getByRole('button', { name: /Choose from library/i }).click();
     await expect(page.getByRole('heading', { name: 'Choose from Library' })).toBeVisible();
@@ -340,7 +340,7 @@ test.describe('Image Picker', () => {
   test("8. Selecting the second generated item auto-fills its own prompt (not the first item's)", async ({
     authenticatedPage: page,
   }) => {
-    await page.goto('/app/create');
+    await page.goto('/create');
 
     await page.getByRole('button', { name: /Choose from library/i }).click();
     await page.getByRole('tab', { name: /Generated/i }).click();
@@ -360,7 +360,7 @@ test.describe('Image Picker', () => {
   });
 
   test('9. Clearing the selection resets the preview', async ({ authenticatedPage: page }) => {
-    await page.goto('/app/create');
+    await page.goto('/create');
 
     // Select from picker
     await page.getByRole('button', { name: /Choose from library/i }).click();

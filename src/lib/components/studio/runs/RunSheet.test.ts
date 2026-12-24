@@ -648,7 +648,7 @@ describe('server issues', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('These lyrics are no longer valid');
     expect(within(alert).getByRole('link', { name: 'Edit lyrics' }).getAttribute('href')).toBe(
-      '/app/studio/p1/tracks/t1/edit',
+      '/projects/p1/tracks/t1/edit',
     );
   });
 });

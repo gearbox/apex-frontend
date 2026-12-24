@@ -203,7 +203,7 @@ test.describe('Sessions page', () => {
     authenticatedPage: page,
   }) => {
     await page.route((url) => url.pathname.startsWith('/v1/sessions'), jsonRoute({ sessions: [] }));
-    await page.goto('/app/sessions');
+    await page.goto('/sessions');
 
     await expect(page.getByText('GPU Sessions')).toBeVisible({ timeout: 5000 });
     await expect(page.getByRole('button', { name: 'Start Session' })).toBeVisible();
@@ -217,7 +217,7 @@ test.describe('Sessions page', () => {
       jsonRoute(mockProvidersWithDistinctProvisioningHints),
     );
     await page.route((url) => url.pathname.startsWith('/v1/sessions'), jsonRoute({ sessions: [] }));
-    await page.goto('/app/sessions');
+    await page.goto('/sessions');
 
     await expect(page.getByText(/This model usually takes around 10m to provision/)).toBeVisible({
       timeout: 5000,
@@ -265,7 +265,7 @@ test.describe('Sessions page', () => {
         },
       );
 
-      await page.goto('/app/sessions');
+      await page.goto('/sessions');
       await expect(page.getByRole('button', { name: 'Start Session' })).toBeVisible({
         timeout: 5000,
       });
@@ -281,7 +281,7 @@ test.describe('Sessions page', () => {
       (url) => url.pathname.startsWith('/v1/sessions'),
       makeSessionRouter({ sessions: [mockActiveSession] }),
     );
-    await page.goto('/app/sessions');
+    await page.goto('/sessions');
 
     // SessionCard renders a "Stop" button for active sessions
     await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible({ timeout: 5000 });
@@ -298,7 +298,7 @@ test.describe('Sessions page', () => {
       }),
     );
 
-    await page.goto('/app/sessions');
+    await page.goto('/sessions');
     await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible({ timeout: 5000 });
     await page.getByRole('button', { name: 'Stop' }).click();
 
@@ -316,7 +316,7 @@ test.describe('Sessions page', () => {
 
   test('5. Sessions nav entry appears in desktop sidebar', async ({ authenticatedPage: page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto('/app/create');
+    await page.goto('/create');
 
     // DesktopSidebar renders a Sessions link (from nav items array)
     await expect(page.getByRole('link', { name: /Sessions/i })).toBeVisible({ timeout: 5000 });
@@ -329,7 +329,7 @@ test.describe('Sessions page', () => {
     );
     await page.route((url) => url.pathname.startsWith('/v1/sessions'), jsonRoute({ sessions: [] }));
 
-    await page.goto('/app/sessions');
+    await page.goto('/sessions');
 
     await expect(page.getByRole('button', { name: 'Start Session' })).not.toBeVisible({
       timeout: 5000,
@@ -358,7 +358,7 @@ test.describe('Sessions page', () => {
         deleteUrls,
       });
 
-      await page.goto('/app/sessions');
+      await page.goto('/sessions');
       const remove = page.getByRole('button', { name: 'Remove' });
       await expect(remove).toBeVisible({ timeout: 5000 });
       await remove.focus();
@@ -415,7 +415,7 @@ test.describe('Sessions page', () => {
         },
       );
 
-      await page.goto('/app/sessions');
+      await page.goto('/sessions');
       await expect(page.getByRole('button', { name: 'Stop' }).first()).toBeVisible({
         timeout: 5000,
       });
@@ -470,7 +470,7 @@ test.describe('Sessions page', () => {
         },
       );
 
-      await page.goto('/app/sessions');
+      await page.goto('/sessions');
       const pauseButton = page.getByRole('button', { name: 'Pause' });
       await expect(pauseButton).toBeVisible({ timeout: 5000 });
       await expect(pauseButton).toBeEnabled();
@@ -557,7 +557,7 @@ test.describe('Sessions page', () => {
         },
       );
 
-      await page.goto('/app/sessions');
+      await page.goto('/sessions');
       await page.getByRole('button', { name: 'Add model' }).click();
       await page.getByRole('dialog').getByText('Aisha Lite').click();
 
@@ -627,7 +627,7 @@ test.describe('Sessions page', () => {
         },
       );
 
-      await page.goto('/app/sessions');
+      await page.goto('/sessions');
       await page.getByRole('button', { name: 'Add model' }).click();
       await expect(page.getByRole('dialog').getByText('Aisha Lite')).toBeVisible({ timeout: 5000 });
 
@@ -662,7 +662,7 @@ test.describe('Sessions page', () => {
         deleteUrls,
       });
 
-      await page.goto('/app/sessions');
+      await page.goto('/sessions');
       const remove = page.getByRole('button', { name: 'Remove Aisha' }).first();
       await expect(remove).toBeVisible({ timeout: 5000 });
       await remove.click();
@@ -689,14 +689,14 @@ test.describe('Sessions page — create page hook', () => {
   test('7. On-demand model without active session disables Generate and shows Start session button', async ({
     authenticatedPage: page,
   }) => {
-    await page.goto('/app/create');
+    await page.goto('/create');
 
     // The page auto-selects the first available model (Aisha, the only on-demand model here).
     // Clicking the Aisha button explicitly confirms the model selection is reflected in the UI.
     await expect(page.getByRole('button', { name: 'Aisha' })).toBeVisible({ timeout: 5000 });
     await page.getByRole('button', { name: 'Aisha' }).click();
 
-    // NEEDS_SESSION panel: badge + in-place Start session button (no redirect to /app/sessions)
+    // NEEDS_SESSION panel: badge + in-place Start session button (no redirect to /sessions)
     await expect(page.getByText(/Needs GPU session/i)).toBeVisible({ timeout: 3000 });
     await expect(page.getByRole('button', { name: /Start session/i })).toBeVisible();
 
@@ -724,7 +724,7 @@ test.describe('Sessions page — create page hook', () => {
       ),
     );
 
-    await page.goto('/app/create');
+    await page.goto('/create');
 
     // Select aisha-image model
     await expect(page.getByRole('button', { name: 'Aisha' })).toBeVisible({ timeout: 5000 });

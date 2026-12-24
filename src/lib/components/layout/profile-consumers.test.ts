@@ -11,7 +11,7 @@ vi.mock('$app/navigation', () => navigation);
 vi.mock('$app/stores', () => ({
   page: {
     subscribe: (fn: (value: { url: URL }) => void) => {
-      fn({ url: new URL('http://localhost/app/create') });
+      fn({ url: new URL('http://localhost/create') });
       return () => {};
     },
   },
@@ -76,12 +76,12 @@ describe('surfaces follow an injected profile', () => {
       component: TopBar,
       componentProps: {},
     });
-    expect(container.querySelector('.topbar-logo')?.getAttribute('href')).toBe('/app/library');
+    expect(container.querySelector('.topbar-logo')?.getAttribute('href')).toBe('/library');
   });
   it('root page redirects to the injected home route', async () => {
     render(RootPage);
     await waitFor(() =>
-      expect(navigation.goto).toHaveBeenCalledWith('/app/library', { replaceState: true }),
+      expect(navigation.goto).toHaveBeenCalledWith('/library', { replaceState: true }),
     );
   });
 });

@@ -254,7 +254,7 @@ test('@cross-browser replaces typed text only after confirmation and handles no-
   );
   await expect.poll(() => imports.filter((body) => body.dry_run === true)).toHaveLength(1);
 
-  await page.goto('/app/studio/p1/tracks/t1/import');
+  await page.goto('/projects/p1/tracks/t1/import');
   await openSongList(page);
   await page.getByRole('button', { name: /Suno song 2/ }).click();
   await expect(
@@ -263,7 +263,7 @@ test('@cross-browser replaces typed text only after confirmation and handles no-
   await expect(page.getByRole('radio', { name: 'On', exact: true })).toBeChecked();
   await expect.poll(() => imports.filter((body) => body.instrumental === true)).toHaveLength(1);
 
-  await page.goto('/app/studio/p1/tracks/t1/import');
+  await page.goto('/projects/p1/tracks/t1/import');
   await openSongList(page);
   await page.getByRole('button', { name: /Max Mode song/ }).click();
   await expect(
@@ -343,11 +343,11 @@ test('@cross-browser returns to the open fill disclosure after connecting Suno',
       authorization_url: `${new URL(page.url()).origin}${body.return_to}#suno=connected`,
     })(route);
   });
-  await page.goto('/app/studio/p1/tracks/t1/import');
+  await page.goto('/projects/p1/tracks/t1/import');
   await page.getByText('Fill from a Suno song').click();
   await page.getByRole('button', { name: 'Connect Suno' }).click();
   await expect(page.getByRole('button', { name: /Suno song 1/ })).toBeVisible();
-  expect(authorizeBody).toMatchObject({ return_to: '/app/studio/p1/tracks/t1/import?suno=fill' });
+  expect(authorizeBody).toMatchObject({ return_to: '/projects/p1/tracks/t1/import?suno=fill' });
   await expect(
     page.locator('details').filter({ hasText: 'Fill from a Suno song' }),
   ).toHaveAttribute('open', '');

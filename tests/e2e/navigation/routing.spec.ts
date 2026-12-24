@@ -31,7 +31,7 @@ authTest.describe('Navigation routing (authenticated)', () => {
 
   authTest('1. Desktop sidebar visible at ≥768px', async ({ authenticatedPage: page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto('/app/create');
+    await page.goto('/create');
 
     // DesktopSidebar is inside .desktop-shell
     await expect(page.locator('.desktop-shell')).toBeVisible({ timeout: 5000 });
@@ -41,7 +41,7 @@ authTest.describe('Navigation routing (authenticated)', () => {
 
   authTest('2. Mobile bottom tab bar visible at <768px', async ({ authenticatedPage: page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto('/app/create');
+    await page.goto('/create');
 
     // MobileBottomTabs is inside .mobile-shell
     await expect(page.locator('.mobile-shell')).toBeVisible({ timeout: 5000 });
@@ -53,7 +53,7 @@ authTest.describe('Navigation routing (authenticated)', () => {
     '3. More sheet opens on mobile when tapping More',
     async ({ authenticatedPage: page }) => {
       await page.setViewportSize({ width: 375, height: 812 });
-      await page.goto('/app/create');
+      await page.goto('/create');
 
       // Tap the "More" tab
       await page.getByRole('button', { name: /more/i }).click();
@@ -64,11 +64,11 @@ authTest.describe('Navigation routing (authenticated)', () => {
   );
 
   authTest(
-    '4b. Root / (authenticated) redirects to /app/create',
+    '4b. Root / (authenticated) redirects to /create',
     async ({ authenticatedPage: page }) => {
       await page.goto('/');
 
-      await expect(page).toHaveURL(/\/app\/create/, { timeout: 5000 });
+      await expect(page).toHaveURL(/\/create/, { timeout: 5000 });
     },
   );
 });

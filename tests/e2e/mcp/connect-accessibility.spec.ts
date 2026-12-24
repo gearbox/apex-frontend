@@ -47,7 +47,7 @@ test('@cross-browser consent and profile connections screens pass axe', async ({
   );
   await page.route('**/v1/mcp/connections', jsonRoute([]));
 
-  await page.goto('/app/profile');
+  await page.goto('/profile');
   await expect(page.getByText('Apps with access to your account')).toBeVisible();
   await expect(page.getByText('No apps are connected.')).toBeVisible();
   const connectionsAxe = await new AxeBuilder({ page })
@@ -98,7 +98,7 @@ test('@cross-browser populated profile connections screen passes axe', async ({
     ]),
   );
 
-  await page.goto('/app/profile');
+  await page.goto('/profile');
   await expect(page.getByText('Apps with access to your account')).toBeVisible();
   await expect(page.getByText('Claude', { exact: true })).toBeVisible();
   await expect(page.getByText('Connect another app')).toBeVisible();

@@ -147,7 +147,7 @@ test.describe('Create — Aisha Video positional first/last frame roles', () => 
       prompt: 'A first-and-last-frame test',
     });
 
-    await page.goto('/app/create?prompt=A+first-and-last-frame+test');
+    await page.goto('/create?prompt=A+first-and-last-frame+test');
 
     // No mode selector: both role slots are offered from discovery alone.
     const firstFrameSlot = page.getByTestId('role-slot-first_frame');
@@ -198,7 +198,7 @@ test.describe('Create — Aisha Video positional first/last frame roles', () => 
       prompt: 'A sparse-order test',
     });
 
-    await page.goto('/app/create?prompt=A+sparse-order+test');
+    await page.goto('/create?prompt=A+sparse-order+test');
 
     const generateBtn = page.getByRole('button', { name: /Generate/i }).first();
 
@@ -238,7 +238,7 @@ test.describe('Create — Aisha Video positional first/last frame roles', () => 
   test('keeps a retained first frame recoverable when switching to roleless Grok Video', async ({
     authenticatedPage: page,
   }) => {
-    await page.goto('/app/create?prompt=Recover+retained+frame');
+    await page.goto('/create?prompt=Recover+retained+frame');
 
     const firstFrameSlot = page.getByTestId('role-slot-first_frame');
     await firstFrameSlot.getByRole('button', { name: 'Library' }).click();

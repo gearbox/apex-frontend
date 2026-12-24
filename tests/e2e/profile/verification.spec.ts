@@ -40,7 +40,7 @@ test('resend verification and reconcile profile on focus @cross-browser', async 
     }),
   );
 
-  await page.goto('/app/profile');
+  await page.goto('/profile');
   await expect(page.getByText('Not verified')).toBeVisible();
   await page.getByRole('button', { name: 'Resend verification email' }).click();
   await expect(page.getByText('Verification email sent to e2e@example.com')).toBeVisible();
@@ -63,7 +63,7 @@ test('resend rate limit shows localized error without retry', async ({
       429,
     )(route);
   });
-  await page.goto('/app/profile');
+  await page.goto('/profile');
   await page.getByRole('button', { name: 'Resend verification email' }).click();
   await expect(page.getByText('Too many requests. Please wait a moment.')).toBeVisible();
   expect(resendCalls).toBe(1);
@@ -78,7 +78,7 @@ test('resend reconciles an already verified account', async ({ authenticatedPage
     verified = true;
     return jsonRoute({ message: 'Email is already verified' })(route);
   });
-  await page.goto('/app/profile');
+  await page.goto('/profile');
   await expect(page.getByText('Not verified')).toBeVisible();
   await page.getByRole('button', { name: 'Resend verification email' }).click();
   await expect(page.getByText('Verified', { exact: true })).toBeVisible();
@@ -98,7 +98,7 @@ test('verification in an authenticated tab refreshes the current profile', async
     verified = true;
     return jsonRoute({ message: 'Email verified successfully' })(route);
   });
-  await page.goto('/app/profile');
+  await page.goto('/profile');
   await expect(page.getByText('Not verified')).toBeVisible();
   const beforeVerification = profileCalls;
   await page.evaluate(() => {

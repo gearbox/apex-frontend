@@ -17,7 +17,7 @@ import { resetStudioRunsCapability } from '$lib/queries/studioRunsAvailability';
 import { clearAuth, setAuth } from '$lib/stores/auth';
 import { clearAllRunFormsForTesting } from '$lib/studio/runForms.svelte';
 // Selection mode, Escape and focus return belong to the track page, so the page is under test.
-import TrackPage from '../../../../routes/(app)/(workspace)/app/studio/[projectId]/tracks/[trackId]/+page.svelte';
+import TrackPage from '../../../../routes/(app)/(workspace)/projects/[projectId]/tracks/[trackId]/+page.svelte';
 
 vi.mock('$app/navigation', () => ({
   goto: vi.fn(),
@@ -29,8 +29,8 @@ vi.mock('$app/stores', async () => {
   return {
     page: readable({
       params: { projectId: 'p', trackId: 't' },
-      url: new URL('http://localhost/app/studio/p/tracks/t'),
-      route: { id: '/(app)/(workspace)/app/studio/[projectId]/tracks/[trackId]' },
+      url: new URL('http://localhost/projects/p/tracks/t'),
+      route: { id: '/(app)/(workspace)/projects/[projectId]/tracks/[trackId]' },
     }),
   };
 });

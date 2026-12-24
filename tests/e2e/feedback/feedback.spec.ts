@@ -20,7 +20,7 @@ test.describe('In-product feedback', () => {
         });
       });
 
-      await page.goto('/app/create');
+      await page.goto('/create');
       const moreButton = page.getByRole('button', { name: 'More' });
       await moreButton.click();
       const moreSheet = page.getByRole('dialog', { name: 'More' });
@@ -61,7 +61,7 @@ test.describe('In-product feedback', () => {
       });
     });
 
-    await page.goto('/app/create?handoff=private#fragment');
+    await page.goto('/create?handoff=private#fragment');
     await page.getByRole('button', { name: 'Report a problem' }).click();
     const dialog = page.getByRole('dialog', { name: 'Report a problem' });
     await expect(dialog).toBeVisible();
@@ -72,7 +72,7 @@ test.describe('In-product feedback', () => {
     expect(submitted).toMatchObject({
       category: 'bug',
       message: 'The generated image is blank.',
-      client_path: '/app/create',
+      client_path: '/create',
     });
     expect(submitted).not.toHaveProperty('User-Agent');
     expect(submitted).not.toHaveProperty('user_agent');
@@ -104,7 +104,7 @@ test.describe('In-product feedback', () => {
       job_id: null,
       asset_ref: null,
       asset_url: '/v1/content/feedback/11111111-1111-4111-8111-111111111111',
-      client_path: '/app/create',
+      client_path: '/create',
       app_version: '0.27.1+testsha',
       user_agent: 'Playwright',
       admin_note: null,
@@ -138,7 +138,7 @@ test.describe('In-product feedback', () => {
       });
     });
 
-    await page.goto('/app/admin');
+    await page.goto('/admin');
     await page.getByRole('tab', { name: 'Feedback' }).click();
     await page.getByRole('button', { name: 'View' }).click();
     const dialog = page.getByRole('dialog', { name: 'Feedback report' });

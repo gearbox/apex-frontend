@@ -83,7 +83,7 @@ describe('locale store', () => {
     const { locale, messages } = await coldLoad({ persisted: 'ru' });
 
     // SPA navigation changes history without re-running module initialization.
-    history.pushState({}, '', '/app/library');
+    history.pushState({}, '', '/library');
     window.dispatchEvent(new PopStateEvent('popstate'));
 
     expect(get(locale)).toBe('ru');

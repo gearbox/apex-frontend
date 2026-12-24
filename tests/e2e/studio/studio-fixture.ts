@@ -5,10 +5,10 @@ export async function createStudioTrack(
   page: Page,
   { projectName, trackTitle = 'Release track' }: { projectName: string; trackTitle?: string },
 ): Promise<void> {
-  await page.goto('/app/studio/new');
+  await page.goto('/projects/new');
   await page.getByLabel('Project name').fill(projectName);
   await page.getByRole('button', { name: 'Create project' }).click();
-  await expect(page).toHaveURL(/\/app\/studio\/p1$/);
+  await expect(page).toHaveURL(/\/projects\/p1$/);
   const input = page.locator('#new-track-desktop, #new-track-mobile').filter({ visible: true });
   await input.fill(trackTitle);
   await input.press('Enter');
@@ -16,7 +16,7 @@ export async function createStudioTrack(
     .getByRole('link', { name: new RegExp(trackTitle) })
     .filter({ visible: true })
     .click();
-  await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1$/);
+  await expect(page).toHaveURL(/\/projects\/p1\/tracks\/t1$/);
 }
 
 const product = {

@@ -100,7 +100,7 @@ describe('GenerateButton — zero or negative balance (debt gate)', () => {
     expect(btn.textContent).toContain('Top up');
   });
 
-  it('navigates to /app/billing/buy instead of calling onclick when in top-up mode', async () => {
+  it('navigates to /billing/buy instead of calling onclick when in top-up mode', async () => {
     const { goto } = await import('$app/navigation');
     mockBalanceQuery(0);
     const onclick = vi.fn();

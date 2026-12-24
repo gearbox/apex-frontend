@@ -60,8 +60,8 @@ describe('Suno link queries', () => {
     );
     const navigate = vi.fn();
     const log = vi.spyOn(console, 'log');
-    await startSunoConnect('/app/studio/integrations', { navigate });
-    expect(body).toEqual({ return_to: '/app/studio/integrations' });
+    await startSunoConnect('/integrations', { navigate });
+    expect(body).toEqual({ return_to: '/integrations' });
     expect(credentials).toBe('include');
     expect(navigate).toHaveBeenCalledWith('https://suno.example/authorize');
     expect(log).not.toHaveBeenCalled();
@@ -75,19 +75,19 @@ describe('Suno link queries', () => {
         return HttpResponse.json({ authorization_url: 'https://suno.example/authorize' });
       }),
     );
-    await startSunoConnect('/app/studio/tracks/t?suno=generate', {
+    await startSunoConnect('/projects/tracks/t?suno=generate', {
       generate: true,
       navigate: vi.fn(),
     });
-    expect(body).toEqual({ return_to: '/app/studio/tracks/t?suno=generate', generate: true });
+    expect(body).toEqual({ return_to: '/projects/tracks/t?suno=generate', generate: true });
   });
   it('keeps the Allow generating denial callback on the return URL', async () => {
     setSunoGenerateAuthorizationDenied();
     const navigate = vi.fn();
-    await startSunoConnect('/app/studio/tracks/t?suno=generate', { generate: true, navigate });
+    await startSunoConnect('/projects/tracks/t?suno=generate', { generate: true, navigate });
     expect(navigate).toHaveBeenCalledWith(
       expect.stringContaining(
-        '/app/studio/tracks/t?suno=generate#suno=connected&suno_generate=denied',
+        '/projects/tracks/t?suno=generate#suno=connected&suno_generate=denied',
       ),
     );
   });

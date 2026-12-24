@@ -72,7 +72,7 @@ anonTest(
     );
     await page.route('**/v1/events', (r) => r.abort());
 
-    await page.goto('/app/create');
+    await page.goto('/create');
 
     // Should redirect to /login for unauthenticated users
     await expect(page).toHaveURL(/\/login/);
@@ -99,7 +99,7 @@ test('Unavailable model shows no Start CTA (finding-#3 regression guard)', async
     }),
   );
 
-  await page.goto('/app/create');
+  await page.goto('/create');
 
   await expect(page.getByText(/Temporarily unavailable/i)).toBeVisible();
   await expect(page.getByRole('button', { name: /Start session/i })).not.toBeVisible();
@@ -146,7 +146,7 @@ test('NEEDS_SESSION: Start triggers mutation and shows Cancel during provisionin
     },
   );
 
-  await page.goto('/app/create');
+  await page.goto('/create');
 
   // Initial NEEDS_SESSION state
   await expect(page.getByText(/Needs GPU session/i)).toBeVisible();
@@ -210,7 +210,7 @@ test('runtime session ID drives Cancel while the sessions-list snapshot is empty
     });
   });
 
-  await page.goto('/app/create');
+  await page.goto('/create');
 
   await expect(page.getByText(/Starting…/i)).toBeVisible();
   await expect(page.getByRole('button', { name: /Cancel/i })).toBeVisible();
@@ -254,7 +254,7 @@ test('always_on model is READY — Generate enabled, no session panel chrome', a
     }),
   );
 
-  await page.goto('/app/create?prompt=hello');
+  await page.goto('/create?prompt=hello');
 
   // Generate should be enabled (prompt is set via URL param)
   const generateBtn = page.getByRole('button', { name: /Generate/i }).first();
@@ -294,7 +294,7 @@ test('READY (on_demand active session): Stop button visible and Generate enabled
     }),
   );
 
-  await page.goto('/app/create?prompt=hello');
+  await page.goto('/create?prompt=hello');
 
   await expect(page.getByText(/Session active/i)).toBeVisible();
   await expect(page.getByRole('button', { name: /Stop session/i })).toBeVisible();
@@ -328,7 +328,7 @@ test('STALE session: Stop button visible and Generate disabled', async ({
     }),
   );
 
-  await page.goto('/app/create?prompt=hello');
+  await page.goto('/create?prompt=hello');
 
   await expect(page.getByText(/Session unreachable/i)).toBeVisible();
   await expect(page.getByRole('button', { name: /Stop session/i })).toBeVisible();
@@ -383,7 +383,7 @@ test('Stop button opens StopSessionModal; confirm calls stop endpoint', async ({
     }
   });
 
-  await page.goto('/app/create');
+  await page.goto('/create');
 
   await expect(page.getByRole('button', { name: /Stop session/i })).toBeVisible();
   await page.getByRole('button', { name: /Stop session/i }).click();

@@ -15,9 +15,9 @@ afterEach(() => {
 
 describe('oauthAuthorizeUrl', () => {
   it('uses the API authorize endpoint and encodes an approved return path', () => {
-    const url = new URL(oauthAuthorizeUrl('google', '/app/gallery?tab=all'));
+    const url = new URL(oauthAuthorizeUrl('google', '/gallery?tab=all'));
     expect(url.pathname).toBe('/v1/auth/oauth/google/authorize');
-    expect(url.searchParams.get('return_to')).toBe('/app/gallery?tab=all');
+    expect(url.searchParams.get('return_to')).toBe('/gallery?tab=all');
   });
 
   it('omits unsafe return paths before a browser navigation can produce a raw API error', () => {
@@ -39,9 +39,9 @@ describe('oauthAuthorizeUrl', () => {
       configurable: true,
     });
 
-    startOAuthSignIn('google', '/app/library');
+    startOAuthSignIn('google', '/library');
 
-    expect(save).toHaveBeenCalledWith('/app/library');
+    expect(save).toHaveBeenCalledWith('/library');
     expect(assign).toHaveBeenCalledWith(expect.stringContaining('/v1/auth/oauth/google/authorize'));
     expect(calls).toEqual(['save', 'assign']);
   });

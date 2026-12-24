@@ -23,15 +23,20 @@ vi.hoisted(() => {
   }
 });
 
+const layoutState = vi.hoisted(() => ({
+  url: 'http://localhost/projects',
+  goto: vi.fn(),
+}));
+
 vi.mock('$app/stores', () => ({
   page: {
     subscribe: (fn: (value: unknown) => void) => {
-      fn({ url: new URL('http://localhost/app/studio') });
+      fn({ url: new URL(layoutState.url) });
       return () => {};
     },
   },
 }));
-vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto: layoutState.goto }));
 vi.mock('$lib/api/auth', () => ({ initAuth: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('$lib/services/contentCookie', () => ({ start: vi.fn(), stop: vi.fn() }));
 vi.mock('$lib/queries/legal', () => ({
@@ -44,6 +49,7 @@ import Harness from './AppLayoutHarness.svelte';
 afterEach(() => {
   cleanup();
   setAuthStatus('unknown');
+  layoutState.url = 'http://localhost/projects';
   vi.clearAllMocks();
   clearSunoReturn();
 });
@@ -70,10 +76,23 @@ it('initializes auth on a direct deep link when status is unknown', async () => 
   client.clear();
 });
 
+it('keeps path and query when it sends a signed-out visitor to login', async () => {
+  layoutState.url = 'http://localhost/billing?success=true';
+  setAuthStatus('unauthenticated');
+  const client = show();
+
+  await waitFor(() =>
+    expect(layoutState.goto).toHaveBeenCalledWith('/login?redirect=%2Fbilling%3Fsuccess%3Dtrue', {
+      replaceState: true,
+    }),
+  );
+  client.clear();
+});
+
 it('clears cached voices and refreshes account data after a connected return', async () => {
   setAuthStatus('authenticated');
   captureSunoReturn(
-    { pathname: '/app/studio', search: '', hash: '#suno=connected' } as Location,
+    { pathname: '/projects', search: '', hash: '#suno=connected' } as Location,
     { state: null, replaceState: vi.fn() } as unknown as History,
   );
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

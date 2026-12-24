@@ -40,14 +40,14 @@ describe('submitFeedback()', () => {
       submitFeedback({
         category: 'bug',
         message: 'A sufficiently descriptive report',
-        client_path: '/app/create',
+        client_path: '/create',
         app_version: '0.27.1+abc1234',
       }),
     ).resolves.toMatchObject({ status: 'open' });
     expect(body).toEqual({
       category: 'bug',
       message: 'A sufficiently descriptive report',
-      client_path: '/app/create',
+      client_path: '/create',
       app_version: '0.27.1+abc1234',
     });
   });

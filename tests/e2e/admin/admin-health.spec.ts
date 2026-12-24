@@ -63,7 +63,7 @@ test.describe('Admin Health Dashboard', () => {
   test('opens the Health tab and shows overall status badge', async ({
     authenticatedPage: page,
   }) => {
-    await page.goto('/app/admin');
+    await page.goto('/admin');
 
     // Navigate to Health tab
     await page.getByRole('tab', { name: /health/i }).click();
@@ -73,7 +73,7 @@ test.describe('Admin Health Dashboard', () => {
   });
 
   test('shows infrastructure components', async ({ authenticatedPage: page }) => {
-    await page.goto('/app/admin');
+    await page.goto('/admin');
     await page.getByRole('tab', { name: /health/i }).click();
 
     await expect(page.getByText('database')).toBeVisible();
@@ -81,7 +81,7 @@ test.describe('Admin Health Dashboard', () => {
   });
 
   test('shows gpu_sessions counts', async ({ authenticatedPage: page }) => {
-    await page.goto('/app/admin');
+    await page.goto('/admin');
     await page.getByRole('tab', { name: /health/i }).click();
 
     const gpuSection = page.getByTestId('category-gpu-sessions');
@@ -94,7 +94,7 @@ test.describe('Admin Health Dashboard', () => {
   test('renders the history timeline with multiple segments', async ({
     authenticatedPage: page,
   }) => {
-    await page.goto('/app/admin');
+    await page.goto('/admin');
     await page.getByRole('tab', { name: /health/i }).click();
 
     // Timeline SVG should be present with rect segments
@@ -105,7 +105,7 @@ test.describe('Admin Health Dashboard', () => {
   });
 
   test('shows polling indicator when stream is aborted', async ({ authenticatedPage: page }) => {
-    await page.goto('/app/admin');
+    await page.goto('/admin');
     await page.getByRole('tab', { name: /health/i }).click();
 
     // The stream-indicator should be in polling state

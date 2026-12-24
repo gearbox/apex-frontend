@@ -9,7 +9,7 @@ describe('OAuth pending signup storage', () => {
   });
 
   it('round-trips a valid tab-scoped record and clears it', () => {
-    const pending = { ticket: 'opaque-ticket', returnTo: '/app/gallery', savedAt: Date.now() };
+    const pending = { ticket: 'opaque-ticket', returnTo: '/gallery', savedAt: Date.now() };
     pendingSignup.save(pending);
     expect(pendingSignup.load()).toEqual(pending);
     pendingSignup.clear();

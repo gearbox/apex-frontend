@@ -51,7 +51,7 @@ describe('CastHoldersList', () => {
     const first = mount('upload:held-list');
     expect(await screen.findByRole('heading', { name: m.studio_cast_used_by() })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Mira Vale' }).getAttribute('href')).toBe(
-      '/app/cast/00000000-0000-4000-8000-000000000811',
+      '/cast/00000000-0000-4000-8000-000000000811',
     );
     first.unmount();
     first.client.clear();

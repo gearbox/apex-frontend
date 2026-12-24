@@ -24,7 +24,7 @@ test.describe('deep links under an active service worker', () => {
 
     const deepLinks = [
       '/connect/authorize?request=e2e',
-      '/app/artists/11111111-1111-4111-8111-111111111111',
+      '/artists/11111111-1111-4111-8111-111111111111',
     ];
 
     for (const deepLink of deepLinks) {

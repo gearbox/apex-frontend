@@ -39,7 +39,7 @@ describe('Profile Connections area', () => {
     expect(screen.getByText('Apps with access to your account')).toBeTruthy();
     expect(await screen.findByText('Connected')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Manage' }).getAttribute('href')).toBe(
-      ROUTES.studioIntegrations,
+      ROUTES.integrations,
     );
   });
 

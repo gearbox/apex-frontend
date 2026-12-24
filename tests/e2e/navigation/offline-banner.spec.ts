@@ -5,7 +5,7 @@ test.describe('Offline Banner @cross-browser', () => {
     authenticatedPage: page,
   }) => {
     // Navigate to app first
-    await page.goto('/app/create');
+    await page.goto('/create');
     await page.waitForSelector('[class*="topbar"]');
 
     // Banner should not be visible initially

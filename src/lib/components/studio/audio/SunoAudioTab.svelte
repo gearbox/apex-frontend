@@ -10,7 +10,7 @@
   import SunoConnectPrompt from '$lib/components/studio/suno/SunoConnectPrompt.svelte';
   import SunoSongList from '$lib/components/studio/suno/SunoSongList.svelte';
   import type { SunoDownloadFlow, SunoDownloadRequest } from '$lib/studio/sunoDownloadFlow.svelte';
-  import { studioIntegrations, studioProjectSettings, studioTrack } from '$lib/studio/paths';
+  import { studioProjectSettings, studioTrack } from '$lib/studio/paths';
   import { projectQueryOptions } from '$lib/queries/studioProjects';
   import { validationIssues } from '$lib/studio/formErrors';
   import { ROUTES } from '$lib/utils/routes';
@@ -244,7 +244,7 @@
       </div>
     {/if}
   {:else}<p>{m.common_loading()}</p>{/if}
-  <a href={studioIntegrations()} class="block text-sm text-accent underline"
+  <a href={ROUTES.integrations} class="block text-sm text-accent underline"
     >{m.suno_manage_connection()}</a
   >
 </div>

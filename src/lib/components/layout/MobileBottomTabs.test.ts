@@ -5,7 +5,7 @@ import { productInfo } from '$lib/stores/product';
 import { closeMobileNavSheet, mobileNavSheet } from '$lib/stores/ui';
 import { setStudioCapability } from '$lib/product/testing/capabilityFixture';
 
-const state = vi.hoisted(() => ({ pageUrl: new URL('http://localhost/app/create') }));
+const state = vi.hoisted(() => ({ pageUrl: new URL('http://localhost/create') }));
 
 vi.mock('$app/stores', () => ({
   page: {
@@ -26,7 +26,7 @@ describe('MobileBottomTabs', () => {
   });
 
   beforeEach(() => {
-    state.pageUrl = new URL('http://localhost/app/create');
+    state.pageUrl = new URL('http://localhost/create');
     closeMobileNavSheet();
   });
 
@@ -37,10 +37,8 @@ describe('MobileBottomTabs', () => {
     );
     expect(labels).toEqual(['Create', 'Sessions', 'Library', 'More']);
 
-    expect(screen.getByRole('link', { name: 'Sessions' }).getAttribute('href')).toBe(
-      '/app/sessions',
-    );
-    expect(screen.getByRole('link', { name: 'Library' }).getAttribute('href')).toBe('/app/library');
+    expect(screen.getByRole('link', { name: 'Sessions' }).getAttribute('href')).toBe('/sessions');
+    expect(screen.getByRole('link', { name: 'Library' }).getAttribute('href')).toBe('/library');
 
     expect(screen.getByRole('link', { name: 'Create' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('link', { name: 'Sessions' }).getAttribute('aria-current')).toBeNull();
@@ -74,7 +72,7 @@ describe('MobileBottomTabs', () => {
     ).toEqual(['Studio', 'Create', 'Library', 'More']);
     expect(
       Array.from(container.querySelectorAll('a')).map((node) => node.getAttribute('href')),
-    ).toEqual(['/app/studio', '/app/create', '/app/library']);
+    ).toEqual(['/projects', '/create', '/library']);
   });
 
   it('shows the Studio tab only when available', () => {
@@ -131,7 +129,7 @@ describe('MobileBottomTabs', () => {
   });
 
   it('keeps Library primary while marking its Folder half as project-scoped', () => {
-    state.pageUrl = new URL('http://localhost/app/library?project=project-1');
+    state.pageUrl = new URL('http://localhost/library?project=project-1');
     const { container } = render(MobileBottomTabs);
 
     expect(container.querySelector('[data-testid="mobile-library-slot"]')?.classList).toContain(
@@ -144,7 +142,7 @@ describe('MobileBottomTabs', () => {
   });
 
   it('marks Sessions as the current page when its route is active', () => {
-    state.pageUrl = new URL('http://localhost/app/sessions');
+    state.pageUrl = new URL('http://localhost/sessions');
     render(MobileBottomTabs);
 
     expect(screen.getByRole('link', { name: 'Sessions' }).getAttribute('aria-current')).toBe(

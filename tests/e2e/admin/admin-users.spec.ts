@@ -101,7 +101,7 @@ test.describe('Admin Users cursor pagination', () => {
       }),
     );
 
-    await page.goto('/app/admin');
+    await page.goto('/admin');
     await page.getByRole('tab', { name: 'Users' }).click();
 
     await expect(page.getByRole('button', { name: /previous page/i })).toBeDisabled();
@@ -127,7 +127,7 @@ test.describe('Admin Users cursor pagination', () => {
       });
     });
 
-    await page.goto('/app/admin');
+    await page.goto('/admin');
     await page.getByRole('tab', { name: 'Users' }).click();
 
     await page.getByRole('button', { name: /next page/i }).click();
@@ -158,7 +158,7 @@ test.describe('Admin Users cursor pagination', () => {
       });
     });
 
-    await page.goto('/app/admin');
+    await page.goto('/admin');
     await page.getByRole('tab', { name: 'Users' }).click();
 
     await page.getByRole('button', { name: /next page/i }).click();
@@ -193,7 +193,7 @@ test.describe('Admin Users cursor pagination', () => {
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
     });
 
-    await page.goto('/app/admin');
+    await page.goto('/admin');
     await page.getByRole('tab', { name: 'Users' }).click();
 
     // Actually go to page 2 via the UI

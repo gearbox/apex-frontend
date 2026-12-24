@@ -148,7 +148,7 @@ test.describe('Create — V2V submission', () => {
       }),
     );
 
-    await page.goto('/app/create?prompt=A+video+extension+test');
+    await page.goto('/create?prompt=A+video+extension+test');
 
     // No mode to select: this model has no source yet, so both image and video
     // are legal first sources — the "Library" affordance is already visible.
@@ -238,7 +238,7 @@ test.describe('Create — V2V submission', () => {
     // Overrides the beforeEach registration — Playwright dispatches to the most recently added handler.
     await page.route('**/v1/providers', jsonRoute(grokVideoPlusAishaImageProvidersResponse));
 
-    await page.goto('/app/create?prompt=Mode+mismatch+regression');
+    await page.goto('/create?prompt=Mode+mismatch+regression');
 
     // 1-3: build a submit-ready V2V draft with an owned video source.
     await page.getByRole('button', { name: 'Library' }).click();

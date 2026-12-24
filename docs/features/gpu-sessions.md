@@ -36,8 +36,8 @@ the SSE-down fallback GET — merges into `operationKeys.detail(id)` through
 
 | Surface | File |
 | --- | --- |
-| Create page session integration | `src/routes/(app)/(shell)/app/create/+page.svelte` |
-| Sessions page | `src/routes/(app)/(shell)/app/sessions/+page.svelte` |
+| Create page session integration | `src/routes/(app)/(shell)/create/+page.svelte` |
+| Sessions page | `src/routes/(app)/(shell)/sessions/+page.svelte` |
 | Start-a-session panel (Sessions page) | `src/lib/components/sessions/StartSessionPanel.svelte` |
 | Session status panel (Create page) | `src/lib/components/sessions/CreateSessionPanel.svelte` |
 | SessionCardContainer | `src/lib/components/sessions/SessionCardContainer.svelte` |

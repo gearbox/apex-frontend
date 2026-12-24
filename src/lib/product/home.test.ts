@@ -4,8 +4,8 @@ import { productInfo } from '$lib/stores/product';
 import { homeFor, resolveHomeRoute } from './home';
 import type { ProductHome } from './profiles';
 const home: ProductHome = {
-  route: '/app/create',
-  whenCapable: { capability: 'studio', route: '/app/studio' },
+  route: '/create',
+  whenCapable: { capability: 'studio', route: '/projects' },
 };
 afterEach(() => {
   productInfo.set(null);
@@ -13,15 +13,15 @@ afterEach(() => {
 });
 describe('capability-aware home', () => {
   it.each(['unknown', 'unavailable', 'unreachable'] as const)('falls back for %s', (state) => {
-    expect(homeFor(home, state)).toBe('/app/create');
+    expect(homeFor(home, state)).toBe('/create');
   });
   it('uses Studio when available', () => {
-    expect(homeFor(home, 'available')).toBe('/app/studio');
+    expect(homeFor(home, 'available')).toBe('/projects');
   });
   it('never probes anonymously', async () => {
     const settle = vi.fn();
     setAuthStatus('unauthenticated');
-    expect(await resolveHomeRoute({ settle })).toBe('/app/create');
+    expect(await resolveHomeRoute({ settle })).toBe('/create');
     expect(settle).not.toHaveBeenCalled();
   });
   it.each(['available', 'unavailable', 'unreachable', 'unknown'] as const)(
@@ -38,7 +38,7 @@ describe('capability-aware home', () => {
       setAuthStatus('authenticated');
       const settle = vi.fn().mockResolvedValue(state);
       expect(await resolveHomeRoute({ settle })).toBe(
-        state === 'available' ? '/app/studio' : '/app/create',
+        state === 'available' ? '/projects' : '/create',
       );
       expect(settle).toHaveBeenCalledOnce();
     },
@@ -54,7 +54,7 @@ describe('capability-aware home', () => {
     });
     setAuthStatus('authenticated');
     const settle = vi.fn();
-    expect(await resolveHomeRoute({ settle })).toBe('/app/create');
+    expect(await resolveHomeRoute({ settle })).toBe('/create');
     expect(settle).not.toHaveBeenCalled();
   });
 });

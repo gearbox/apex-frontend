@@ -70,7 +70,7 @@ test.describe('Age verification gate', () => {
     authenticatedPage: page,
   }) => {
     await page.route('**/v1/users/me', jsonRoute(unverifiedUser));
-    await page.goto('/app/create');
+    await page.goto('/create');
 
     // Aisha model button should be visible
     const aishaBtn = page.getByRole('button', { name: /Aisha/i }).first();
@@ -92,7 +92,7 @@ test.describe('Age verification gate', () => {
     authenticatedPage: page,
   }) => {
     await page.route('**/v1/users/me', jsonRoute(unverifiedUser));
-    await page.goto('/app/create');
+    await page.goto('/create');
 
     await page.getByRole('button', { name: /Aisha/i }).first().click();
     await expect(page.getByRole('dialog')).toBeVisible();
@@ -112,7 +112,7 @@ test.describe('Age verification gate', () => {
     authenticatedPage: page,
   }) => {
     await page.route('**/v1/users/me', jsonRoute(unverifiedUser));
-    await page.goto('/app/create');
+    await page.goto('/create');
 
     await page.getByRole('button', { name: /Aisha/i }).first().click();
     await expect(page.getByRole('dialog')).toBeVisible();
@@ -132,7 +132,7 @@ test.describe('Age verification gate', () => {
     authenticatedPage: page,
   }) => {
     await page.route('**/v1/users/me', jsonRoute(unverifiedUser));
-    await page.goto('/app/create');
+    await page.goto('/create');
 
     // Intercept PATCH to return verified user
     await page.route('**/v1/users/me', async (route) => {
@@ -161,7 +161,7 @@ test.describe('Age verification gate', () => {
 
   test('5. Cancel button closes modal without verifying', async ({ authenticatedPage: page }) => {
     await page.route('**/v1/users/me', jsonRoute(unverifiedUser));
-    await page.goto('/app/create');
+    await page.goto('/create');
 
     await page.getByRole('button', { name: /Aisha/i }).first().click();
     await expect(page.getByRole('dialog')).toBeVisible();
@@ -176,7 +176,7 @@ test.describe('Age verification gate', () => {
     authenticatedPage: page,
   }) => {
     await page.route('**/v1/users/me', jsonRoute(unverifiedUser));
-    await page.goto('/app/create?prompt=A+test+image');
+    await page.goto('/create?prompt=A+test+image');
 
     // Select Aisha by clicking it first — but user is unverified, so modal opens and closes
     // We'll manually mock: assume store has aisha selected and user is unverified
@@ -206,7 +206,7 @@ test.describe('Age verification gate', () => {
     authenticatedPage: page,
   }) => {
     await page.route('**/v1/users/me', jsonRoute(verifiedUser));
-    await page.goto('/app/create');
+    await page.goto('/create');
 
     const aishaBtn = page.getByRole('button', { name: /Aisha/i }).first();
     await expect(aishaBtn).toBeVisible();
@@ -239,7 +239,7 @@ test.describe('Age verification gate', () => {
       });
     });
 
-    await page.goto('/app/create');
+    await page.goto('/create');
 
     await page.getByRole('button', { name: /Aisha/i }).first().click();
     await page.locator('input[type="date"]').fill(validDob);

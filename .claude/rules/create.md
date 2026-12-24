@@ -4,7 +4,7 @@ paths:
   - 'src/lib/stores/generation.ts'
   - 'src/lib/services/generation*.ts'
   - 'src/lib/components/library/actions.ts'
-  - 'src/routes/**/app/create/**'
+  - 'src/routes/**/create/**'
 ---
 
 Before changing these files, read `docs/features/create.md`: it holds the invariants they must keep.

@@ -24,7 +24,7 @@ import QueryHost, { hostProps } from '$lib/components/legal/testing/QueryHost.sv
 const submitButton = () =>
   screen.getByRole('button', { name: /create account/i }) as HTMLButtonElement;
 
-function seed(ticket = 'r1-signup-ticket', returnTo: string | null = '/app/library'): void {
+function seed(ticket = 'r1-signup-ticket', returnTo: string | null = '/library'): void {
   pendingSignup.save({ ticket, returnTo, savedAt: Date.now() });
 }
 
@@ -115,20 +115,20 @@ describe('OAuth signup page', () => {
     await acceptAllLegal();
     await fireEvent.click(submitButton());
 
-    await waitFor(() => expect(goto).toHaveBeenCalledWith('/app/library', { replaceState: true }));
+    await waitFor(() => expect(goto).toHaveBeenCalledWith('/library', { replaceState: true }));
     expect(secondTicket).toBe('r1-stale-ticket');
     expect(pendingSignup.load()).toBeNull();
   });
 
   it('T1-d: clears the saved target after successfully completing signup', async () => {
     seed('t1-clear-return-target');
-    oauthReturnTarget.save('/app/library');
+    oauthReturnTarget.save('/library');
     renderPage();
     await acceptAllLegal();
 
     await fireEvent.click(submitButton());
 
-    await waitFor(() => expect(goto).toHaveBeenCalledWith('/app/library', { replaceState: true }));
+    await waitFor(() => expect(goto).toHaveBeenCalledWith('/library', { replaceState: true }));
     expect(oauthReturnTarget.load()).toBeNull();
   });
 

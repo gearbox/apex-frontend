@@ -61,13 +61,11 @@ describe('MobileMoreSheet', () => {
         .map((node) => node.textContent?.trim()),
     ).toEqual(['Billing & Tokens', 'Job History', 'Profile & Settings']);
     expect(screen.getByRole('link', { name: 'Billing & Tokens' }).getAttribute('href')).toBe(
-      '/app/billing',
+      '/billing',
     );
-    expect(screen.getByRole('link', { name: 'Job History' }).getAttribute('href')).toBe(
-      '/app/jobs',
-    );
+    expect(screen.getByRole('link', { name: 'Job History' }).getAttribute('href')).toBe('/jobs');
     expect(screen.getByRole('link', { name: 'Profile & Settings' }).getAttribute('href')).toBe(
-      '/app/profile',
+      '/profile',
     );
   });
 
