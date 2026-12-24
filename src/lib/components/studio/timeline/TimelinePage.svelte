@@ -8,7 +8,7 @@
   import type { components } from '$lib/api/types';
   import MediaAudio from '$lib/media/MediaAudio.svelte';
   import { saveTextFile } from '$lib/media/save';
-  import { addToast } from '$lib/stores/toasts';
+  import { addToast, removeToast } from '$lib/stores/toasts';
   import { componentSession } from '$lib/utils/sessionTracker';
   import { timelineCoverage } from '$lib/studio/timeline/coverage';
   import type { PlanSection } from '$lib/studio/timeline/order';
@@ -16,6 +16,7 @@
   import { defaultTimelineVersion } from '$lib/studio/timeline/defaultVersion';
   import type { TimelineZoom } from '$lib/studio/timeline/viewport';
   import { timelineExportFilename } from '$lib/studio/timeline/export';
+  import { TimelineExporter } from '$lib/studio/timeline/exporter.svelte';
   import { studioTrack, studioTrackTimeline } from '$lib/studio/paths';
   import { timelineError } from '$lib/studio/formErrors';
   import { trackQueryOptions } from '$lib/queries/studioTracks';
@@ -32,6 +33,7 @@
   } from '$lib/queries/studioTimelines';
   import { TimelinePlayback } from '$lib/studio/timeline/playback.svelte';
   import TimelineCoverage from './TimelineCoverage.svelte';
+  import ConfirmDialog from '$lib/components/shared/ConfirmDialog.svelte';
   import TimelineLyricsList from './TimelineLyricsList.svelte';
   import TimelineTransport from './TimelineTransport.svelte';
   import TimelineVersions from './TimelineVersions.svelte';
@@ -55,6 +57,35 @@
   const deleteMutation = createMutation(() => deleteTimelineMutationOptions(qc, trackId, audioId));
   const sessions = componentSession();
   const playback = new TimelinePlayback(0);
+  const exporter = new TimelineExporter({
+    fetchExport: exportTimeline,
+    save: saveTextFile,
+    onempty: () => addToast({ type: 'info', message: m.studio_timeline_no_lyrics() }),
+    onsaved: (warnings) => {
+      addToast({ type: 'success', message: m.studio_timeline_export_saved() });
+      for (const warning of warnings) {
+        if (warning.code === 'untimed_lines') {
+          addToast({
+            type: 'info',
+            message: m.studio_timeline_untimed_lines({ count: String(warning.count ?? 0) }),
+          });
+        } else if (warning.code === 'inferred_word_timings') {
+          addToast({
+            type: 'warning',
+            message: m.studio_timeline_inferred_words({ count: String(warning.count ?? 0) }),
+          });
+        }
+      }
+    },
+    onerror: (error) => {
+      if (error instanceof ApiRequestError) {
+        const message = timelineError(error);
+        if (message) addToast({ type: 'error', message });
+        return;
+      }
+      addToast({ type: 'error', message: m.studio_timeline_export_error() });
+    },
+  });
   let requestedVersionId = $derived($page.url.searchParams.get('version'));
   let missingTimelineIds = $state<Set<string>>(new Set());
   let missingTimelineNotices = $state<Set<string>>(new Set());
@@ -179,7 +210,20 @@
     }
   });
 
-  onDestroy(() => playback.destroy());
+  onDestroy(() => {
+    exporter.destroy();
+    playback.destroy();
+  });
+
+  $effect(() => {
+    if (!exporter.fetching) return;
+    const id = addToast({
+      type: 'info',
+      message: m.studio_timeline_export_preparing(),
+      durationMs: 0,
+    });
+    return () => removeToast(id);
+  });
 
   function isKeyboardControl(event: KeyboardEvent): boolean {
     const target = event.target;
@@ -288,50 +332,21 @@
     }
   }
 
-  async function exportVersion(summary: TimelineSummary, format: TimelineFormat) {
-    const captured = sessions.capture();
-    const requestTimelineId = summary.id;
+  function exportVersion(summary: TimelineSummary, format: TimelineFormat) {
+    const timelineId = summary.id;
     const trackTitle = track.data?.title ?? 'timeline';
     const audioVersionNumber = audio.data?.version_number ?? 0;
     const timelineVersionNumber = summary.version_number;
-    try {
-      const result = await exportTimeline(requestTimelineId, format);
-      if (!captured.active) {
-        addToast({ type: 'info', message: m.studio_timeline_export_ready() });
-        return;
-      }
-      const noLyrics = result.warnings.some((warning) => warning.code === 'no_lyrics');
-      if (noLyrics) {
-        addToast({ type: 'info', message: m.studio_timeline_no_lyrics() });
-        return;
-      }
-      const filename = timelineExportFilename(
+    void exporter.start({
+      timelineId,
+      format,
+      filename: timelineExportFilename(
         trackTitle,
         audioVersionNumber,
         timelineVersionNumber,
         format,
-      );
-      const mime = format === 'lrc' ? 'text/plain' : 'application/x-subrip';
-      const outcome = await saveTextFile(result.text, filename, mime);
-      if (outcome === 'cancelled') return;
-      addToast({ type: 'success', message: m.studio_timeline_export_saved() });
-      for (const warning of result.warnings) {
-        if (warning.code === 'untimed_lines') {
-          addToast({
-            type: 'info',
-            message: m.studio_timeline_untimed_lines({ count: String(warning.count ?? 0) }),
-          });
-        } else if (warning.code === 'inferred_word_timings') {
-          addToast({
-            type: 'warning',
-            message: m.studio_timeline_inferred_words({ count: String(warning.count ?? 0) }),
-          });
-        }
-      }
-    } catch {
-      if (captured.active) addToast({ type: 'error', message: m.studio_timeline_export_error() });
-      else addToast({ type: 'info', message: m.studio_timeline_export_ready() });
-    }
+      ),
+    });
   }
 
   function retryLinkedVersions() {
@@ -402,6 +417,7 @@
             shownId={shownSummary?.id ?? ''}
             setCurrentPending={setCurrentMutation.isPending}
             deletePending={deleteMutation.isPending}
+            exportPending={exporter.fetching}
             onshow={showTimeline}
             onsetcurrent={setCurrent}
             ondelete={deleteTimeline}
@@ -569,6 +585,7 @@
           shownId={shownSummary?.id ?? ''}
           setCurrentPending={setCurrentMutation.isPending}
           deletePending={deleteMutation.isPending}
+          exportPending={exporter.fetching}
           onshow={showTimeline}
           onsetcurrent={setCurrent}
           ondelete={deleteTimeline}
@@ -576,5 +593,16 @@
         />
       {/if}
     </div>
+  {/if}
+  {#if exporter.ready}
+    <ConfirmDialog
+      title={m.studio_timeline_export_ready()}
+      message={m.studio_timeline_export_ready_help({ filename: exporter.ready.filename })}
+      confirmLabel={m.common_save()}
+      cancelLabel={m.common_cancel()}
+      error={exporter.readyError ? m.studio_timeline_export_error() : undefined}
+      onconfirm={() => void exporter.saveReady()}
+      oncancel={() => exporter.discard()}
+    />
   {/if}
 </main>

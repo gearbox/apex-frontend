@@ -9,10 +9,20 @@ export class TimelinePlayback {
   private element: HTMLAudioElement | null = null;
   private readonly owner = Symbol('timeline-playback');
   private frame = 0;
+  private restoreMs: number | null = null;
   private readonly onPlay = () => this.sync();
   private readonly onPlaying = () => this.sync();
   private readonly onPause = () => this.sync();
-  private readonly onEmptied = () => this.sync();
+  private readonly onEmptied = () => {
+    if (this.restoreMs === null) this.restoreMs = this.currentMs;
+    this.sync();
+  };
+  private readonly onLoadedMetadata = () => {
+    if (this.restoreMs === null || !this.element) return;
+    this.element.currentTime = this.restoreMs / 1000;
+    this.restoreMs = null;
+    this.sync();
+  };
   private readonly onTimeUpdate = () => this.sync();
   private readonly onEnded = () => {
     this.sync();
@@ -31,6 +41,7 @@ export class TimelinePlayback {
     element.addEventListener('playing', this.onPlaying);
     element.addEventListener('pause', this.onPause);
     element.addEventListener('emptied', this.onEmptied);
+    element.addEventListener('loadedmetadata', this.onLoadedMetadata);
     element.addEventListener('timeupdate', this.onTimeUpdate);
     element.addEventListener('ended', this.onEnded);
     element.currentTime = this.currentMs / 1000;
@@ -64,6 +75,7 @@ export class TimelinePlayback {
       Math.min(this.durationMs, Number.isFinite(milliseconds) ? milliseconds : 0),
     );
     this.currentMs = next;
+    if (this.restoreMs !== null) this.restoreMs = next;
     if (this.element) this.element.currentTime = next / 1000;
   }
 
@@ -80,7 +92,7 @@ export class TimelinePlayback {
       releaseAudioFocus(this.owner);
       return;
     }
-    if (Number.isFinite(element.currentTime)) {
+    if (this.restoreMs === null && Number.isFinite(element.currentTime)) {
       this.currentMs = Math.max(0, Math.min(this.durationMs, element.currentTime * 1000));
     }
     this.paused = element.paused;
@@ -108,7 +120,8 @@ export class TimelinePlayback {
   }
 
   private readPosition(): void {
-    if (!this.element || !Number.isFinite(this.element.currentTime)) return;
+    if (!this.element || this.restoreMs !== null || !Number.isFinite(this.element.currentTime))
+      return;
     this.currentMs = Math.max(0, Math.min(this.durationMs, this.element.currentTime * 1000));
   }
 
@@ -125,9 +138,11 @@ export class TimelinePlayback {
     this.element.removeEventListener('playing', this.onPlaying);
     this.element.removeEventListener('pause', this.onPause);
     this.element.removeEventListener('emptied', this.onEmptied);
+    this.element.removeEventListener('loadedmetadata', this.onLoadedMetadata);
     this.element.removeEventListener('timeupdate', this.onTimeUpdate);
     this.element.removeEventListener('ended', this.onEnded);
     this.element = null;
+    this.restoreMs = null;
     this.paused = true;
   }
 }

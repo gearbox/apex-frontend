@@ -15,6 +15,7 @@ export type TimelineSummary = components['schemas']['TimelineSummaryOut'];
 export type TimelineList =
   components['schemas']['CursorPage_src.api.schemas.studio.TimelineSummaryOut_'];
 type Timeline = components['schemas']['TimelineOut'];
+export type TimelineExport = components['schemas']['TimelineExportOut'];
 export type TimelineFormat = 'lrc' | 'srt';
 
 export function audioVersionQueryOptions(trackId: string, audioId: string) {
@@ -158,10 +159,14 @@ export function deleteTimelineMutationOptions(qc: QueryClient, trackId: string, 
 }
 
 /** Exports are derived text and are intentionally fetched only for a user action. */
-export async function exportTimeline(timelineId: string, format: TimelineFormat) {
+export async function exportTimeline(
+  timelineId: string,
+  format: TimelineFormat,
+  signal?: AbortSignal,
+): Promise<TimelineExport> {
   const { data, error, response } = await apiClient.GET(
     '/v1/studio/timelines/{timeline_id}/exports/{format}',
-    { params: { path: { timeline_id: timelineId, format } } },
+    { params: { path: { timeline_id: timelineId, format } }, signal },
   );
   if (error) throw new ApiRequestError(parseApiError(error, response.status));
   return data;

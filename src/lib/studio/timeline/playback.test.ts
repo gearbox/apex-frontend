@@ -134,11 +134,47 @@ describe('TimelinePlayback', () => {
     const audio = makeAudioElement();
     player.attach(audio.element);
     player.play();
-    audio.element.currentTime = 3;
+    player.seek(3000);
+    audio.element.currentTime = 0;
     audio.setPaused(true);
     audio.element.dispatchEvent(new Event('emptied'));
     expect(player.currentMs).toBe(3000);
     expect(player.paused).toBe(true);
+    player.destroy();
+  });
+
+  it('keeps the position across a recovery load', () => {
+    const player = new TimelinePlayback(60_000);
+    const audio = makeAudioElement();
+    player.attach(audio.element);
+    player.seek(42_000);
+
+    audio.element.currentTime = 0;
+    audio.element.dispatchEvent(new Event('emptied'));
+    audio.element.dispatchEvent(new Event('timeupdate'));
+    expect(player.currentMs).toBe(42_000);
+    audio.element.dispatchEvent(new Event('loadedmetadata'));
+
+    expect(player.currentMs).toBe(42_000);
+    expect(audio.element.currentTime).toBe(42);
+    player.destroy();
+  });
+
+  it('lets a seek during recovery win', () => {
+    const player = new TimelinePlayback(60_000);
+    const audio = makeAudioElement();
+    player.attach(audio.element);
+    player.seek(42_000);
+    audio.element.currentTime = 0;
+    audio.element.dispatchEvent(new Event('emptied'));
+
+    player.seek(18_000);
+    audio.element.currentTime = 0;
+    audio.element.dispatchEvent(new Event('timeupdate'));
+    audio.element.dispatchEvent(new Event('loadedmetadata'));
+
+    expect(player.currentMs).toBe(18_000);
+    expect(audio.element.currentTime).toBe(18);
     player.destroy();
   });
 
@@ -177,6 +213,7 @@ describe('TimelinePlayback', () => {
       'playing',
       'pause',
       'emptied',
+      'loadedmetadata',
       'timeupdate',
       'ended',
     ]);

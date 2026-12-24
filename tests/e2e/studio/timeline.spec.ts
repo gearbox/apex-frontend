@@ -164,19 +164,21 @@ async function installTimelineApi(page: Page) {
     }
     return jsonRoute(timeline)(route);
   });
-  await page.route('**/v1/studio/timelines/timeline-suno-1/exports/*', (route) =>
-    jsonRoute({
-      timeline_id: timeline.id,
-      format: 'lrc',
-      text: '[00:00.00]First line\n',
-      warnings: [{ code: 'untimed_lines', count: 1 }],
-    })(route),
-  );
   await page.route('**/v1/studio/versions/*', (route) => {
     const id = new URL(route.request().url()).pathname.split('/').at(-1);
     return jsonRoute(id === plan.id ? plan : lyrics)(route);
   });
   const detailRequests: string[] = [];
+  const exportRequests: string[] = [];
+  await page.route('**/v1/studio/timelines/timeline-suno-1/exports/*', async (route) => {
+    exportRequests.push(route.request().url());
+    await jsonRoute({
+      timeline_id: timeline.id,
+      format: 'lrc',
+      text: '[00:00.00]First line\n',
+      warnings: [{ code: 'untimed_lines', count: 1 }],
+    })(route);
+  });
   await page.route('**/v1/library/assets/*/peaks**', (route) => {
     const url = new URL(route.request().url());
     if (url.searchParams.get('level') === 'detail') {
@@ -201,7 +203,7 @@ async function installTimelineApi(page: Page) {
       body: wavFixture(),
     }),
   );
-  return { detailRequests };
+  return { detailRequests, exportRequests };
 }
 
 test('@cross-browser reviews a Suno timeline, controls playback, and manages its version', async ({
@@ -287,7 +289,20 @@ test('@cross-browser reviews a Suno timeline, controls playback, and manages its
 
   await page.getByRole('button', { name: /Actions for v1/ }).click();
   await page.getByRole('menuitem', { name: 'Export LRC' }).click();
-  await expect(page.getByText("Lines left out because they aren't timed: 1")).toBeVisible();
+  const untimedToast = page.getByText("Lines left out because they aren't timed: 1");
+  await expect(untimedToast).toBeVisible();
+  if (testInfo.project.name.includes('mobile')) {
+    await expect(page.getByRole('dialog', { name: 'Versions: 1' })).toHaveCount(0);
+    const toastIsOnTop = await untimedToast.evaluate((element) => {
+      const toast = element.closest('[role="alert"]');
+      if (!toast) return false;
+      const rect = toast.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      return hit !== null && toast.contains(hit);
+    });
+    expect(toastIsOnTop).toBe(true);
+    await page.getByRole('button', { name: 'Versions: 1' }).click();
+  }
 
   await page.getByRole('button', { name: /Actions for v1/ }).click();
   await page.getByRole('menuitem', { name: 'Stop using' }).click();
@@ -308,4 +323,59 @@ test('@cross-browser reviews a Suno timeline, controls playback, and manages its
   await expect(page.getByRole('button', { name: /Actions for version 2/ })).toBeVisible();
   await page.getByRole('button', { name: /Actions for version 2/ }).click();
   await expect(page.getByRole('menuitem', { name: 'Timeline' })).toHaveCount(0);
+});
+
+test('@mobile-webkit mobile Safari offers a fresh tap after sharing the fetched export needs activation', async ({
+  authenticatedPage: page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile-safari', 'Uses iOS Safari file sharing behavior.');
+  await page.addInitScript(() => {
+    const probe = { shareCount: 0, filenames: [] as string[] };
+    Object.defineProperty(window, '__timelineShareProbe', { configurable: true, value: probe });
+    Object.defineProperty(navigator, 'canShare', {
+      configurable: true,
+      value: () => true,
+    });
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async (data: ShareData) => {
+        probe.shareCount += 1;
+        const file = data.files?.[0];
+        if (file) probe.filenames.push(file.name);
+        if (probe.shareCount === 1) throw new DOMException('Activation expired', 'NotAllowedError');
+      },
+    });
+  });
+  await stubStudio(page, true, true);
+  await createStudioTrack(page, {
+    projectName: 'Timeline export retry',
+    trackTitle: 'Timeline track',
+  });
+  const requests = await installTimelineApi(page);
+
+  await page.getByRole('link', { name: 'Review timing' }).click();
+  await page.getByRole('button', { name: 'Versions: 1' }).click();
+  await page.getByRole('button', { name: /Actions for v1/ }).click();
+  await page.getByRole('menuitem', { name: 'Export LRC' }).click();
+
+  const readyDialog = page.getByRole('dialog', { name: 'The timeline export is ready.' });
+  await expect(readyDialog).toContainText('Timeline track - v2 - t1.lrc');
+  await expect(readyDialog).toBeVisible();
+  await readyDialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Timeline export saved.')).toBeVisible();
+  await expect(page.getByText("Lines left out because they aren't timed: 1")).toBeVisible();
+  expect(requests.exportRequests).toHaveLength(1);
+  const shareProbe = await page.evaluate(() => {
+    const probe = (
+      window as unknown as Window & {
+        __timelineShareProbe: { shareCount: number; filenames: string[] };
+      }
+    ).__timelineShareProbe;
+    return probe;
+  });
+  expect(shareProbe.shareCount).toBe(2);
+  expect(shareProbe.filenames).toEqual([
+    'Timeline track - v2 - t1.lrc',
+    'Timeline track - v2 - t1.lrc',
+  ]);
 });

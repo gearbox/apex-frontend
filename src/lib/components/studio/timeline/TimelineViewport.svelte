@@ -54,6 +54,7 @@
   let viewportWidth = $state(640);
   let scrollLeft = $state(0);
   let expectedScrollLeft: number | null = null;
+  let touchStart: { x: number; y: number } | undefined;
   let drawFrame = 0;
   const contentWidth = $derived(timelineContentWidth(viewportWidth, zoom));
   const visible = $derived(
@@ -316,7 +317,6 @@
   }
 
   function handleWheel(event: WheelEvent) {
-    follow = false;
     if (event.ctrlKey || event.metaKey) {
       event.preventDefault();
       const levels: TimelineZoom[] = [1, 2, 4, 8, 16];
@@ -324,14 +324,29 @@
       zoom = levels[Math.max(0, Math.min(levels.length - 1, index + (event.deltaY > 0 ? -1 : 1)))];
       return;
     }
+    if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) follow = false;
   }
 
   function handlePointerDown(event: PointerEvent) {
     if (event.target === event.currentTarget) follow = false;
   }
 
-  function handleTouchMove() {
-    follow = false;
+  function handleTouchStart(event: TouchEvent) {
+    const touch = event.touches[0];
+    touchStart = touch ? { x: touch.clientX, y: touch.clientY } : undefined;
+  }
+
+  function handleTouchMove(event: TouchEvent) {
+    if (!touchStart) return;
+    const touch = event.touches[0];
+    if (!touch) return;
+    const deltaX = Math.abs(touch.clientX - touchStart.x);
+    const deltaY = Math.abs(touch.clientY - touchStart.y);
+    if (deltaX > deltaY) follow = false;
+  }
+
+  function handleTouchEnd() {
+    touchStart = undefined;
   }
 
   function handleScrollKeydown(event: KeyboardEvent) {
@@ -391,7 +406,10 @@
     onscroll={handleScroll}
     onwheel={handleWheel}
     onpointerdown={handlePointerDown}
+    ontouchstart={handleTouchStart}
     ontouchmove={handleTouchMove}
+    ontouchend={handleTouchEnd}
+    ontouchcancel={handleTouchEnd}
     tabindex="0"
     role="region"
     aria-label={m.studio_timeline_waveform()}

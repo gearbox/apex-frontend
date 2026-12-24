@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import type { TimelineSummary } from '$lib/queries/studioTimelines';
 import TimelineVersions from './TimelineVersions.svelte';
 import * as m from '$paraglide/messages';
@@ -20,6 +20,39 @@ function makeSummary(number: number, overrides: Partial<TimelineSummary> = {}): 
 }
 
 describe('TimelineVersions', () => {
+  it('export closes the mobile sheet', async () => {
+    const onexport = vi.fn();
+    render(TimelineVersions, {
+      props: {
+        mode: 'mobile',
+        timelines: [makeSummary(1)],
+        shownId: 'timeline-1',
+        onshow: vi.fn(),
+        onsetcurrent: vi.fn(),
+        ondelete: vi.fn(async () => true),
+        onexport,
+      },
+    });
+
+    await fireEvent.click(
+      screen.getByRole('button', { name: m.studio_timeline_versions({ count: '1' }) }),
+    );
+    expect(
+      screen.getByRole('dialog', { name: m.studio_timeline_versions({ count: '1' }) }),
+    ).toBeTruthy();
+    await fireEvent.click(
+      screen.getByRole('button', { name: m.studio_timeline_actions({ number: '1' }) }),
+    );
+    await fireEvent.click(screen.getByRole('menuitem', { name: m.studio_timeline_export_lrc() }));
+
+    expect(onexport).toHaveBeenCalledWith(expect.objectContaining({ id: 'timeline-1' }), 'lrc');
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: m.studio_timeline_versions({ count: '1' }) }),
+      ).toBeNull(),
+    );
+  });
+
   it('disables deletion for current and parent versions, then confirms a leaf delete', async () => {
     const timelines = [
       makeSummary(1),

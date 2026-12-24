@@ -14,6 +14,7 @@
     disabled = false,
     setCurrentPending = false,
     deletePending = false,
+    exportPending = false,
     onshow,
     onsetcurrent,
     ondelete,
@@ -25,6 +26,7 @@
     disabled?: boolean;
     setCurrentPending?: boolean;
     deletePending?: boolean;
+    exportPending?: boolean;
     onshow: (timeline: TimelineSummary) => void;
     onsetcurrent: (timelineId: string | null) => Promise<void>;
     ondelete: (timelineId: string) => Promise<boolean>;
@@ -35,6 +37,11 @@
   let deleteTarget = $state<TimelineSummary | null>(null);
   let deleting = $state(false);
   const newestFirst = $derived([...timelines].sort((a, b) => b.version_number - a.version_number));
+
+  function exportTimeline(timeline: TimelineSummary, format: TimelineFormat) {
+    sheetOpen = false;
+    onexport(timeline, format);
+  }
 
   function menuItems(timeline: TimelineSummary) {
     const hasChildren = timelines.some((candidate) => candidate.parent_id === timeline.id);
@@ -57,8 +64,18 @@
               pending: setCurrentPending,
             },
           ]),
-      { label: m.studio_timeline_export_lrc(), onclick: () => onexport(timeline, 'lrc'), disabled },
-      { label: m.studio_timeline_export_srt(), onclick: () => onexport(timeline, 'srt'), disabled },
+      {
+        label: m.studio_timeline_export_lrc(),
+        onclick: () => exportTimeline(timeline, 'lrc'),
+        disabled: disabled || exportPending,
+        pending: exportPending,
+      },
+      {
+        label: m.studio_timeline_export_srt(),
+        onclick: () => exportTimeline(timeline, 'srt'),
+        disabled: disabled || exportPending,
+        pending: exportPending,
+      },
       {
         label: m.common_delete(),
         variant: 'danger' as const,

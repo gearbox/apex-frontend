@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import { QueryClient } from '@tanstack/svelte-query';
 import { http, HttpResponse } from 'msw';
@@ -23,6 +23,11 @@ import * as m from '$paraglide/messages';
 const state = vi.hoisted(() => ({
   setPage: undefined as ((value: { url: URL }) => void) | undefined,
 }));
+const browserPropertyNames = ['userAgent', 'canShare', 'share'] as const;
+const originalBrowserProperties = new Map(
+  browserPropertyNames.map((name) => [name, Object.getOwnPropertyDescriptor(navigator, name)]),
+);
+const originalMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
 vi.mock('$app/stores', async () => {
   const { writable } = await import('svelte/store');
   const page = writable({
@@ -180,6 +185,14 @@ function mount(query = '') {
   };
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 beforeEach(() => {
   clearToasts();
   vi.stubGlobal(
@@ -205,7 +218,45 @@ afterEach(() => {
   server.resetHandlers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  for (const name of browserPropertyNames) {
+    const descriptor = originalBrowserProperties.get(name);
+    if (descriptor) Object.defineProperty(navigator, name, descriptor);
+    else Reflect.deleteProperty(navigator, name);
+  }
+  if (originalMatchMedia) Object.defineProperty(window, 'matchMedia', originalMatchMedia);
+  else Reflect.deleteProperty(window, 'matchMedia');
 });
+
+function stubIOSFileSharing() {
+  let shareCount = 0;
+  const filenames: string[] = [];
+  const share = vi.fn(async (data: ShareData) => {
+    shareCount += 1;
+    const file = data.files?.[0];
+    if (file) filenames.push(file.name);
+    if (shareCount === 1) throw new DOMException('Activation expired', 'NotAllowedError');
+  });
+  Object.defineProperty(navigator, 'userAgent', {
+    configurable: true,
+    value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15',
+  });
+  Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
+  Object.defineProperty(navigator, 'share', { configurable: true, value: share });
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    value: (media: string) => ({
+      matches: media === '(pointer: coarse)',
+      media,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(() => false),
+    }),
+  });
+  return { share, filenames };
+}
 
 describe('TimelinePage', () => {
   it('falls back from an unknown version to the default aligner draft', async () => {
@@ -252,6 +303,114 @@ describe('TimelinePage', () => {
     const dialog = screen.getByRole('dialog');
     await fireEvent.keyDown(dialog, { key: 'ArrowRight' });
     expect(screen.getByText('0:05.00 / 3:00.00')).toBeTruthy();
+  });
+
+  it('offers a fresh tap when sharing needs one', async () => {
+    const { share, filenames } = stubIOSFileSharing();
+    let exportRequests = 0;
+    server.use(
+      http.get(`${BASE}/v1/studio/timelines/:timeline_id/exports/:format`, () => {
+        exportRequests += 1;
+        return HttpResponse.json({
+          timeline_id: 'timeline-suno',
+          format: 'lrc',
+          text: '[00:01.00]First line\n',
+          warnings: [{ code: 'untimed_lines', count: 1 }],
+        });
+      }),
+    );
+    mount();
+    await screen.findByText(m.studio_timeline_suno_draft_help());
+
+    await fireEvent.click(
+      screen.getByRole('button', { name: m.studio_timeline_actions({ number: '2' }) }),
+    );
+    await fireEvent.click(screen.getByRole('menuitem', { name: m.studio_timeline_export_lrc() }));
+
+    const dialog = await screen.findByRole('dialog', { name: m.studio_timeline_export_ready() });
+    expect(dialog.textContent).toContain(
+      m.studio_timeline_export_ready_help({ filename: 'First track - v3 - t2.lrc' }),
+    );
+    expect(exportRequests).toBe(1);
+    await fireEvent.click(within(dialog).getByRole('button', { name: m.common_save() }));
+
+    await waitFor(() => {
+      expect(share).toHaveBeenCalledTimes(2);
+      expect(exportRequests).toBe(1);
+      expect(get(toasts).some((toast) => toast.message === m.studio_timeline_export_saved())).toBe(
+        true,
+      );
+      expect(
+        get(toasts).some(
+          (toast) => toast.message === m.studio_timeline_untimed_lines({ count: '1' }),
+        ),
+      ).toBe(true);
+    });
+    expect(filenames).toEqual(['First track - v3 - t2.lrc', 'First track - v3 - t2.lrc']);
+  });
+
+  it('shows and clears the preparing toast, including on unmount', async () => {
+    const firstGate = deferred<void>();
+    const firstStarted = deferred<void>();
+    const secondGate = deferred<void>();
+    const secondStarted = deferred<void>();
+    let exportRequests = 0;
+    server.use(
+      http.get(`${BASE}/v1/studio/timelines/:timeline_id/exports/:format`, async () => {
+        exportRequests += 1;
+        if (exportRequests === 1) {
+          firstStarted.resolve();
+          await firstGate.promise;
+        } else {
+          secondStarted.resolve();
+          await secondGate.promise;
+        }
+        return HttpResponse.json({
+          timeline_id: 'timeline-suno',
+          format: 'lrc',
+          text: '[00:01.00]First line\n',
+          warnings: [],
+        });
+      }),
+    );
+    const mounted = mount();
+    await screen.findByText(m.studio_timeline_suno_draft_help());
+
+    const startExport = async () => {
+      await fireEvent.click(
+        screen.getByRole('button', { name: m.studio_timeline_actions({ number: '2' }) }),
+      );
+      await fireEvent.click(screen.getByRole('menuitem', { name: m.studio_timeline_export_lrc() }));
+    };
+    await startExport();
+    await firstStarted.promise;
+    await waitFor(() =>
+      expect(
+        get(toasts).some((toast) => toast.message === m.studio_timeline_export_preparing()),
+      ).toBe(true),
+    );
+    firstGate.resolve();
+    await waitFor(() =>
+      expect(
+        get(toasts).some((toast) => toast.message === m.studio_timeline_export_preparing()),
+      ).toBe(false),
+    );
+
+    await startExport();
+    await secondStarted.promise;
+    await waitFor(() =>
+      expect(
+        get(toasts).some((toast) => toast.message === m.studio_timeline_export_preparing()),
+      ).toBe(true),
+    );
+    mounted.unmount();
+    await waitFor(() =>
+      expect(
+        get(toasts).some((toast) => toast.message === m.studio_timeline_export_preparing()),
+      ).toBe(false),
+    );
+    secondGate.resolve();
+    expect(exportRequests).toBe(2);
   });
 
   it('shows a deleted audio state with a link back to the track', async () => {

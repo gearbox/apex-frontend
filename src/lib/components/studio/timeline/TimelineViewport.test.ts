@@ -367,6 +367,93 @@ describe('TimelineViewport', () => {
     expect(scroller.scrollLeft).toBe(userScroll);
   });
 
+  it('vertical wheel and swipe keep Follow', async () => {
+    server.use(
+      http.get(`${BASE}/v1/library/assets/:asset_ref/peaks`, () =>
+        HttpResponse.json({ version: 1, buckets: 1024, level: 'overview', peaks: [] }),
+      ),
+    );
+    const checkVerticalInput = async (input: (target: HTMLDivElement) => void | Promise<void>) => {
+      const mounted = mount(4);
+      const target = document.querySelector('.timeline-scroll');
+      if (!(target instanceof HTMLDivElement))
+        throw new Error('Timeline scroller was not rendered.');
+      await mounted.setCurrentMs(60_000);
+      const before = target.scrollLeft;
+      await input(target);
+      await mounted.setCurrentMs(120_000);
+      expect(target.scrollLeft).toBeGreaterThan(before);
+      cleanup();
+    };
+    await checkVerticalInput((target) => {
+      fireEvent.wheel(target, { deltaY: 120, deltaX: 0 });
+    });
+    await checkVerticalInput(async (target) => {
+      await fireEvent.touchStart(target, {
+        touches: [{ identifier: 1, target, clientX: 100, clientY: 100 }],
+      });
+      await fireEvent.touchMove(target, {
+        touches: [{ identifier: 1, target, clientX: 105, clientY: 160 }],
+      });
+      await fireEvent.touchEnd(target, { touches: [], changedTouches: [] });
+    });
+  });
+
+  it('horizontal wheel, Shift+wheel and horizontal swipe turn Follow off', async () => {
+    server.use(
+      http.get(`${BASE}/v1/library/assets/:asset_ref/peaks`, () =>
+        HttpResponse.json({ version: 1, buckets: 1024, level: 'overview', peaks: [] }),
+      ),
+    );
+    const checkHorizontalInput = async (
+      input: (target: HTMLDivElement) => void | Promise<void>,
+    ) => {
+      const mounted = mount(4);
+      const target = document.querySelector('.timeline-scroll');
+      if (!(target instanceof HTMLDivElement))
+        throw new Error('Timeline scroller was not rendered.');
+      await mounted.setCurrentMs(60_000);
+      const before = target.scrollLeft;
+      await input(target);
+      await mounted.setCurrentMs(120_000);
+      expect(target.scrollLeft).toBe(before);
+      cleanup();
+    };
+
+    await checkHorizontalInput((target) => {
+      fireEvent.wheel(target, { deltaX: 120, deltaY: 0 });
+    });
+    await checkHorizontalInput((target) => {
+      fireEvent.wheel(target, { shiftKey: true, deltaX: 0, deltaY: 120 });
+    });
+    await checkHorizontalInput(async (target) => {
+      await fireEvent.touchStart(target, {
+        touches: [{ identifier: 1, target, clientX: 100, clientY: 100 }],
+      });
+      await fireEvent.touchMove(target, {
+        touches: [{ identifier: 1, target, clientX: 160, clientY: 105 }],
+      });
+      await fireEvent.touchEnd(target, { touches: [], changedTouches: [] });
+    });
+  });
+
+  it('zooming with Ctrl+wheel keeps Follow', async () => {
+    server.use(
+      http.get(`${BASE}/v1/library/assets/:asset_ref/peaks`, () =>
+        HttpResponse.json({ version: 1, buckets: 1024, level: 'overview', peaks: [] }),
+      ),
+    );
+    const mounted = mount(4);
+    const scroller = document.querySelector('.timeline-scroll');
+    if (!(scroller instanceof HTMLDivElement))
+      throw new Error('Timeline scroller was not rendered.');
+
+    await fireEvent.wheel(scroller, { ctrlKey: true, deltaY: -120, deltaX: 0 });
+    await mounted.setCurrentMs(60_000);
+
+    expect(scroller.scrollLeft).toBeGreaterThan(0);
+  });
+
   it('seeking by click keeps Follow', async () => {
     server.use(
       http.get(`${BASE}/v1/library/assets/:asset_ref/peaks`, () =>
