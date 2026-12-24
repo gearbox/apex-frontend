@@ -129,7 +129,7 @@ describe('TrackAudioPanel', () => {
     const { client } = renderPanel([imported], { suno: true });
     const review = await screen.findByRole('link', { name: m.studio_timeline_review_timing() });
     expect(review.getAttribute('href')).toBe(
-      '/app/studio/project-a/tracks/track-a/audio/audio-suno/timeline',
+      '/projects/project-a/tracks/track-a/audio/audio-suno/timeline',
     );
     const link = screen.getByRole('link', { name: /Open in Suno/ });
     expect(link.getAttribute('href')).toBe('https://suno.com/song/song%2Fa');

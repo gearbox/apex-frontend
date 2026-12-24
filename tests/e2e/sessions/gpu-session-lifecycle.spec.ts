@@ -10,7 +10,7 @@ import {
  * Phase 3 workstream 1 — cross-surface lifecycle integration.
  *
  * These specs drive one coherent backend narrative (see `GpuSessionScenario`) across both
- * /app/create and /app/sessions, proving the frontend stays coherent through the full lifecycle
+ * /create and /sessions, proving the frontend stays coherent through the full lifecycle
  * rather than only in per-operation isolation. They complement, and do not replace, the existing
  * focused specs in sessions.spec.ts and card-state-machine.spec.ts.
  *
@@ -38,7 +38,7 @@ test.describe('GPU session cross-surface lifecycle', () => {
     await scenario.install(page);
 
     await test.step('A. Initial state — available provider, runtime none, no session', async () => {
-      await page.goto('/app/create?prompt=lifecycle+test');
+      await page.goto('/create?prompt=lifecycle+test');
       await expect(page.getByRole('button', { name: /Aisha$/ })).toBeVisible({
         timeout: 5000,
       });
@@ -47,7 +47,7 @@ test.describe('GPU session cross-surface lifecycle', () => {
       await expect(page.getByRole('button', { name: 'Start session' })).toBeVisible();
       await expect(page.getByRole('button', { name: /Generate/i }).first()).toBeDisabled();
 
-      await page.goto('/app/sessions');
+      await page.goto('/sessions');
       await expect(page.getByText('No active sessions. Start one below.')).toBeVisible({
         timeout: 5000,
       });
@@ -63,7 +63,7 @@ test.describe('GPU session cross-surface lifecycle', () => {
       await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 12_000 });
 
       // Create reflects the same server-provided runtime: Generate becomes enabled there too.
-      await page.goto('/app/create?prompt=lifecycle+test');
+      await page.goto('/create?prompt=lifecycle+test');
       await page.getByRole('button', { name: /Aisha$/ }).click();
       await expect(page.getByText('Session active')).toBeVisible({ timeout: 8000 });
       await expect(page.getByRole('button', { name: /Generate/i }).first()).toBeEnabled();
@@ -83,7 +83,7 @@ test.describe('GPU session cross-surface lifecycle', () => {
       scenario.freezeSessionDetail();
       const restartOp = scenario.beginCohortRestart(['aisha-image', 'aisha-image-lite']);
 
-      await page.goto('/app/create?prompt=lifecycle+test');
+      await page.goto('/create?prompt=lifecycle+test');
       await page.getByRole('button', { name: /Aisha$/ }).click();
       await expect(page.getByText('Restarting')).toBeVisible({ timeout: 8000 });
       await expect(page.getByRole('button', { name: /Generate/i }).first()).toBeDisabled();
@@ -94,7 +94,7 @@ test.describe('GPU session cross-surface lifecycle', () => {
       await expect(page.getByText('Session active')).toBeVisible({ timeout: 12_000 });
       await expect(page.getByRole('button', { name: /Generate/i }).first()).toBeEnabled();
 
-      await page.goto('/app/sessions');
+      await page.goto('/sessions');
       await expect(page.getByRole('button', { name: 'Remove Aisha Lite' })).toBeVisible({
         timeout: 8000,
       });
@@ -106,7 +106,7 @@ test.describe('GPU session cross-surface lifecycle', () => {
       await expect(page.getByText('Paused')).toBeVisible({ timeout: 5000 });
       await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
 
-      await page.goto('/app/create?prompt=lifecycle+test');
+      await page.goto('/create?prompt=lifecycle+test');
       await page.getByRole('button', { name: /Aisha$/ }).click();
       await expect(page.getByText('Session is paused. Manage it in Sessions.')).toBeVisible({
         timeout: 8000,
@@ -118,7 +118,7 @@ test.describe('GPU session cross-surface lifecycle', () => {
       await expect(page.getByText('Session active')).toBeVisible({ timeout: 8000 });
       await expect(page.getByRole('button', { name: /Generate/i }).first()).toBeEnabled();
 
-      await page.goto('/app/sessions');
+      await page.goto('/sessions');
       await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible({ timeout: 8000 });
     });
 
@@ -145,7 +145,7 @@ test.describe('GPU session cross-surface lifecycle', () => {
       // Create, switched to the model being removed, still reads the stale (frozen) provider
       // runtime. Two independent, unversioned snapshots may disagree transiently — rendering
       // must not block on them agreeing, nor synthesize a third state from the disagreement.
-      await page.goto('/app/create?prompt=lifecycle+test');
+      await page.goto('/create?prompt=lifecycle+test');
       await page.getByRole('button', { name: 'Aisha Lite' }).click();
       await expect(page.getByText('Session active')).toBeVisible({ timeout: 5000 });
       await expect(page.getByRole('button', { name: /Generate/i }).first()).toBeEnabled();
@@ -157,7 +157,7 @@ test.describe('GPU session cross-surface lifecycle', () => {
       // a synthetic "failed"/"removed" runtime state.
       await expect(page.getByText('Needs GPU session')).toBeVisible({ timeout: 12_000 });
 
-      await page.goto('/app/sessions');
+      await page.goto('/sessions');
       await expect(page.getByRole('button', { name: 'Remove Aisha Lite' })).toHaveCount(0, {
         timeout: 8000,
       });
@@ -183,7 +183,7 @@ test.describe('GPU session cross-surface lifecycle', () => {
         timeout: 15_000,
       });
 
-      await page.goto('/app/create?prompt=lifecycle+test');
+      await page.goto('/create?prompt=lifecycle+test');
       await page.getByRole('button', { name: /Aisha$/ }).click();
       await expect(page.getByText('Needs GPU session')).toBeVisible({ timeout: 8000 });
       await expect(page.getByRole('button', { name: /Generate/i }).first()).toBeDisabled();
@@ -218,12 +218,12 @@ test.describe('GPU session failure and recovery', () => {
 
     // Create must not invent a `failed` runtime state — the model reports `none`, exactly like
     // "never provisioned", and becomes attachable again.
-    await page.goto('/app/create?prompt=lifecycle+test');
+    await page.goto('/create?prompt=lifecycle+test');
     await page.getByRole('button', { name: 'Aisha Lite' }).click();
     await expect(page.getByText('Needs GPU session')).toBeVisible({ timeout: 8000 });
     await expect(page.getByText('Session unreachable')).not.toBeVisible();
 
-    await page.goto('/app/sessions');
+    await page.goto('/sessions');
     await page.getByRole('button', { name: 'Add model' }).click();
     await expect(page.getByRole('dialog').getByText('Aisha Lite')).toBeVisible({ timeout: 5000 });
   });
@@ -238,7 +238,7 @@ test.describe('GPU session failure and recovery', () => {
       'aisha-image',
     );
 
-    await page.goto('/app/create?prompt=lifecycle+test');
+    await page.goto('/create?prompt=lifecycle+test');
     await page.getByRole('button', { name: /Aisha$/ }).click();
     await expect(page.getByText('Session active')).toBeVisible({ timeout: 8000 });
 
@@ -248,7 +248,7 @@ test.describe('GPU session failure and recovery', () => {
     await expect(page.getByRole('button', { name: /Generate/i }).first()).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Stop session' })).toBeVisible();
 
-    await page.goto('/app/sessions');
+    await page.goto('/sessions');
     await expect(page.getByText('Stale')).toBeVisible({ timeout: 8000 });
     await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Remove' })).toHaveCount(0);

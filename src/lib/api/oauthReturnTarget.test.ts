@@ -10,8 +10,8 @@ describe('OAuth return target storage', () => {
   });
 
   it('T1-a: round-trips a safe path, rejects tampered storage, and removes a null target', () => {
-    oauthReturnTarget.save('/app/library?tab=all');
-    expect(oauthReturnTarget.load()).toBe('/app/library?tab=all');
+    oauthReturnTarget.save('/library?tab=all');
+    expect(oauthReturnTarget.load()).toBe('/library?tab=all');
 
     sessionStorage.setItem(STORAGE_KEY, '//evil.example');
     expect(oauthReturnTarget.load()).toBeNull();

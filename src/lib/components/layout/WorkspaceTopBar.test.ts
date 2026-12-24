@@ -6,7 +6,7 @@ afterEach(cleanup);
 
 it('pads for the top and side safe areas', () => {
   const { container } = render(WorkspaceTopBar, {
-    props: { title: 'Release', backHref: '/app/studio', backLabel: 'Back to Studio' },
+    props: { title: 'Release', backHref: '/projects', backLabel: 'Back to Studio' },
   });
   const header = container.querySelector('header');
   expect(header?.getAttribute('style')).toContain('var(--safe-area-top)');

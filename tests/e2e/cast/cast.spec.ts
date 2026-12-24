@@ -297,7 +297,7 @@ test('cast member lifecycle: create, add and manage references, then delete @cro
 }) => {
   const api = await installCastApi(page);
 
-  await page.goto('/app/cast');
+  await page.goto('/cast');
   await expect(page.getByRole('heading', { name: 'Cast', level: 1 })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Artists and cast' })).toBeVisible();
   await expectNoSeriousAxeViolations(page);
@@ -305,14 +305,14 @@ test('cast member lifecycle: create, add and manage references, then delete @cro
   await page.getByLabel('Name').fill('Iris Vale');
   await page.getByLabel('Appearance').fill('silver bob, green eyes');
   await page.getByRole('button', { name: 'New cast member' }).click();
-  await expect(page).toHaveURL(/\/app\/cast\/00000000-0000-4000-8000-000000000091$/u);
+  await expect(page).toHaveURL(/\/cast\/00000000-0000-4000-8000-000000000091$/u);
   await expect(page.getByRole('heading', { name: 'Iris Vale', level: 1 })).toBeVisible();
   await expectNoSeriousAxeViolations(page);
 
-  await page.goto('/app/cast');
+  await page.goto('/cast');
   await expect(page.getByRole('link', { name: 'Iris Vale' })).toBeVisible();
   await expectNoSeriousAxeViolations(page);
-  await page.goto('/app/cast/00000000-0000-4000-8000-000000000091');
+  await page.goto('/cast/00000000-0000-4000-8000-000000000091');
   await expect(page.getByRole('heading', { name: 'Iris Vale', level: 1 })).toBeVisible();
 
   await page.getByRole('button', { name: 'Add reference' }).click();
@@ -365,7 +365,7 @@ test('cast member lifecycle: create, add and manage references, then delete @cro
   await page.getByRole('button', { name: 'Delete cast member' }).click();
   const deleteDialog = page.getByRole('dialog', { name: 'Delete cast member?' });
   await deleteDialog.getByRole('button', { name: 'Delete' }).click();
-  await expect(page).toHaveURL(/\/app\/cast$/u);
+  await expect(page).toHaveURL(/\/cast$/u);
   await expect(page.getByRole('heading', { name: 'Cast', level: 1 })).toBeVisible();
   expect(api.members).toHaveLength(0);
 });
@@ -375,10 +375,10 @@ test('device label retry reuses the single upload @cross-browser', async ({
 }) => {
   const api = await installCastApi(page, { duplicateLabelOnce: 'Face' });
 
-  await page.goto('/app/cast/new');
+  await page.goto('/cast/new');
   await page.getByLabel('Name').fill('Iris Vale');
   await page.getByRole('button', { name: 'New cast member' }).click();
-  await expect(page).toHaveURL(/\/app\/cast\/00000000-0000-4000-8000-000000000091$/u);
+  await expect(page).toHaveURL(/\/cast\/00000000-0000-4000-8000-000000000091$/u);
   await page.getByRole('button', { name: 'Add reference' }).click();
   const sheet = page.getByRole('dialog', { name: 'Add reference' });
   await sheet.getByRole('button', { name: 'Device' }).click();
@@ -420,7 +420,7 @@ test('cast looks keep reference sets and expose empty looks @cross-browser', asy
   });
   api.members.push(member);
 
-  await page.goto(`/app/cast/${member.id}`);
+  await page.goto(`/cast/${member.id}`);
   await expect(page.getByRole('heading', { name: 'Iris Vale', level: 1 })).toBeVisible();
   await expectNoSeriousAxeViolations(page);
   await page.getByRole('button', { name: 'New look' }).click();
@@ -474,15 +474,15 @@ test('creating an artist performer links the member and prevents its deletion @c
   });
   const api = await installCastApi(page, { artists: [artist] });
 
-  await page.goto(`/app/artists/${artist.id}/profile`);
+  await page.goto(`/artists/${artist.id}/profile`);
   await expect(page.getByRole('heading', { name: 'Performer' })).toBeVisible();
   await page.getByRole('link', { name: 'Create one for this artist' }).click();
-  await expect(page).toHaveURL(new RegExp(`/app/cast/new\\?performer_for=${artist.id}$`, 'u'));
+  await expect(page).toHaveURL(new RegExp(`/cast/new\\?performer_for=${artist.id}$`, 'u'));
   await expect(page.getByRole('heading', { name: 'Performer for Lena Park' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Lena Park');
   await page.getByRole('button', { name: 'New cast member' }).click();
 
-  await expect(page).toHaveURL(/\/app\/cast\/00000000-0000-4000-8000-000000000091$/u);
+  await expect(page).toHaveURL(/\/cast\/00000000-0000-4000-8000-000000000091$/u);
   await expect(page.getByRole('heading', { name: 'Lena Park', level: 1 })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Lena Park' })).toBeVisible();
   expect(api.artists[0]?.performer_cast_member_id).toBe(api.members[0]?.id);
@@ -493,6 +493,6 @@ test('creating an artist performer links the member and prevents its deletion @c
   await expect(deleteDialog.getByRole('alert')).toContainText('performs these artists');
   await expect(deleteDialog.getByRole('link', { name: 'Lena Park' })).toHaveAttribute(
     'href',
-    `/app/artists/${artist.id}/profile`,
+    `/artists/${artist.id}/profile`,
   );
 });

@@ -32,11 +32,11 @@ test('@cross-browser connected services handles a return and confirms disconnect
       )(route);
     }
   });
-  await page.goto('/app/studio/integrations#suno_error=binding_mismatch');
+  await page.goto('/integrations#suno_error=binding_mismatch');
   await expect(
     page.getByText('Finish connecting in the same browser you started in.'),
   ).toBeVisible();
-  await expect(page).toHaveURL(/\/app\/studio\/integrations$/);
+  await expect(page).toHaveURL(/\/integrations$/);
   await expect(page.getByText('Your Suno connection stopped working. Reconnect.')).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.getByRole('button', { name: 'Disconnect' }).click();
@@ -52,7 +52,7 @@ test('@cross-browser feature off hides Connected services on Studio home', async
     '**/v1/integrations/suno',
     jsonRoute({ error: 'not_found', message: 'Not found', status_code: 404 }, 404),
   );
-  await page.goto('/app/studio');
+  await page.goto('/projects');
   await expect(page.getByRole('heading', { name: 'Studio' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Connected services' })).toHaveCount(0);
 });
@@ -164,7 +164,7 @@ test('@cross-browser imports a song after credit confirmation and processing ret
       201,
     )(route);
   });
-  await page.goto('/app/studio/new');
+  await page.goto('/projects/new');
   await page.getByLabel('Project name').fill('Suno release');
   await page.getByRole('button', { name: 'Create project' }).click();
   const input = page.locator('#new-track-desktop, #new-track-mobile').filter({ visible: true });
@@ -307,7 +307,7 @@ test('@cross-browser connects from the sheet and reopens the Suno tab', async ({
   );
   await page.route('**/v1/integrations/suno/authorize', async (route) => {
     const body = route.request().postDataJSON() as { return_to: string };
-    expect(body).toEqual({ return_to: '/app/studio/p1/tracks/t1?suno=add' });
+    expect(body).toEqual({ return_to: '/projects/p1/tracks/t1?suno=add' });
     connected = true;
     await jsonRoute({
       authorization_url: `${new URL(page.url()).origin}${body.return_to}#suno=connected`,
@@ -318,7 +318,7 @@ test('@cross-browser connects from the sheet and reopens the Suno tab', async ({
     '**/v1/studio/tracks/t1/audio**',
     jsonRoute({ items: [], limit: 30, has_more: false, next_cursor: null }),
   );
-  await page.goto('/app/studio/new');
+  await page.goto('/projects/new');
   await page.getByLabel('Project name').fill('Connect release');
   await page.getByRole('button', { name: 'Create project' }).click();
   const input = page.locator('#new-track-desktop, #new-track-mobile').filter({ visible: true });
@@ -337,5 +337,5 @@ test('@cross-browser connects from the sheet and reopens the Suno tab', async ({
     'aria-selected',
     'true',
   );
-  await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1$/);
+  await expect(page).toHaveURL(/\/projects\/p1\/tracks\/t1$/);
 });

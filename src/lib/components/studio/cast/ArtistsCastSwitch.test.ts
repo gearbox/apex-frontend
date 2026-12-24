@@ -8,7 +8,7 @@ const store = vi.hoisted(() => ({
 }));
 vi.mock('$app/stores', async () => {
   const { writable: createWritable } = await import('svelte/store');
-  store.page = createWritable({ url: new URL('http://localhost/app/cast') }) as never;
+  store.page = createWritable({ url: new URL('http://localhost/cast') }) as never;
   return { page: store.page };
 });
 

@@ -3,7 +3,7 @@ import type { ProductProfile } from '$lib/product/profiles';
 
 const divergentProfile: ProductProfile = {
   id: 'synthara',
-  home: { route: '/app/library' },
+  home: { route: '/library' },
   defaultTheme: 'frost',
   navigation: {
     desktopMain: ['billing', 'create'],

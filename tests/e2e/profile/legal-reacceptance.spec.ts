@@ -101,7 +101,7 @@ test.describe('Legal re-acceptance blocker', () => {
       await mockLegal(page);
       await page.route('**/v1/users/me/stats', jsonRoute({}));
 
-      await page.goto('/app/profile');
+      await page.goto('/profile');
       await page.getByRole('button', { name: 'Review updated documents' }).click();
 
       const blocker = page.getByRole('dialog', { name: 'Review updated legal documents' });
@@ -155,7 +155,7 @@ test.describe('Legal re-acceptance blocker', () => {
         });
       });
 
-      await page.goto('/app/profile');
+      await page.goto('/profile');
       await page.getByRole('button', { name: 'Review updated documents' }).click();
 
       const blocker = page.getByRole('dialog', { name: 'Review updated legal documents' });
@@ -186,7 +186,7 @@ test.describe('Legal re-acceptance blocker', () => {
       await blocker.getByRole('button', { name: 'Accept and continue' }).click();
 
       await expect(blocker).toHaveCount(0);
-      await expect(page).toHaveURL(/\/app\/profile$/);
+      await expect(page).toHaveURL(/\/profile$/);
       expect(popupRefreshRequests).toBe(0);
     },
   );

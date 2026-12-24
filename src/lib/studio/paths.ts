@@ -37,17 +37,16 @@ export function workspaceBack(
   trackId?: string | null,
 ): string {
   if (
-    routeId === '/(app)/(workspace)/app/studio/[projectId]/tracks/[trackId]/import' ||
-    routeId === '/(app)/(workspace)/app/studio/[projectId]/tracks/[trackId]/history' ||
-    routeId === '/(app)/(workspace)/app/studio/[projectId]/tracks/[trackId]/edit' ||
-    routeId ===
-      '/(app)/(workspace)/app/studio/[projectId]/tracks/[trackId]/audio/[audioId]/timeline'
+    routeId === '/(app)/(workspace)/projects/[projectId]/tracks/[trackId]/import' ||
+    routeId === '/(app)/(workspace)/projects/[projectId]/tracks/[trackId]/history' ||
+    routeId === '/(app)/(workspace)/projects/[projectId]/tracks/[trackId]/edit' ||
+    routeId === '/(app)/(workspace)/projects/[projectId]/tracks/[trackId]/audio/[audioId]/timeline'
   ) {
     return trackId ? studioTrack(projectId, trackId) : studioProject(projectId);
   }
   if (
-    routeId === '/(app)/(workspace)/app/studio/[projectId]/settings' ||
-    routeId === '/(app)/(workspace)/app/studio/[projectId]/tracks/[trackId]'
+    routeId === '/(app)/(workspace)/projects/[projectId]/settings' ||
+    routeId === '/(app)/(workspace)/projects/[projectId]/tracks/[trackId]'
   ) {
     return studioProject(projectId);
   }

@@ -4,7 +4,7 @@ Scope: `src/lib/queries/studioTimelines.ts`, `src/lib/studio/timeline/`, `src/li
 
 ## Route and version choice
 
-The workspace page is `/app/studio/{projectId}/tracks/{trackId}/audio/{audioId}/timeline`. `studioTrackTimeline` builds this route and can add `?version=<timelineId>`. The route body is keyed by `trackId:audioId`; switching the query parameter changes the shown immutable version without resetting playback. The default is the current timeline, then the newest aligner draft, then the newest version. An unknown requested version falls back to that default and reports the fallback.
+The workspace page is `/projects/{projectId}/tracks/{trackId}/audio/{audioId}/timeline`. `studioTrackTimeline` builds this route and can add `?version=<timelineId>`. The route body is keyed by `trackId:audioId`; switching the query parameter changes the shown immutable version without resetting playback. The default is the current timeline, then the newest aligner draft, then the newest version. An unknown requested version falls back to that default and reports the fallback.
 
 The audio panel links a timing draft to Review timing and offers Timeline in the version menu whenever `timeline_count > 0`. A current audio timeline shows Timed or Partly timed from `timeline_complete`.
 

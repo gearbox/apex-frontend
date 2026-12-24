@@ -173,7 +173,7 @@ test('@cross-browser Allow generating reopens the Generate tab after the OAuth r
   );
   await expect(sheet.getByText('Song credits left: 12')).toBeVisible();
   expect(authorizeBody).toEqual({
-    return_to: '/app/studio/p1/tracks/t1?suno=generate',
+    return_to: '/projects/p1/tracks/t1?suno=generate',
     generate: true,
   });
 });

@@ -2,7 +2,7 @@ import { test, expect } from '../fixtures/auth.fixture';
 import { stubStudio } from './studio-fixture';
 
 async function createTrack(page: import('@playwright/test').Page) {
-  await page.goto('/app/studio/new');
+  await page.goto('/projects/new');
   await page.getByLabel('Project name').fill('History project');
   await page.getByRole('button', { name: 'Create project' }).click();
   const input = page.getByPlaceholder('New track').filter({ visible: true });
@@ -13,14 +13,14 @@ async function createTrack(page: import('@playwright/test').Page) {
 
 async function importSong(page: import('@playwright/test').Page, style: string, lyric: string) {
   await page.getByRole('link', { name: 'Paste from Suno' }).first().click();
-  await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1\/import$/);
+  await expect(page).toHaveURL(/\/projects\/p1\/tracks\/t1\/import$/);
   await expect(page.getByRole('heading', { name: 'Paste from Suno' })).toBeVisible();
   await page.getByLabel('Style of Music').fill(style);
   await page.getByLabel('Lyrics').fill(`[Verse]\n${lyric}`);
   await page.getByRole('button', { name: 'Preview' }).click();
   await expect(page.getByText('Plan: new version')).toBeVisible();
   await page.getByRole('button', { name: 'Import', exact: true }).click();
-  await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1$/);
+  await expect(page).toHaveURL(/\/projects\/p1\/tracks\/t1$/);
 }
 
 test('making an incompatible plan current asks before detaching its lyrics', async ({

@@ -17,15 +17,15 @@ test(
   async ({ authenticatedPage: page }) => {
     test.setTimeout(180_000);
     const { advanceRun } = await stubStudio(page, true, true);
-    await page.goto('/app/studio/new');
+    await page.goto('/projects/new');
     await page.getByLabel('Project name').fill('Planner run');
     await page.getByRole('button', { name: 'Create project' }).click();
-    await expect(page).toHaveURL(/\/app\/studio\/p1$/);
+    await expect(page).toHaveURL(/\/projects\/p1$/);
     const newTrack = page.getByPlaceholder('New track').filter({ visible: true });
     await newTrack.fill('Song');
     await newTrack.press('Enter');
     await page.getByRole('link', { name: /Song/ }).filter({ visible: true }).click();
-    await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1$/);
+    await expect(page).toHaveURL(/\/projects\/p1\/tracks\/t1$/);
 
     await expect(page.getByRole('button', { name: 'AI' })).toBeVisible();
     await page.getByRole('button', { name: 'AI' }).click();
@@ -144,15 +144,15 @@ test(
   { tag: '@cross-browser' },
   async ({ authenticatedPage: page }) => {
     const { advanceRun } = await stubStudio(page, true, true);
-    await page.goto('/app/studio/new');
+    await page.goto('/projects/new');
     await page.getByLabel('Project name').fill('Planner away');
     await page.getByRole('button', { name: 'Create project' }).click();
-    await expect(page).toHaveURL(/\/app\/studio\/p1$/);
+    await expect(page).toHaveURL(/\/projects\/p1$/);
     const newTrack = page.getByPlaceholder('New track').filter({ visible: true });
     await newTrack.fill('Song');
     await newTrack.press('Enter');
     await page.getByRole('link', { name: /Song/ }).filter({ visible: true }).click();
-    await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1$/);
+    await expect(page).toHaveURL(/\/projects\/p1\/tracks\/t1$/);
 
     await page.getByRole('button', { name: 'AI' }).click();
     await page.getByLabel('Brief').fill('A song that finishes while nobody is watching');
@@ -170,7 +170,7 @@ test(
         .filter({ visible: true })
         .click();
     }
-    await expect(page).toHaveURL(/\/app\/studio\/p1$/);
+    await expect(page).toHaveURL(/\/projects\/p1$/);
     await expect(page.getByRole('region', { name: 'AI runs' })).toHaveCount(0);
     await advanceRun('run-1', 'succeeded');
 
@@ -190,7 +190,7 @@ test(
       .getByRole('link', { name: /Plan ready · Song/ })
       .click();
 
-    await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1\?run=run-1$/);
+    await expect(page).toHaveURL(/\/projects\/p1\/tracks\/t1\?run=run-1$/);
     const result = page.getByRole('dialog', { name: 'Run result' });
     await expect(result.getByText('fixture plan')).toBeVisible();
   },
@@ -200,10 +200,10 @@ test('content policy failures name, archive, and unpin the reported memory', asy
   authenticatedPage: page,
 }) => {
   const { advanceRun } = await stubStudio(page, true, true, true, true);
-  await page.goto('/app/studio/new');
+  await page.goto('/projects/new');
   await page.getByLabel('Project name').fill('Planner refusal');
   await page.getByRole('button', { name: 'Create project' }).click();
-  await expect(page).toHaveURL(/\/app\/studio\/p1$/);
+  await expect(page).toHaveURL(/\/projects\/p1$/);
   const newTrack = page.getByPlaceholder('New track').filter({ visible: true });
   await newTrack.fill('Song');
   await newTrack.press('Enter');
@@ -244,15 +244,15 @@ test('hides planner actions when the runs probe returns not found', async ({
   authenticatedPage: page,
 }) => {
   await stubStudio(page, true, true, false);
-  await page.goto('/app/studio/new');
+  await page.goto('/projects/new');
   await page.getByLabel('Project name').fill('Planner unavailable');
   await page.getByRole('button', { name: 'Create project' }).click();
-  await expect(page).toHaveURL(/\/app\/studio\/p1$/);
+  await expect(page).toHaveURL(/\/projects\/p1$/);
   const newTrack = page.getByPlaceholder('New track').filter({ visible: true });
   await newTrack.fill('Song');
   await newTrack.press('Enter');
   await page.getByRole('link', { name: /Song/ }).filter({ visible: true }).click();
-  await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1$/);
+  await expect(page).toHaveURL(/\/projects\/p1\/tracks\/t1$/);
   await expect(page.getByRole('button', { name: 'AI' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'AI runs' })).toHaveCount(0);
 });

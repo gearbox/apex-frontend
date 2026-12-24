@@ -32,7 +32,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('$lib/stores/toasts', () => ({ addToast: mocks.addToast }));
 vi.mock('$app/stores', async () => {
   const { writable } = await import('svelte/store');
-  const initial = { url: new URL('http://localhost/app/studio/project-a/tracks/track-a') };
+  const initial = { url: new URL('http://localhost/projects/project-a/tracks/track-a') };
   const page = writable(initial);
   mocks.setPage = (value) => page.set(value);
   return { page };
@@ -141,7 +141,7 @@ function keptOutcome(
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.setPage?.({ url: new URL('http://localhost/app/studio/project-a/tracks/track-a') });
+  mocks.setPage?.({ url: new URL('http://localhost/projects/project-a/tracks/track-a') });
 });
 afterEach(() => cleanup());
 

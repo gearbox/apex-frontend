@@ -71,10 +71,10 @@ test.describe('Projects navigation', () => {
     async ({ authenticatedPage: page }) => {
       const libraryRequests = await mockLibraryProjectNavigation(page);
 
-      await page.goto('/app/library?source=output');
+      await page.goto('/library?source=output');
 
       const projectSection = page.locator(
-        '.sidebar-nav > a[href="/app/library"] + .desktop-project-nav',
+        '.sidebar-nav > a[href="/library"] + .desktop-project-nav',
       );
       await expect(projectSection).toBeVisible();
       await expect(projectSection.getByTestId('all-assets-project-action')).toBeVisible();
@@ -87,7 +87,7 @@ test.describe('Projects navigation', () => {
       );
 
       await projectSection.getByRole('button', { name: 'Project 8', exact: true }).click();
-      await expect(page).toHaveURL(/\/app\/library\?source=output&project=project-8/);
+      await expect(page).toHaveURL(/\/library\?source=output&project=project-8/);
       await expect
         .poll(() =>
           libraryRequests.some((url) => url.searchParams.get('project_id') === 'project-8'),
@@ -102,7 +102,7 @@ test.describe('Projects navigation', () => {
     async ({ authenticatedPage: page }) => {
       const libraryRequests = await mockLibraryProjectNavigation(page);
 
-      await page.goto('/app/create');
+      await page.goto('/create');
 
       const bottomTabs = page.locator('.btm-tabs');
       await expect(bottomTabs.locator('.btm-tab-label')).toHaveText([
@@ -113,12 +113,9 @@ test.describe('Projects navigation', () => {
       ]);
       await expect(page.getByRole('link', { name: 'Sessions' })).toHaveAttribute(
         'href',
-        '/app/sessions',
+        '/sessions',
       );
-      await expect(page.getByRole('link', { name: 'Library' })).toHaveAttribute(
-        'href',
-        '/app/library',
-      );
+      await expect(page.getByRole('link', { name: 'Library' })).toHaveAttribute('href', '/library');
       await expect(page.getByRole('button', { name: 'Projects' })).toHaveAttribute(
         'aria-controls',
         'mobile-projects-sheet',
@@ -129,14 +126,14 @@ test.describe('Projects navigation', () => {
       );
 
       await page.getByRole('link', { name: 'Sessions' }).click();
-      await expect(page).toHaveURL(/\/app\/sessions/);
+      await expect(page).toHaveURL(/\/sessions/);
       await expect(page.getByRole('link', { name: 'Sessions' })).toHaveClass(/active/);
 
-      await page.goto('/app/create');
+      await page.goto('/create');
       await page.getByRole('link', { name: 'Library' }).click();
-      await expect(page).toHaveURL(/\/app\/library$/);
+      await expect(page).toHaveURL(/\/library$/);
 
-      await page.goto('/app/create');
+      await page.goto('/create');
       await page.getByRole('button', { name: 'Projects' }).click();
 
       const projectsSheet = page.locator('#mobile-projects-sheet');
@@ -157,7 +154,7 @@ test.describe('Projects navigation', () => {
       await projectsSheet.getByRole('button', { name: 'Project 8', exact: true }).click();
 
       await expect(projectsSheet).toHaveCount(0);
-      await expect(page).toHaveURL(/\/app\/library\?project=project-8/);
+      await expect(page).toHaveURL(/\/library\?project=project-8/);
       await expect(page.getByTestId('mobile-library-slot')).toHaveClass(/active/);
       await expect(page.getByTestId('mobile-library-projects-action')).toHaveClass(
         /project-active/,
@@ -175,7 +172,7 @@ test.describe('Projects navigation', () => {
     { tag: '@mobile' },
     async ({ authenticatedPage: page }) => {
       await mockLibraryProjectNavigation(page);
-      await page.goto('/app/create');
+      await page.goto('/create');
 
       const projectsSheet = page.locator('#mobile-projects-sheet');
       await page.getByRole('button', { name: 'Projects' }).click();
@@ -211,7 +208,7 @@ test.describe('Projects navigation', () => {
     { tag: '@mobile' },
     async ({ authenticatedPage: page }) => {
       await mockLibraryProjectNavigation(page);
-      await page.goto('/app/create');
+      await page.goto('/create');
 
       await page.getByRole('button', { name: 'Projects' }).click();
       const projectsSheet = page.locator('#mobile-projects-sheet');

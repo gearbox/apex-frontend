@@ -25,7 +25,7 @@ vi.mock('$lib/utils/breakpoints', async () => {
 vi.mock('$app/stores', () => ({
   page: {
     subscribe: (fn: (value: unknown) => void) => {
-      fn({ url: new URL('http://localhost/app/studio/p') });
+      fn({ url: new URL('http://localhost/projects/p') });
       return () => {};
     },
   },

@@ -671,7 +671,7 @@ describe('AssetDetailsSheet — delete confirm', () => {
 
     expect(await screen.findByRole('heading', { name: m.studio_cast_used_by() })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Mira Vale' }).getAttribute('href')).toContain(
-      '/app/cast/cast-holder-1',
+      '/cast/cast-holder-1',
     );
     expect(screen.getByTestId('library-held-badge')).toBeTruthy();
   });

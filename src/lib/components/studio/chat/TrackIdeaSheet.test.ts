@@ -242,7 +242,7 @@ describe('TrackIdeaSheet', () => {
     await waitFor(() => expect(body).toEqual({ title: 'A vivid idea' }));
     await waitFor(() =>
       expect(navigation.goto).toHaveBeenCalledWith(
-        `/app/studio/${target.library_project_id}/tracks/${created.id}?compose=plan`,
+        `/projects/${target.library_project_id}/tracks/${created.id}?compose=plan`,
       ),
     );
     expect(getRunForms('track-idea-user', created.id).plan.brief).toBe(excerpt.text);
@@ -302,7 +302,7 @@ describe('TrackIdeaSheet', () => {
       message: 'Track created. The excerpt is waiting in its Plan brief.',
       action: {
         label: 'Open',
-        href: `/app/studio/${target.library_project_id}/tracks/${created.id}?compose=plan`,
+        href: `/projects/${target.library_project_id}/tracks/${created.id}?compose=plan`,
       },
     });
     client.clear();

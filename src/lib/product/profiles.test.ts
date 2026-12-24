@@ -22,7 +22,7 @@ describe('product profiles', () => {
   });
   it('preserves Vex navigation and home', () => {
     const profile = PRODUCT_PROFILES.vex;
-    expect(profile.home.route).toBe('/app/create');
+    expect(profile.home.route).toBe('/create');
     expect(profile.navigation.desktopMain).toEqual([
       'create',
       'library',

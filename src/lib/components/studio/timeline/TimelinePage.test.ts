@@ -31,7 +31,7 @@ const originalMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia')
 vi.mock('$app/stores', async () => {
   const { writable } = await import('svelte/store');
   const page = writable({
-    url: new URL('http://localhost/app/studio/project-a/tracks/track-a/audio/audio-a/timeline'),
+    url: new URL('http://localhost/projects/project-a/tracks/track-a/audio/audio-a/timeline'),
   });
   state.setPage = (value) => page.set(value);
   return { page };
@@ -167,7 +167,7 @@ function installHandlers(
 function mount(query = '') {
   state.setPage?.({
     url: new URL(
-      `http://localhost/app/studio/project-a/tracks/track-a/audio/audio-a/timeline${query}`,
+      `http://localhost/projects/project-a/tracks/track-a/audio/audio-a/timeline${query}`,
     ),
   });
   const client = new QueryClient({
@@ -447,7 +447,7 @@ describe('TimelinePage', () => {
     expect(await screen.findByText(m.studio_timeline_audio_gone())).toBeTruthy();
     expect(
       screen.getByRole('link', { name: m.studio_timeline_back_to_track() }).getAttribute('href'),
-    ).toBe('/app/studio/project-a/tracks/track-a');
+    ).toBe('/projects/project-a/tracks/track-a');
   });
 
   it('audio deleted while open shows the gone banner and disables actions', async () => {
@@ -462,7 +462,7 @@ describe('TimelinePage', () => {
     const banner = await screen.findByText(m.studio_timeline_audio_gone());
     expect(banner.closest('[role="status"]')).toBeTruthy();
     expect(banner.closest('[role="status"]')?.querySelector('a')?.getAttribute('href')).toBe(
-      '/app/studio/project-a/tracks/track-a',
+      '/projects/project-a/tracks/track-a',
     );
     expect(screen.getByText('First line')).toBeTruthy();
     expect(
@@ -523,7 +523,7 @@ describe('TimelinePage', () => {
 
     await waitFor(() =>
       expect(goto).toHaveBeenCalledWith(
-        '/app/studio/project-a/tracks/track-a/audio/audio-a/timeline',
+        '/projects/project-a/tracks/track-a/audio/audio-a/timeline',
         { replaceState: true, keepFocus: true, noScroll: true },
       ),
     );
@@ -563,7 +563,7 @@ describe('TimelinePage', () => {
 
     state.setPage?.({
       url: new URL(
-        'http://localhost/app/studio/project-a/tracks/track-a/audio/audio-a/timeline?version=timeline-user',
+        'http://localhost/projects/project-a/tracks/track-a/audio/audio-a/timeline?version=timeline-user',
       ),
     });
     await waitFor(() =>

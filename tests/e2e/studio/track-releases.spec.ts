@@ -331,5 +331,5 @@ test('unsaved release changes survive Back and reload', async ({ authenticatedPa
   await expect(page).toHaveURL(trackUrl);
   await page.getByRole('button', { name: 'Discard changes' }).click();
   await backPromise;
-  await expect(page).toHaveURL(/\/app\/studio\/p1$/);
+  await expect(page).toHaveURL(/\/projects\/p1$/);
 });

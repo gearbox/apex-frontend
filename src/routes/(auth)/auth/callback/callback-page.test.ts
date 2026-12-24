@@ -69,24 +69,24 @@ describe('OAuth callback page', () => {
       }),
     );
     const consoleSpies = spyOnConsole();
-    capture('#result=login&code=r1-login-code&return_to=%2Fapp%2Fgallery');
+    capture('#result=login&code=r1-login-code&return_to=%2Fgallery');
 
     render(Page);
 
-    await waitFor(() => expect(goto).toHaveBeenCalledWith('/app/gallery', { replaceState: true }));
+    await waitFor(() => expect(goto).toHaveBeenCalledWith('/gallery', { replaceState: true }));
     expect(credentials).toBe('include');
     expectNoSecretInConsole(consoleSpies, 'r1-login-code');
     for (const spy of consoleSpies) spy.mockRestore();
   });
 
   it('T1-c: retries callback errors with the saved target, or null when the tab has none', async () => {
-    oauthReturnTarget.save('/app/library');
+    oauthReturnTarget.save('/library');
     capture('#result=error&error=flow_expired');
     render(Page);
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy());
     await screen.getByRole('button', { name: 'Try again' }).click();
-    expect(startOAuthSignIn).toHaveBeenCalledWith('google', '/app/library');
+    expect(startOAuthSignIn).toHaveBeenCalledWith('google', '/library');
 
     cleanup();
     clearCapturedOAuthFragment();
@@ -101,12 +101,12 @@ describe('OAuth callback page', () => {
   });
 
   it('T1-d: clears the saved target after a successful login exit', async () => {
-    oauthReturnTarget.save('/app/library');
-    capture('#result=login&code=t1-success-code&return_to=%2Fapp%2Flibrary');
+    oauthReturnTarget.save('/library');
+    capture('#result=login&code=t1-success-code&return_to=%2Flibrary');
 
     render(Page);
 
-    await waitFor(() => expect(goto).toHaveBeenCalledWith('/app/library', { replaceState: true }));
+    await waitFor(() => expect(goto).toHaveBeenCalledWith('/library', { replaceState: true }));
     expect(oauthReturnTarget.load()).toBeNull();
   });
 
@@ -133,14 +133,14 @@ describe('OAuth callback page', () => {
         return HttpResponse.json({});
       }),
     );
-    capture('#result=signup&ticket=r1-signup-ticket&return_to=%2Fapp%2Flibrary');
+    capture('#result=signup&ticket=r1-signup-ticket&return_to=%2Flibrary');
 
     render(Page);
 
     await waitFor(() => expect(goto).toHaveBeenCalledWith('/auth/signup', { replaceState: true }));
     expect(pendingSignup.load()).toMatchObject({
       ticket: 'r1-signup-ticket',
-      returnTo: '/app/library',
+      returnTo: '/library',
     });
     expect(exchanges).toBe(0);
   });
@@ -175,7 +175,7 @@ describe('OAuth callback page', () => {
   });
 
   it('S1-a: resumed signup callback exit replaces history and fails safely without a record', async () => {
-    pendingSignup.save({ ticket: 'resume-ticket', returnTo: '/app/create', savedAt: Date.now() });
+    pendingSignup.save({ ticket: 'resume-ticket', returnTo: '/create', savedAt: Date.now() });
     render(Page);
     await waitFor(() => expect(goto).toHaveBeenCalledWith('/auth/signup', { replaceState: true }));
 

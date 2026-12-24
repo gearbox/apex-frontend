@@ -174,7 +174,7 @@ export const integrationHandlers = [
         ? '#suno=connected&suno_generate=denied'
         : '#suno=connected';
     return HttpResponse.json({
-      authorization_url: `${window.location.origin}${body.return_to ?? '/app/studio/integrations'}${marker}`,
+      authorization_url: `${window.location.origin}${body.return_to ?? '/integrations'}${marker}`,
     });
   }),
   http.get(`${BASE}/v1/integrations/suno/songs`, ({ request }) => {

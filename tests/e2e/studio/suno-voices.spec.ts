@@ -131,7 +131,7 @@ test('@cross-browser a missing artist voice opens the picker and links to the pr
   ).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open the artist’s profile' })).toHaveAttribute(
     'href',
-    '/app/artists/artist-1/profile',
+    '/artists/artist-1/profile',
   );
   await page.getByRole('button', { name: 'Choose a voice' }).click();
   await expect(page.getByRole('dialog', { name: 'Add audio to this track' })).toBeVisible();
@@ -197,7 +197,7 @@ test('@cross-browser an artist voice can be removed while Suno is not connected'
   const section = page.getByRole('region', { name: 'Suno voice' });
   await expect(section.getByRole('link', { name: 'Connected services' })).toHaveAttribute(
     'href',
-    '/app/studio/integrations',
+    '/integrations',
   );
   await section.getByRole('button', { name: 'Remove' }).click();
   await expect.poll(() => patches).toEqual([{ suno_voice_id: null }]);

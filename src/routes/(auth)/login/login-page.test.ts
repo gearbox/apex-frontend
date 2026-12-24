@@ -63,7 +63,7 @@ describe('login page', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 
     await waitFor(() =>
-      expect(testState.goto).toHaveBeenCalledWith('/app/create', { replaceState: true }),
+      expect(testState.goto).toHaveBeenCalledWith('/create', { replaceState: true }),
     );
   });
 
@@ -80,7 +80,7 @@ describe('login page', () => {
   });
 
   it('removes the reset flag immediately and preserves unrelated query parameters', async () => {
-    testState.pageUrl = 'http://localhost/login?reset=done&source=invite&redirect=%2Fapp%2Flibrary';
+    testState.pageUrl = 'http://localhost/login?reset=done&source=invite&redirect=%2Flibrary';
 
     setAuthFailureReason('token_reuse_detected');
     render(Page);
@@ -91,7 +91,7 @@ describe('login page', () => {
     const sanitized = new URL(testState.replaceState.mock.calls[0][0] as URL);
     expect(sanitized.searchParams.has('reset')).toBe(false);
     expect(sanitized.searchParams.get('source')).toBe('invite');
-    expect(sanitized.searchParams.get('redirect')).toBe('/app/library');
+    expect(sanitized.searchParams.get('redirect')).toBe('/library');
   });
 
   it('C5 carries a safe return target from Login to Register', () => {

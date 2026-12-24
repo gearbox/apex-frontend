@@ -7,7 +7,7 @@ const state = vi.hoisted(() => ({
   goto: vi.fn(),
   probe: vi.fn(),
   retry: vi.fn(),
-  home: vi.fn().mockResolvedValue('/app/create'),
+  home: vi.fn().mockResolvedValue('/create'),
 }));
 vi.mock('$app/navigation', () => ({ goto: state.goto }));
 vi.mock('$lib/product/home', () => ({ resolveHomeRoute: state.home }));
@@ -47,9 +47,7 @@ describe('CapabilityGate', () => {
   it('redirects unavailable users once to the resolved home', async () => {
     render(Harness);
     capability.set('unavailable');
-    await waitFor(() =>
-      expect(state.goto).toHaveBeenCalledWith('/app/create', { replaceState: true }),
-    );
+    await waitFor(() => expect(state.goto).toHaveBeenCalledWith('/create', { replaceState: true }));
     capability.set('unavailable');
     expect(state.goto).toHaveBeenCalledOnce();
   });

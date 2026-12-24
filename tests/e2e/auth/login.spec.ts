@@ -22,7 +22,7 @@ const mockUserProfile = {
 };
 
 test.describe('Login page @cross-browser', () => {
-  test('1. Successful login redirects to /app/create', async ({ page }) => {
+  test('1. Successful login redirects to /create', async ({ page }) => {
     await page.route('**/v1/auth/login', jsonRoute(mockTokenResponse));
     await page.route('**/v1/auth/refresh', jsonRoute(mockTokenResponse));
     await page.route('**/v1/users/me', jsonRoute(mockUserProfile));
@@ -42,7 +42,7 @@ test.describe('Login page @cross-browser', () => {
     await page.getByLabel('Password').fill('password123');
     await page.getByRole('button', { name: 'Sign In' }).click();
 
-    await expect(page).toHaveURL(/\/app\/create/);
+    await expect(page).toHaveURL(/\/create/);
   });
 
   test('2. Invalid credentials shows error message on form', async ({ page }) => {
@@ -64,11 +64,9 @@ test.describe('Login page @cross-browser', () => {
     await expect(page.locator('.text-danger')).toContainText('Invalid email or password');
   });
 
-  test('3. Unauthenticated redirect: navigating to /app/create without a session', async ({
-    page,
-  }) => {
+  test('3. Unauthenticated redirect: navigating to /create without a session', async ({ page }) => {
     // Ensure no refresh token is planted
-    await page.goto('/app/create');
+    await page.goto('/create');
 
     await expect(page).toHaveURL(/\/login/);
   });
@@ -91,15 +89,15 @@ test.describe('Login page @cross-browser', () => {
       jsonRoute({ items: [], limit: 20, has_more: false, next_cursor: null }),
     );
 
-    // Navigate to a protected page — no session → redirect to /login?redirect=/app/library
-    await page.goto('/app/library');
+    // Navigate to a protected page — no session → redirect to /login?redirect=/library
+    await page.goto('/library');
     await expect(page).toHaveURL(/\/login.*redirect.*library/);
 
     await page.getByLabel('Email').fill('e2e@example.com');
     await page.getByLabel('Password').fill('password123');
     await page.getByRole('button', { name: 'Sign In' }).click();
 
-    await expect(page).toHaveURL(/\/app\/library/, { timeout: 8000 });
+    await expect(page).toHaveURL(/\/library/, { timeout: 8000 });
   });
 
   test('5. Security notice: a persisted token_reuse_detected reason shows the security banner once', async ({

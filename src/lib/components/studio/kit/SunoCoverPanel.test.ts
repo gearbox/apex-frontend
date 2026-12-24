@@ -22,7 +22,7 @@ describe('SunoCoverPanel', () => {
         props: {
           audios: [],
           connection,
-          returnTo: '/app/studio/project-a/tracks/track-a',
+          returnTo: '/projects/project-a/tracks/track-a',
           busy: false,
           importingAudioId: null,
           refreshError: false,
@@ -36,7 +36,7 @@ describe('SunoCoverPanel', () => {
       });
       expect(button).toBeTruthy();
       await fireEvent.click(button);
-      expect(connectionMocks.start).toHaveBeenCalledWith('/app/studio/project-a/tracks/track-a');
+      expect(connectionMocks.start).toHaveBeenCalledWith('/projects/project-a/tracks/track-a');
     },
   );
 
@@ -60,7 +60,7 @@ describe('SunoCoverPanel', () => {
       props: {
         audios: [current, older],
         connection: 'active',
-        returnTo: '/app/studio/project-a/tracks/track-a',
+        returnTo: '/projects/project-a/tracks/track-a',
         busy: false,
         importingAudioId: null,
         refreshError: false,
@@ -96,7 +96,7 @@ describe('SunoCoverPanel', () => {
       props: {
         audios: [first, second],
         connection: 'active',
-        returnTo: '/app/studio/project-a/tracks/track-a',
+        returnTo: '/projects/project-a/tracks/track-a',
         busy: true,
         importingAudioId: 'audio-older',
         refreshError: false,
@@ -127,7 +127,7 @@ describe('SunoCoverPanel', () => {
       props: {
         audios: [audio],
         connection: 'active',
-        returnTo: '/app/studio/project-a/tracks/track-a',
+        returnTo: '/projects/project-a/tracks/track-a',
         busy: true,
         importingAudioId: audio.id,
         refreshError: false,
@@ -157,7 +157,7 @@ describe('SunoCoverPanel', () => {
       props: {
         audios: [audio],
         connection: 'active',
-        returnTo: '/app/studio/project-a/tracks/track-a',
+        returnTo: '/projects/project-a/tracks/track-a',
         busy: false,
         importingAudioId: null,
         refreshError: true,

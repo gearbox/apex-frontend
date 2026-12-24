@@ -112,13 +112,13 @@ test.describe('Generate page', () => {
   });
 
   test('1. Form renders with correct elements', async ({ authenticatedPage: page }) => {
-    await page.goto('/app/create');
+    await page.goto('/create');
 
     await expect(page.getByRole('button', { name: /Generate/i })).toBeVisible();
   });
 
   test('2. Generate button disabled without prompt', async ({ authenticatedPage: page }) => {
-    await page.goto('/app/create');
+    await page.goto('/create');
 
     const generateBtn = page.getByRole('button', { name: /Generate/i });
     await expect(generateBtn).toBeVisible();
@@ -165,7 +165,7 @@ test.describe('Generate page', () => {
 
       // Navigate with ?prompt= pre-populated — avoids synthetic input event issues
       // in Svelte 5 production builds where CDP key events don't trigger oninput handlers.
-      await page.goto('/app/create?prompt=A+beautiful+test+image');
+      await page.goto('/create?prompt=A+beautiful+test+image');
 
       // Wait for the first visible Generate button (there are two in DOM: desktop inline + mobile sticky)
       const generateBtn = page.getByRole('button', { name: /Generate/i }).first();
@@ -182,7 +182,7 @@ test.describe('Generate page', () => {
     { tag: '@mobile' },
     async ({ authenticatedPage: page }) => {
       await page.setViewportSize({ width: 375, height: 812 });
-      await page.goto('/app/create');
+      await page.goto('/create');
 
       // On mobile the button is in the sticky bar (fixed bottom)
       const generateBtn = page.getByRole('button', { name: /Generate/i });
@@ -225,7 +225,7 @@ test.describe('Aisha image advanced params', () => {
       }),
     );
 
-    await page.goto('/app/create?prompt=test+image');
+    await page.goto('/create?prompt=test+image');
 
     // Click the 'high' tier chip
     await page.getByRole('button', { name: 'high' }).click();
@@ -271,7 +271,7 @@ test.describe('Aisha image advanced params', () => {
       }),
     );
 
-    await page.goto('/app/create?prompt=test+image');
+    await page.goto('/create?prompt=test+image');
 
     // Switch to custom size mode
     await page.getByRole('button', { name: 'Custom Size' }).click();
@@ -320,7 +320,7 @@ test.describe('Aisha image advanced params', () => {
       }),
     );
 
-    await page.goto('/app/create?prompt=test+image');
+    await page.goto('/create?prompt=test+image');
 
     // Open the Advanced disclosure
     await page.getByRole('button', { name: 'Advanced' }).click();
@@ -375,7 +375,7 @@ test.describe('Grok model — negative_prompt and Aisha params gating', () => {
       }),
     );
 
-    await page.goto('/app/create?prompt=test+image');
+    await page.goto('/create?prompt=test+image');
 
     // Negative prompt field should NOT be visible
     await expect(page.getByRole('button', { name: /Negative Prompt/i })).not.toBeVisible();

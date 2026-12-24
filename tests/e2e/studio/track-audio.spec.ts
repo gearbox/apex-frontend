@@ -83,7 +83,7 @@ function trackDetail(audios: Array<Record<string, unknown>>) {
 async function createTrackFromNewProject(page: Page) {
   await page.getByLabel('Project name').fill('Audio release');
   await page.getByRole('button', { name: 'Create project' }).click();
-  await expect(page).toHaveURL(/\/app\/studio\/p1$/);
+  await expect(page).toHaveURL(/\/projects\/p1$/);
   const input = page.locator('#new-track-desktop, #new-track-mobile').filter({ visible: true });
   await input.fill('Track one');
   await input.press('Enter');
@@ -91,30 +91,26 @@ async function createTrackFromNewProject(page: Page) {
     .getByRole('link', { name: /Track one/ })
     .filter({ visible: true })
     .click();
-  await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1$/);
+  await expect(page).toHaveURL(/\/projects\/p1\/tracks\/t1$/);
 }
 
 async function createTrack(page: Page) {
-  await page.goto('/app/studio/new');
+  await page.goto('/projects/new');
   await createTrackFromNewProject(page);
 }
 
 async function openTrackFromStudioHome(page: Page) {
-  await page.locator('a[href="/app/studio/p1"]').filter({ visible: true }).first().click();
-  await expect(page).toHaveURL(/\/app\/studio\/p1$/);
-  await page
-    .locator('a[href="/app/studio/p1/tracks/t1"]')
-    .filter({ visible: true })
-    .first()
-    .click();
-  await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1$/);
+  await page.locator('a[href="/projects/p1"]').filter({ visible: true }).first().click();
+  await expect(page).toHaveURL(/\/projects\/p1$/);
+  await page.locator('a[href="/projects/p1/tracks/t1"]').filter({ visible: true }).first().click();
+  await expect(page).toHaveURL(/\/projects\/p1\/tracks\/t1$/);
 }
 
 async function goBackToAudioLibrary(page: Page) {
-  for (let step = 0; step < 5 && !/\/app\/library\?media=audio(?:&|$)/.test(page.url()); step++) {
+  for (let step = 0; step < 5 && !/\/library\?media=audio(?:&|$)/.test(page.url()); step++) {
     await page.goBack();
   }
-  await expect(page).toHaveURL(/\/app\/library\?media=audio(?:&|$)/);
+  await expect(page).toHaveURL(/\/library\?media=audio(?:&|$)/);
 }
 
 async function addAudioVersion(page: Page, filename: string, retry = false) {
@@ -571,13 +567,13 @@ test(
   async ({ authenticatedPage: page }) => {
     await stubStudio(page, true, true);
     const requests = await installAudioApi(page);
-    await page.goto('/app/library');
+    await page.goto('/library');
     await page.getByRole('button', { name: 'Audio', exact: true }).click();
-    await expect(page).toHaveURL(/\/app\/library\?media=audio$/);
-    await page.locator('a[href="/app/studio"]').filter({ visible: true }).first().click();
-    await expect(page).toHaveURL(/\/app\/studio$/);
+    await expect(page).toHaveURL(/\/library\?media=audio$/);
+    await page.locator('a[href="/projects"]').filter({ visible: true }).first().click();
+    await expect(page).toHaveURL(/\/projects$/);
     await page.getByRole('link', { name: 'New project' }).first().click();
-    await expect(page).toHaveURL(/\/app\/studio\/new$/);
+    await expect(page).toHaveURL(/\/projects\/new$/);
     await createTrackFromNewProject(page);
     await addAudioVersion(page, 'first.wav', true);
     await addAudioVersion(page, 'second.wav');
@@ -594,8 +590,8 @@ test(
 
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog', { name: 'Asset details' })).toHaveCount(0);
-    await page.locator('a[href="/app/studio"]').filter({ visible: true }).first().click();
-    await expect(page).toHaveURL(/\/app\/studio$/);
+    await page.locator('a[href="/projects"]').filter({ visible: true }).first().click();
+    await expect(page).toHaveURL(/\/projects$/);
     await openTrackFromStudioHome(page);
     await page.getByRole('button', { name: 'All versions (2)' }).click();
     const secondVersion = page.locator('#track-audio-row-audio-t1-2');

@@ -26,7 +26,7 @@ vi.hoisted(() => {
 vi.mock('$app/stores', () => ({
   page: {
     subscribe: (fn: (value: unknown) => void) => {
-      fn({ url: new URL('http://localhost/app/studio') });
+      fn({ url: new URL('http://localhost/projects') });
       return () => {};
     },
   },
@@ -73,7 +73,7 @@ it('initializes auth on a direct deep link when status is unknown', async () => 
 it('clears cached voices and refreshes account data after a connected return', async () => {
   setAuthStatus('authenticated');
   captureSunoReturn(
-    { pathname: '/app/studio', search: '', hash: '#suno=connected' } as Location,
+    { pathname: '/projects', search: '', hash: '#suno=connected' } as Location,
     { state: null, replaceState: vi.fn() } as unknown as History,
   );
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

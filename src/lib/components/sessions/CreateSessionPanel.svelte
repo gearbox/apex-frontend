@@ -193,7 +193,7 @@
           {resuming ? m.session_resuming() : m.session_resume()}
         </button>
       {/if}
-      <a href="/app/sessions" class="escape-link">{m.create_session_manage_link()} →</a>
+      <a href="/sessions" class="escape-link">{m.create_session_manage_link()} →</a>
       {#if session}<button class="btn-secondary" onclick={onStopRequest}
           >{m.create_session_stop()}</button
         >{/if}

@@ -59,7 +59,7 @@ function mount(
         ondismiss: vi.fn().mockResolvedValue(undefined),
         onkept: vi.fn(),
         onchoosevoice: options.onchoosevoice,
-        artistProfileHref: '/app/artists/artist-a/profile',
+        artistProfileHref: '/artists/artist-a/profile',
       },
       client,
     },
@@ -123,7 +123,7 @@ describe('SunoGenerationCard', () => {
     );
     await waitFor(() =>
       expect(mocks.startSunoConnect).toHaveBeenCalledWith(
-        '/app/studio/project-a/tracks/track-a?suno=generate',
+        '/projects/project-a/tracks/track-a?suno=generate',
         { generate: false },
       ),
     );
@@ -137,7 +137,7 @@ describe('SunoGenerationCard', () => {
     await fireEvent.click(screen.getByRole('button', { name: m.suno_generation_action_allow() }));
     await waitFor(() =>
       expect(mocks.startSunoConnect).toHaveBeenCalledWith(
-        '/app/studio/project-a/tracks/track-a?suno=generate',
+        '/projects/project-a/tracks/track-a?suno=generate',
         { generate: true },
       ),
     );
@@ -360,7 +360,7 @@ describe('SunoGenerationCard', () => {
       screen
         .getByRole('link', { name: m.suno_generation_action_artist_profile() })
         .getAttribute('href'),
-    ).toBe('/app/artists/artist-a/profile');
+    ).toBe('/artists/artist-a/profile');
     await fireEvent.click(
       screen.getByRole('button', { name: m.suno_generation_action_choose_voice() }),
     );

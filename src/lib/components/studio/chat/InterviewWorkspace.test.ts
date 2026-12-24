@@ -19,13 +19,13 @@ import {
 } from '$lib/studio/chat/chatMemoryDraftFlows.svelte';
 import { clearToasts, toasts } from '$lib/stores/toasts';
 import InterviewWorkspace from './InterviewWorkspace.svelte';
-import InterviewChatPage from '../../../../routes/(app)/(workspace)/app/artists/[id]/interview/[chatId]/+page.svelte';
+import InterviewChatPage from '../../../../routes/(app)/(workspace)/artists/[id]/interview/[chatId]/+page.svelte';
 
 const pageState = vi.hoisted(() => {
   const page = {
     params: { id: 'artist-workspace', chatId: undefined as string | undefined },
-    route: { id: '/app/artists/[id]/interview/new' },
-    url: new URL('http://localhost/app/artists/artist-workspace/interview/new'),
+    route: { id: '/artists/[id]/interview/new' },
+    url: new URL('http://localhost/artists/artist-workspace/interview/new'),
   };
   return { page, subscribers: new Set<(value: typeof page) => void>() };
 });
@@ -43,12 +43,12 @@ vi.mock('$app/stores', () => ({
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), replaceState: vi.fn() }));
 
 function setPageChatId(chatId: string, memoryDraftId?: string): void {
-  const url = new URL(`http://localhost/app/artists/artist-workspace/interview/${chatId}`);
+  const url = new URL(`http://localhost/artists/artist-workspace/interview/${chatId}`);
   if (memoryDraftId) url.searchParams.set('memory_draft', memoryDraftId);
   const nextPage = {
     ...pageState.page,
     params: { ...pageState.page.params, chatId },
-    route: { id: '/app/artists/[id]/interview/[chatId]' },
+    route: { id: '/artists/[id]/interview/[chatId]' },
     url,
   };
   pageState.page = nextPage;

@@ -13,17 +13,17 @@ async function expectNoSeriousAxeViolations(page: Page) {
 }
 
 async function createTrack(page: Page) {
-  await page.goto('/app/studio/new');
+  await page.goto('/projects/new');
   await page.getByLabel('Project name').fill('Song editor');
   await page.getByRole('button', { name: 'Create project' }).click();
-  await expect(page).toHaveURL(/\/app\/studio\/p1$/);
+  await expect(page).toHaveURL(/\/projects\/p1$/);
   const input = page.getByPlaceholder('New track').filter({ visible: true });
   await input.fill('Song');
   await input.press('Enter');
   const link = page.getByRole('link', { name: /Song/ }).filter({ visible: true });
   await expect(link).toBeVisible();
   await link.click();
-  await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1$/);
+  await expect(page).toHaveURL(/\/projects\/p1\/tracks\/t1$/);
 }
 
 async function openEditor(page: Page, template: 'Blank' | 'Verse–Chorus' = 'Verse–Chorus') {
@@ -165,6 +165,6 @@ test(
     expect(box!.y + box!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
     await expectNoSeriousAxeViolations(page);
     await page.getByRole('button', { name: 'Close' }).click();
-    await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1$/);
+    await expect(page).toHaveURL(/\/projects\/p1\/tracks\/t1$/);
   },
 );

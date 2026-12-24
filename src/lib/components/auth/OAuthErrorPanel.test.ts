@@ -32,10 +32,10 @@ describe('OAuthErrorPanel', () => {
   );
 
   it('R5: restarts Google sign-in with the original return target', async () => {
-    render(OAuthErrorPanel, { props: { code: 'oauth_failed', returnTo: '/app/gallery' } });
+    render(OAuthErrorPanel, { props: { code: 'oauth_failed', returnTo: '/gallery' } });
 
     await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
-    expect(startOAuthSignIn).toHaveBeenCalledWith('google', '/app/gallery');
+    expect(startOAuthSignIn).toHaveBeenCalledWith('google', '/gallery');
   });
 });

@@ -54,8 +54,8 @@ page failure waits for an explicit Retry tap; it does not restart the request by
 - `src/lib/components/studio/cast/CastLooksSection.test.ts`
 - `src/lib/components/studio/cast/ArtistPerformerSection.test.ts`
 - `src/lib/components/studio/cast/DeleteCastMemberDialog.test.ts`
-- `src/routes/(app)/(shell)/app/cast/cast-index.test.ts`
-- `src/routes/(app)/(shell)/app/artists/artists-index.test.ts`
-- `src/routes/(app)/(shell)/app/cast/cast-new.test.ts`
-- `src/routes/(app)/(shell)/app/cast/[id]/cast-member-page.test.ts`
+- `src/routes/(app)/(shell)/cast/cast-index.test.ts`
+- `src/routes/(app)/(shell)/artists/artists-index.test.ts`
+- `src/routes/(app)/(shell)/cast/cast-new.test.ts`
+- `src/routes/(app)/(shell)/cast/[id]/cast-member-page.test.ts`
 - `tests/e2e/cast/cast.spec.ts`

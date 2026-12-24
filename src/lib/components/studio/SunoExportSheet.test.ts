@@ -12,7 +12,7 @@ import { studioKeys } from '$lib/queries/studio';
 vi.mock('$app/stores', () => ({
   page: {
     subscribe: (fn: (value: unknown) => void) => {
-      fn({ params: { projectId: 'p1' }, url: new URL('http://localhost/app/studio/p1/tracks/t1') });
+      fn({ params: { projectId: 'p1' }, url: new URL('http://localhost/projects/p1/tracks/t1') });
       return () => {};
     },
   },
@@ -168,7 +168,7 @@ it('links a missing plan response to the import page', async () => {
   const { client } = mount();
   expect(await screen.findByText(/This track has no plan yet/)).toBeTruthy();
   expect(screen.getByRole('link', { name: 'Paste from Suno' }).getAttribute('href')).toBe(
-    '/app/studio/p1/tracks/t1/import',
+    '/projects/p1/tracks/t1/import',
   );
   client.clear();
 });
@@ -189,7 +189,7 @@ it('links an incompatible explicit pair to History', async () => {
     ),
   ).toBeTruthy();
   expect(screen.getByRole('link', { name: 'History' }).getAttribute('href')).toBe(
-    '/app/studio/p1/tracks/t1/history',
+    '/projects/p1/tracks/t1/history',
   );
   client.clear();
 });

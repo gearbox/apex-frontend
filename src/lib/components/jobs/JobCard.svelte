@@ -30,7 +30,7 @@
 </script>
 
 <a
-  href="/app/jobs/{job.id}"
+  href="/jobs/{job.id}"
   class="relative flex items-center gap-3 rounded-xl border border-border bg-surface p-3 text-left transition-colors hover:border-border-active hover:bg-surface-hover"
   class:z-20={menuOpen}
 >
@@ -88,7 +88,7 @@
           onclick={(e) => {
             e.preventDefault();
             onMenuToggle?.(null);
-            goto('/app/jobs/' + job.id);
+            goto('/jobs/' + job.id);
           }}
           class="w-full px-3 py-2 text-left text-sm text-text hover:bg-surface-hover"
         >

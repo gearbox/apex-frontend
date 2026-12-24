@@ -41,7 +41,7 @@ const isJobDetail = (id: string) => (url: URL) => url.pathname === `/v1/jobs/${i
 test.describe('Jobs list page', () => {
   test('1. Renders job card for completed job', async ({ authenticatedPage: page }) => {
     await page.route(isJobsList, jsonRoute(mockListResponse));
-    await page.goto('/app/jobs');
+    await page.goto('/jobs');
 
     await expect(page.getByText('Sunset mountains')).toBeVisible({ timeout: 5000 });
     // Target the status badge <span> specifically (not the timing <dt>)
@@ -53,7 +53,7 @@ test.describe('Jobs list page', () => {
       isJobsList,
       jsonRoute({ items: [], limit: 20, has_more: false, next_cursor: null }),
     );
-    await page.goto('/app/jobs');
+    await page.goto('/jobs');
 
     await expect(page.getByText('No jobs yet')).toBeVisible({ timeout: 5000 });
     await expect(page.getByRole('link', { name: /Start generating/i })).toBeVisible();
@@ -62,10 +62,10 @@ test.describe('Jobs list page', () => {
   test('3. Clicking a job card navigates to detail page', async ({ authenticatedPage: page }) => {
     await page.route(isJobsList, jsonRoute(mockListResponse));
     await page.route(isJobDetail('job_e2e_001'), jsonRoute(mockJob));
-    await page.goto('/app/jobs');
+    await page.goto('/jobs');
 
     await page.getByText('Sunset mountains').click();
-    await expect(page).toHaveURL(/\/app\/jobs\/job_e2e_001/, { timeout: 5000 });
+    await expect(page).toHaveURL(/\/jobs\/job_e2e_001/, { timeout: 5000 });
   });
 });
 
@@ -87,7 +87,7 @@ test.describe('Job detail page', () => {
         }),
       });
     });
-    await page.goto('/app/jobs/job_e2e_001');
+    await page.goto('/jobs/job_e2e_001');
 
     await page.getByRole('button', { name: 'Report problem', exact: true }).click();
     const feedback = page.getByRole('dialog', { name: 'Report a problem' });
@@ -103,7 +103,7 @@ test.describe('Job detail page', () => {
     authenticatedPage: page,
   }) => {
     await page.route(isJobDetail('job_e2e_001'), jsonRoute(mockJob));
-    await page.goto('/app/jobs/job_e2e_001');
+    await page.goto('/jobs/job_e2e_001');
 
     await expect(page.getByText('Sunset mountains')).toBeVisible({ timeout: 5000 });
     await expect(page.getByText('A beautiful sunset over mountains')).toBeVisible();
@@ -117,7 +117,7 @@ test.describe('Job detail page', () => {
     await page.route(isJobDetail('missing_job'), (route) =>
       route.fulfill({ status: 404, body: JSON.stringify({ detail: 'Not found' }) }),
     );
-    await page.goto('/app/jobs/missing_job');
+    await page.goto('/jobs/missing_job');
 
     await expect(page.getByText('Job not found')).toBeVisible({ timeout: 5000 });
   });
@@ -127,12 +127,12 @@ test.describe('Job detail page', () => {
   }) => {
     const failedJob = { ...mockJob, status: 'failed', error: 'Provider timeout', outputs: [] };
     await page.route(isJobDetail('job_e2e_001'), jsonRoute(failedJob));
-    await page.goto('/app/jobs/job_e2e_001');
+    await page.goto('/jobs/job_e2e_001');
 
     const tryAgainLink = page.getByRole('link', { name: 'Try again' });
     await expect(tryAgainLink).toBeVisible({ timeout: 5000 });
     const href = await tryAgainLink.getAttribute('href');
-    expect(href).toContain('/app/create?prompt=');
+    expect(href).toContain('/create?prompt=');
     expect(href).toContain(encodeURIComponent(mockJob.prompt));
   });
 });

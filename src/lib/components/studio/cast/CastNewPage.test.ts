@@ -107,7 +107,7 @@ describe('cast create page', () => {
       (
         await screen.findByRole('link', { name: m.studio_cast_create_without_linking() })
       ).getAttribute('href'),
-    ).toBe('/app/cast/new');
+    ).toBe('/cast/new');
   });
 
   it('posts only normalized member fields and navigates to the created member', async () => {
@@ -141,7 +141,7 @@ describe('cast create page', () => {
       }),
     );
     await waitFor(() =>
-      expect(goto).toHaveBeenCalledWith('/app/cast/00000000-0000-4000-8000-000000000081'),
+      expect(goto).toHaveBeenCalledWith('/cast/00000000-0000-4000-8000-000000000081'),
     );
   });
 
@@ -173,7 +173,7 @@ describe('cast create page', () => {
     await seen;
     await waitFor(() => expect(fieldsLocked()).toEqual([true, true, true]));
     release();
-    await waitFor(() => expect(goto).toHaveBeenCalledWith(`/app/cast/${member.id}`));
+    await waitFor(() => expect(goto).toHaveBeenCalledWith(`/cast/${member.id}`));
   });
 
   it('fields are read-only while creating for an artist', async () => {
@@ -208,7 +208,7 @@ describe('cast create page', () => {
     await seen;
     await waitFor(() => expect(fieldsLocked()).toEqual([true, true, true]));
     release();
-    await waitFor(() => expect(goto).toHaveBeenCalledWith(`/app/cast/${member.id}`));
+    await waitFor(() => expect(goto).toHaveBeenCalledWith(`/cast/${member.id}`));
   });
 
   it('fields stay editable while the artist loads', async () => {
@@ -287,7 +287,7 @@ describe('cast create page', () => {
       expect(createBody).toEqual({ name: 'My version', appearance: null, description: null }),
     );
     await waitFor(() => expect(linkBody).toEqual({ performer_cast_member_id: member.id }));
-    await waitFor(() => expect(goto).toHaveBeenCalledWith(`/app/cast/${member.id}`));
+    await waitFor(() => expect(goto).toHaveBeenCalledWith(`/cast/${member.id}`));
   });
 
   it('first link shows no failure panel', async () => {
@@ -319,7 +319,7 @@ describe('cast create page', () => {
     expect(screen.queryByText(m.studio_cast_performer_error())).toBeNull();
     expect(screen.queryByRole('button', { name: m.studio_cast_linking() })).toBeNull();
     release();
-    await waitFor(() => expect(goto).toHaveBeenCalledWith(`/app/cast/${member.id}`));
+    await waitFor(() => expect(goto).toHaveBeenCalledWith(`/cast/${member.id}`));
   });
 
   it('keeps the link-failed panel while retrying', async () => {
@@ -365,7 +365,7 @@ describe('cast create page', () => {
         headers: { 'Content-Type': 'application/json' },
       }),
     );
-    await waitFor(() => expect(goto).toHaveBeenCalledWith(`/app/cast/${member.id}`));
+    await waitFor(() => expect(goto).toHaveBeenCalledWith(`/cast/${member.id}`));
     expect(linkRequests).toBe(2);
   });
 });

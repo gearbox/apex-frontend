@@ -47,11 +47,11 @@ test.describe('Artists accessibility', () => {
       return route.continue();
     });
 
-    await page.goto('/app/artists');
+    await page.goto('/artists');
     await expect(page.getByRole('heading', { name: 'Artists', exact: true })).toBeVisible();
     await expectNoSeriousAxeViolations(page);
 
-    await page.goto('/app/artists/new');
+    await page.goto('/artists/new');
     await expect(page.getByRole('heading', { name: 'Who is this artist?' })).toBeVisible();
     await expectNoSeriousAxeViolations(page);
     const human = page.getByRole('radio', { name: 'Human' });
@@ -62,7 +62,7 @@ test.describe('Artists accessibility', () => {
       'true',
     );
 
-    await page.goto('/app/artists/artist-a11y');
+    await page.goto('/artists/artist-a11y');
     await expect(page.getByRole('link', { name: 'Diary' })).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('tab', { name: 'Active' })).toHaveAttribute(
       'aria-selected',
@@ -75,7 +75,7 @@ test.describe('Artists accessibility', () => {
       'true',
     );
 
-    await page.goto('/app/artists/artist-a11y/profile');
+    await page.goto('/artists/artist-a11y/profile');
     await expect(
       page.getByRole('navigation', { name: 'Artist sections' }).getByRole('link', {
         name: 'Profile',

@@ -25,7 +25,7 @@ test.describe('Billing', () => {
   });
 
   test('the canonical top-up route opens Buy Tokens', async ({ authenticatedPage: page }) => {
-    await page.goto('/app/billing?tab=buy');
+    await page.goto('/billing?tab=buy');
 
     await expect(page.getByRole('button', { name: /pay with stripe/i })).toBeVisible();
   });
@@ -33,9 +33,9 @@ test.describe('Billing', () => {
   test('the legacy buy path redirects to the canonical Buy Tokens URL', async ({
     authenticatedPage: page,
   }) => {
-    await page.goto('/app/billing/buy');
+    await page.goto('/billing/buy');
 
-    await expect(page).toHaveURL(/\/app\/billing\?tab=buy/);
+    await expect(page).toHaveURL(/\/billing\?tab=buy/);
     await expect(page.getByRole('button', { name: /pay with stripe/i })).toBeVisible();
   });
 
@@ -64,7 +64,7 @@ test.describe('Billing', () => {
         ]),
       );
 
-      await page.goto('/app/billing?tab=buy');
+      await page.goto('/billing?tab=buy');
 
       const radios = page.getByRole('radio');
       await expect(radios).toHaveCount(3);

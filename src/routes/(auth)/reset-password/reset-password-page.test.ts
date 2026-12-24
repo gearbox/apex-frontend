@@ -15,7 +15,7 @@ const resetToken = '1f6c9b074e2d8a31c0f5b7e9d246a8c15f3e0b7d9a42c6e18f05b3d7a9c2
 
 beforeEach(() => {
   setupRecoveryUrlTest(
-    `http://localhost/reset-password?token=${resetToken}&source=mail&redirect=%2Fapp%2Flibrary`,
+    `http://localhost/reset-password?token=${resetToken}&source=mail&redirect=%2Flibrary`,
   );
 });
 
@@ -43,7 +43,7 @@ describe('reset password page URL cleanup', () => {
     });
     await fireEvent.click(screen.getByRole('button', { name: 'Update password' }));
 
-    expectRecoveryTokenSanitized(resetToken, { source: 'mail', redirect: '/app/library' });
+    expectRecoveryTokenSanitized(resetToken, { source: 'mail', redirect: '/library' });
 
     finishRequest();
   });

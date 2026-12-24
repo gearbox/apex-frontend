@@ -20,10 +20,10 @@ export const account = (allowed: boolean, canUseVoices = true, advancedControls 
 });
 
 export async function createTrack(page: Page) {
-  await page.goto('/app/studio/new');
+  await page.goto('/projects/new');
   await page.getByLabel('Project name').fill('Suno generation');
   await page.getByRole('button', { name: 'Create project' }).click();
-  await expect(page).toHaveURL(/\/app\/studio\/p1$/);
+  await expect(page).toHaveURL(/\/projects\/p1$/);
   const input = page.locator('#new-track-desktop, #new-track-mobile').filter({ visible: true });
   await input.fill('Track one');
   await input.press('Enter');
@@ -31,7 +31,7 @@ export async function createTrack(page: Page) {
     .getByRole('link', { name: /Track one/ })
     .filter({ visible: true })
     .click();
-  await expect(page).toHaveURL(/\/app\/studio\/p1\/tracks\/t1$/);
+  await expect(page).toHaveURL(/\/projects\/p1\/tracks\/t1$/);
 }
 
 export async function addPlan(page: Page, singer?: 'male' | 'female') {
@@ -474,7 +474,7 @@ export async function prepareArtistProfile(
       }),
     );
   }
-  await page.goto('/app/artists/artist-1/profile');
+  await page.goto('/artists/artist-1/profile');
 }
 
 export async function openGenerateTab(page: Page) {

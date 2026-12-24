@@ -83,7 +83,7 @@ describe('run terminal announcements', () => {
       expect.objectContaining({
         action: {
           label: expect.any(String),
-          href: '/app/studio/project-1/tracks/track-1?run=run-1',
+          href: '/projects/project-1/tracks/track-1?run=run-1',
         },
       }),
     );
