@@ -78,12 +78,8 @@
       }
     },
     onerror: (error) => {
-      if (error instanceof ApiRequestError) {
-        const message = timelineError(error);
-        if (message) addToast({ type: 'error', message });
-        return;
-      }
-      addToast({ type: 'error', message: m.studio_timeline_export_error() });
+      const message = timelineError(error, m.studio_timeline_export_error());
+      if (message) addToast({ type: 'error', message });
     },
   });
   let requestedVersionId = $derived($page.url.searchParams.get('version'));

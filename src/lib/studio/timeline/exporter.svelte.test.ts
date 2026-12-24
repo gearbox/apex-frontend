@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SaveActivationError } from '$lib/media/save';
+import type { SaveOutcome } from '$lib/media/save';
 import type { TimelineExport } from '$lib/queries/studioTimelines';
 import { TimelineExporter, type TimelineExporterDeps } from './exporter.svelte';
 
@@ -129,6 +130,62 @@ describe('TimelineExporter', () => {
       expect(exporter.readyError).toBe(outcome === 'failed');
       expect(deps.onerror).not.toHaveBeenCalled();
     }
+  });
+
+  it.each([
+    ['cancelled', 'cancelled' as const],
+    ['failed', new Error('share failed')],
+    ['activation expired', new SaveActivationError()],
+  ])('saves on a later tap after a %s attempt', async (_attempt, firstRetryOutcome) => {
+    const save = vi
+      .fn()
+      .mockRejectedValueOnce(new SaveActivationError())
+      .mockImplementationOnce(async () => {
+        if (firstRetryOutcome instanceof Error) throw firstRetryOutcome;
+        return firstRetryOutcome;
+      })
+      .mockResolvedValueOnce('shared' as const);
+    const { deps, exporter } = setup({ save });
+    await exporter.start(request);
+
+    await exporter.saveReady();
+    expect(exporter.ready?.filename).toBe(request.filename);
+    await exporter.saveReady();
+
+    expect(deps.save).toHaveBeenCalledTimes(3);
+    expect(deps.fetchExport).toHaveBeenCalledTimes(1);
+    expect(deps.onsaved).toHaveBeenCalledOnce();
+    expect(exporter.ready).toBeNull();
+    expect(exporter.readyError).toBe(false);
+  });
+
+  it('a discarded save does not release a newer save guard', async () => {
+    const firstSave = deferred<SaveOutcome>();
+    const secondSave = deferred<SaveOutcome>();
+    const save = vi
+      .fn()
+      .mockRejectedValueOnce(new SaveActivationError())
+      .mockReturnValueOnce(firstSave.promise)
+      .mockRejectedValueOnce(new SaveActivationError())
+      .mockReturnValueOnce(secondSave.promise);
+    const { deps, exporter } = setup({ save });
+    await exporter.start(request);
+    const savingFirst = exporter.saveReady();
+
+    exporter.discard();
+    await exporter.start(request);
+    const savingSecond = exporter.saveReady();
+    expect(deps.save).toHaveBeenCalledTimes(4);
+
+    firstSave.resolve('shared');
+    await savingFirst;
+    await exporter.saveReady();
+    expect(deps.save).toHaveBeenCalledTimes(4);
+
+    secondSave.resolve('shared');
+    await savingSecond;
+    expect(deps.onsaved).toHaveBeenCalledOnce();
+    expect(exporter.ready).toBeNull();
   });
 
   it('discard drops the export and ignores a late result', async () => {

@@ -425,7 +425,7 @@ export function trackAudioError(error: unknown): string {
 }
 
 /** Map timeline version reads and writes to the action the user needs to take. */
-export function timelineError(error: unknown): string {
+export function timelineError(error: unknown, fallback = m.studio_timeline_action_error()): string {
   if (error == null || isHandledGlobally(error)) return '';
   switch (errorCode(error)) {
     case 'timeline_is_current':
@@ -437,9 +437,9 @@ export function timelineError(error: unknown): string {
     case 'audio_version_not_found':
       return m.studio_timeline_audio_deleted();
     case 'network':
-      return m.studio_timeline_action_error();
+      return fallback;
     default:
-      return m.studio_timeline_action_error();
+      return fallback;
   }
 }
 

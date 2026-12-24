@@ -343,6 +343,7 @@ test('@mobile-webkit mobile Safari offers a fresh tap after sharing the fetched 
         const file = data.files?.[0];
         if (file) probe.filenames.push(file.name);
         if (probe.shareCount === 1) throw new DOMException('Activation expired', 'NotAllowedError');
+        if (probe.shareCount === 2) throw new DOMException('Share cancelled', 'AbortError');
       },
     });
   });
@@ -362,6 +363,8 @@ test('@mobile-webkit mobile Safari offers a fresh tap after sharing the fetched 
   await expect(readyDialog).toContainText('Timeline track - v2 - t1.lrc');
   await expect(readyDialog).toBeVisible();
   await readyDialog.getByRole('button', { name: 'Save' }).click();
+  await expect(readyDialog).toBeVisible();
+  await readyDialog.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Timeline export saved.')).toBeVisible();
   await expect(page.getByText("Lines left out because they aren't timed: 1")).toBeVisible();
   expect(requests.exportRequests).toHaveLength(1);
@@ -373,8 +376,9 @@ test('@mobile-webkit mobile Safari offers a fresh tap after sharing the fetched 
     ).__timelineShareProbe;
     return probe;
   });
-  expect(shareProbe.shareCount).toBe(2);
+  expect(shareProbe.shareCount).toBe(3);
   expect(shareProbe.filenames).toEqual([
+    'Timeline track - v2 - t1.lrc',
     'Timeline track - v2 - t1.lrc',
     'Timeline track - v2 - t1.lrc',
   ]);

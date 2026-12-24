@@ -349,6 +349,33 @@ describe('TimelinePage', () => {
     expect(filenames).toEqual(['First track - v3 - t2.lrc', 'First track - v3 - t2.lrc']);
   });
 
+  it('a failed export names the export', async () => {
+    server.use(
+      http.get(`${BASE}/v1/studio/timelines/:timeline_id/exports/:format`, () =>
+        HttpResponse.json(
+          { error: 'server_error', message: 'Failed', status_code: 500 },
+          { status: 500 },
+        ),
+      ),
+    );
+    mount();
+    await screen.findByText(m.studio_timeline_suno_draft_help());
+
+    await fireEvent.click(
+      screen.getByRole('button', { name: m.studio_timeline_actions({ number: '2' }) }),
+    );
+    await fireEvent.click(screen.getByRole('menuitem', { name: m.studio_timeline_export_lrc() }));
+
+    await waitFor(() => {
+      expect(get(toasts).some((toast) => toast.message === m.studio_timeline_export_error())).toBe(
+        true,
+      );
+    });
+    expect(get(toasts).some((toast) => toast.message === m.studio_timeline_action_error())).toBe(
+      false,
+    );
+  });
+
   it('shows and clears the preparing toast, including on unmount', async () => {
     const firstGate = deferred<void>();
     const firstStarted = deferred<void>();
