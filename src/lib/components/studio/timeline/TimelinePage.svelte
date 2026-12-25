@@ -11,6 +11,7 @@
   import { addToast, removeToast } from '$lib/stores/toasts';
   import { componentSession } from '$lib/utils/sessionTracker';
   import { timelineCoverage } from '$lib/studio/timeline/coverage';
+  import { docFromWire } from '$lib/studio/timeline/document';
   import type { PlanSection } from '$lib/studio/timeline/order';
   import { orderLyrics } from '$lib/studio/timeline/order';
   import { defaultTimelineVersion } from '$lib/studio/timeline/defaultVersion';
@@ -42,8 +43,6 @@
   import * as m from '$paraglide/messages';
 
   type LyricsSection = components['schemas']['LyricsSection'];
-  type SectionSpan = components['schemas']['SectionSpan'];
-  type LineSpan = components['schemas']['LineSpan'];
 
   let { projectId, trackId, audioId }: { projectId: string; trackId: string; audioId: string } =
     $props();
@@ -121,8 +120,7 @@
   const lyrics = $derived(lyricsQuery.data?.kind === 'lyrics' ? lyricsQuery.data : undefined);
   const planSections = $derived((plan?.content.sections ?? []) as PlanSection[]);
   const lyricsSections = $derived((lyrics?.content.sections ?? []) as LyricsSection[]);
-  const sectionSpans = $derived((shownTimeline?.content.sections ?? []) as SectionSpan[]);
-  const lineSpans = $derived((shownTimeline?.content.lines ?? []) as LineSpan[]);
+  const shownDoc = $derived(docFromWire(shownTimeline?.content ?? { sections: [], lines: [] }));
   const groups = $derived(orderLyrics(planSections, lyricsSections));
   const coverage = $derived(
     timelineCoverage(
@@ -533,16 +531,16 @@
               durationMs={playback.durationMs}
               currentMs={playback.currentMs}
               sections={planSections}
-              {sectionSpans}
-              {lineSpans}
+              sectionSpans={shownDoc.sections}
+              lineSpans={shownDoc.lines}
               onseek={(milliseconds) => playback.seek(milliseconds)}
               bind:zoom
               bind:follow
             />
             <TimelineLyricsList
               {groups}
-              {sectionSpans}
-              {lineSpans}
+              sectionSpans={shownDoc.sections}
+              lineSpans={shownDoc.lines}
               currentMs={playback.currentMs}
               {follow}
               onseek={(milliseconds) => playback.seek(milliseconds)}

@@ -8,6 +8,9 @@ import { MOCK_BASE_URL as BASE } from '../../../../mocks/config';
 import { server } from '../../../../mocks/server';
 import { detailPeaksNotReadyHandler } from '../../../../mocks/handlers/library';
 import { makeDetailPeaks } from '../../../../mocks/factories/studio';
+import type { LineSpan, SectionSpan } from '$lib/studio/timeline/document';
+import type { SectionLaneEditing } from '$lib/studio/timeline/laneEditing';
+import type { PlanSection } from '$lib/studio/timeline/order';
 import TimelineViewport from './TimelineViewport.svelte';
 import * as m from '$paraglide/messages';
 
@@ -15,9 +18,10 @@ type ViewportProps = {
   assetRef: string;
   durationMs: number;
   currentMs: number;
-  sections: [];
-  sectionSpans: [];
-  lineSpans: [];
+  sections: PlanSection[];
+  sectionSpans: SectionSpan[];
+  lineSpans: LineSpan[];
+  editing?: SectionLaneEditing;
   onseek: ReturnType<typeof vi.fn>;
   zoom: 1 | 2 | 4 | 8 | 16;
 };
@@ -49,7 +53,11 @@ const context = {
   stroke: vi.fn(),
 } as unknown as CanvasRenderingContext2D;
 
-function mount(zoom: 1 | 2 | 4 | 8 | 16, durationMs = 180_000) {
+function mount(
+  zoom: 1 | 2 | 4 | 8 | 16,
+  durationMs = 180_000,
+  overrides: Partial<ViewportProps> = {},
+) {
   const componentProps: ViewportProps = {
     assetRef: 'upload:timeline-viewport',
     durationMs,
@@ -59,6 +67,7 @@ function mount(zoom: 1 | 2 | 4 | 8 | 16, durationMs = 180_000) {
     lineSpans: [],
     onseek: vi.fn(),
     zoom,
+    ...overrides,
   };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const props = {
@@ -490,6 +499,42 @@ describe('TimelineViewport', () => {
     await mounted.setCurrentMs(60_000);
 
     expect(scroller.scrollLeft).toBe(0);
+  });
+
+  it('selecting or dragging a section neither seeks nor lets Follow move the view', async () => {
+    HTMLElement.prototype.setPointerCapture = vi.fn();
+    server.use(
+      http.get(`${BASE}/v1/library/assets/:asset_ref/peaks`, () =>
+        HttpResponse.json({ version: 1, buckets: 1024, level: 'overview', peaks: [] }),
+      ),
+    );
+    const editing = {
+      selectedId: 'verse',
+      onselect: vi.fn(),
+      ondragstart: vi.fn(),
+      ondrag: vi.fn(),
+      ondragend: vi.fn(),
+    };
+    const mounted = mount(4, 180_000, {
+      sections: [{ id: 'verse', kind: 'verse', label: 'Verse', delivery: [], instrumental: false }],
+      sectionSpans: [{ section_id: 'verse', start_ms: 0, end_ms: 90_000 }],
+      editing,
+    });
+    const scroller = document.querySelector<HTMLElement>('.timeline-scroll')!;
+    const handle = document.querySelector<HTMLElement>('[data-boundary-handle="end"]')!;
+    await fireEvent.click(screen.getByRole('button', { name: 'Verse' }));
+    expect(editing.onselect).toHaveBeenCalledWith('verse');
+
+    const pointer = { pointerId: 1, isPrimary: true, button: 0 };
+    await fireEvent.pointerDown(handle, { ...pointer, clientX: 100 });
+    await mounted.setCurrentMs(60_000);
+    expect(scroller.scrollLeft).toBe(0);
+    await fireEvent.pointerUp(handle, { ...pointer, clientX: 100 });
+    await fireEvent.click(handle);
+    expect(mounted.onseek).not.toHaveBeenCalled();
+    await mounted.setCurrentMs(61_000);
+    expect(scroller.scrollLeft).toBeGreaterThan(0);
+    Reflect.deleteProperty(HTMLElement.prototype, 'setPointerCapture');
   });
 
   it('falls back to overview and shows one notice when detail peaks are not ready', async () => {

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { onMount, tick, untrack } from 'svelte';
-  import { beforeNavigate, goto } from '$app/navigation';
+  import { tick, untrack } from 'svelte';
+  import { goto } from '$app/navigation';
   import {
     createMutation,
     createQuery,
@@ -26,8 +26,8 @@
     versionQueryOptions,
   } from '$lib/queries/studioVersions';
   import { componentSession } from '$lib/utils/sessionTracker';
-  import { currentUser, getAuthFailureReason } from '$lib/stores/auth';
   import { addToast } from '$lib/stores/toasts';
+  import { DraftAutosave } from '$lib/studio/draftAutosave.svelte';
   import { SongEditor } from '$lib/studio/SongEditor.svelte';
   import {
     buildSong,
@@ -98,7 +98,6 @@
     mutationKey: studioMutationKeys.trackDocuments(trackId),
     exact: true,
   });
-  let editorAvailable = $state(songDraftStore.available);
   let initialized = $state(false);
   let restoreChoice = $state<RestoreChoice | null>(null);
   let restoreToken = 0;
@@ -112,12 +111,18 @@
   let announcedDraft = $state<string | null>(null);
   let pageError = $state('');
   let sheet = $state<EditorSheet | null>(null);
-  let pendingLeave = $state<URL | null>(null);
-  let leaving = false;
-  let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
   let addSectionButton = $state<HTMLButtonElement>();
 
   const draftKey = $derived(editor.draft ? JSON.stringify($state.snapshot(editor.draft)) : '');
+  const autosave = new DraftAutosave({
+    // Every edit changes the key.
+    revision: () => draftKey,
+    needsLocalCopy: () => editor.needsLocalCopy,
+    persist: () => editor.persist(),
+    store: songDraftStore,
+    // While a choice is pending the stored record is untouchable: the editor shows the server's.
+    held: () => restoreChoice !== null,
+  });
   // Server issues belong to the draft that got the 422 and vanish as soon as it differs.
   const liveServerIssues = $derived(serverIssues?.forDraft === draftKey ? serverIssues.issues : []);
   const summaryIssues = $derived(
@@ -129,7 +134,7 @@
   const saveStatus = $derived<SaveStatus>(
     saving
       ? 'saving'
-      : editor.dirty || (editor.needsLocalCopy && !editorAvailable)
+      : editor.dirty || (editor.needsLocalCopy && !autosave.storageAvailable)
         ? 'unsaved'
         : editor.needsLocalCopy
           ? 'device'
@@ -280,74 +285,6 @@
     chooserOpen = false;
   }
 
-  function cancelAutosave(): void {
-    clearTimeout(autosaveTimer);
-    autosaveTimer = undefined;
-  }
-
-  function persistNow(): void {
-    cancelAutosave();
-    // While a choice is pending the stored record is untouchable: the editor shows the server's.
-    if (restoreChoice) return;
-    editor.persist();
-    editorAvailable = songDraftStore.available;
-  }
-
-  /** Writes what the debounce still holds. An idle editor leaves storage alone, so hiding a clean
-   *  tab cannot delete the draft another tab keeps for this track. */
-  function flushAutosave(): void {
-    if (autosaveTimer !== undefined) persistNow();
-  }
-
-  $effect(() => {
-    // Every edit changes the key.
-    if (!draftKey || restoreChoice) return;
-    if (!editor.needsLocalCopy) {
-      untrack(persistNow);
-      return;
-    }
-    autosaveTimer = setTimeout(persistNow, 400);
-    return cancelAutosave;
-  });
-
-  onMount(() => {
-    // iOS can suspend or kill a backgrounded PWA without any navigation event.
-    const flushWhenHidden = () => {
-      if (document.visibilityState === 'hidden') flushAutosave();
-    };
-    document.addEventListener('visibilitychange', flushWhenHidden);
-    window.addEventListener('pagehide', flushAutosave);
-    // The page unmounts this editor as soon as the user is cleared, before any navigation hook.
-    // A session that died on its own keeps the last keystrokes. Sign-out and account deletion
-    // record no such reason, so the drafts they clear are not written back.
-    const stopWatchingUser = currentUser.subscribe((user) => {
-      const reason = getAuthFailureReason();
-      if (!user && reason !== null && reason !== 'network') flushAutosave();
-    });
-    return () => {
-      document.removeEventListener('visibilitychange', flushWhenHidden);
-      window.removeEventListener('pagehide', flushAutosave);
-      stopWatchingUser();
-    };
-  });
-
-  beforeNavigate((navigation) => {
-    if (leaving) return;
-    if (editor.needsLocalCopy || autosaveTimer !== undefined) persistNow();
-    if (editorAvailable || !editor.needsLocalCopy) return;
-    navigation.cancel();
-    // A closing tab cannot show our sheet: cancelling makes the browser ask in its own dialog.
-    if (navigation.type !== 'leave') pendingLeave = navigation.to?.url ?? null;
-  });
-
-  function leaveAnyway(): void {
-    const target = pendingLeave;
-    if (!target) return;
-    pendingLeave = null;
-    leaving = true;
-    void goto(target);
-  }
-
   /** Open every disclosure around a control: hidden content cannot take focus. */
   function reveal(target: HTMLElement): void {
     let details = target.closest('details');
@@ -469,7 +406,7 @@
       return;
     }
     // The device copy is current before the first request leaves.
-    persistNow();
+    autosave.persistNow();
     const snapshot = editor.built;
     const snapshotKey = draftKey;
     const captured = session.capture();
@@ -484,7 +421,7 @@
         // with this very save. A newer editor's record is left alone.
         if (captured.active || editor.ownsStoredRecord()) {
           editor.rebase(outcome.pair, { plan: snapshot.plan, lyrics: snapshot.lyrics });
-          persistNow();
+          autosave.persistNow();
           attempted = false;
         }
         return;
@@ -680,7 +617,7 @@
             >{m.studio_retry()}</button
           >
         </p>{/if}
-      {#if !editorAvailable && editor.needsLocalCopy}<p
+      {#if !autosave.storageAvailable && editor.needsLocalCopy}<p
           role="status"
           class="rounded-lg bg-warning/10 p-3 text-sm"
         >
@@ -787,10 +724,10 @@
   {/if}
 </div>
 
-{#if pendingLeave}
+{#if autosave.pendingLeave}
   <Sheet
     labelledby="song-editor-leave-title"
-    onclose={() => (pendingLeave = null)}
+    onclose={() => autosave.stay()}
     panelClass="space-y-4"
   >
     <h2 id="song-editor-leave-title" class="font-display text-xl font-semibold">
@@ -801,8 +738,8 @@
       cancelLabel={m.studio_editor_stay()}
       primaryLabel={m.studio_editor_leave()}
       primaryVariant="danger"
-      oncancel={() => (pendingLeave = null)}
-      onprimary={leaveAnyway}
+      oncancel={() => autosave.stay()}
+      onprimary={() => autosave.leave()}
     />
   </Sheet>
 {/if}

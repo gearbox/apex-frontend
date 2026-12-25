@@ -8,9 +8,11 @@ import { clearSunoGenerateFormsForUser } from './sunoGenerateForm.svelte';
 import { clearSunoGenerationRevisions } from '$lib/queries/sunoGeneration';
 import { clearMemoryDraftFlowsForUser } from './chat/chatMemoryDraftFlows.svelte';
 import { songDraftStore } from './songDraftStore';
+import { timelineDraftStore } from './timeline/timelineDraftStore';
 
 export function clearStudioSessionStateForUser(userId: string): void {
   songDraftStore.clearUser(userId);
+  timelineDraftStore.clearUser(userId);
   activityStore.clear(userId);
   clearRunFormsForUser(userId);
   clearInterviewComposersForUser(userId);

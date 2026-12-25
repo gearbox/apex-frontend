@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { LyricsDocument, PlanDocument } from './songDraft';
-import { createMemorySongDraftStore } from './songDraftStore';
+import { createLocalSongDraftStore } from './songDraftStore';
+import { FakeStorage } from '../../tests/fakeStorage';
 import { SongEditor } from './SongEditor.svelte';
 
 /** An editor on a saved song: a sung verse and an instrumental solo. */
 function savedSong() {
-  const store = createMemorySongDraftStore();
+  const store = createLocalSongDraftStore(new FakeStorage());
   const editor = new SongEditor({
     store,
     userId: 'u1',
@@ -34,7 +35,7 @@ describe('SongEditor draft operations', () => {
   it('adds, moves, duplicates and removes sections with their lyrics', () => {
     let id = 0;
     const editor = new SongEditor({
-      store: createMemorySongDraftStore(),
+      store: createLocalSongDraftStore(new FakeStorage()),
       userId: 'u1',
       trackId: 't1',
       makeId: () => `section-${++id}`,
@@ -91,7 +92,7 @@ describe('SongEditor draft operations', () => {
   });
 
   it('persists only dirty drafts and removes them once clean', () => {
-    const store = createMemorySongDraftStore();
+    const store = createLocalSongDraftStore(new FakeStorage());
     const editor = new SongEditor({
       store,
       userId: 'u1',
@@ -110,7 +111,7 @@ describe('SongEditor draft operations', () => {
   });
 
   it('restores a legacy draft with options from its base plan and persists the full shape', () => {
-    const store = createMemorySongDraftStore();
+    const store = createLocalSongDraftStore(new FakeStorage());
     const editor = new SongEditor({
       store,
       userId: 'u1',

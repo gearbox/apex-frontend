@@ -1,14 +1,12 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import type { components } from '$lib/api/types';
+  import type { LineSpan, SectionSpan } from '$lib/studio/timeline/document';
   import type { OrderedLyricsSection } from '$lib/studio/timeline/order';
   import { lineKey } from '$lib/studio/timeline/order';
   import { formatTimelineMs } from '$lib/studio/timeline/time';
   import { sectionDisplayName } from '$lib/studio/sections';
   import * as m from '$paraglide/messages';
 
-  type SectionSpan = components['schemas']['SectionSpan'];
-  type LineSpan = components['schemas']['LineSpan'];
   let {
     groups,
     sectionSpans,
@@ -18,8 +16,8 @@
     onseek,
   }: {
     groups: OrderedLyricsSection[];
-    sectionSpans: SectionSpan[];
-    lineSpans: LineSpan[];
+    sectionSpans: readonly SectionSpan[];
+    lineSpans: readonly LineSpan[];
     currentMs: number;
     follow: boolean;
     onseek: (milliseconds: number) => void;
