@@ -4,6 +4,7 @@ import { QueryClient } from '@tanstack/svelte-query';
 import { http, HttpResponse } from 'msw';
 import type { Component } from 'svelte';
 import QueryHarness from '../../../../tests/QueryHarness.svelte';
+import { IntersectingObserver } from '../../../../tests/intersectingObserver';
 import { server } from '../../../../mocks/server';
 import { MOCK_BASE_URL as BASE } from '../../../../mocks/config';
 import { makeArtist, makeProjectProfile } from '../../../../mocks/factories/studio';
@@ -139,4 +140,31 @@ it('uses a counted track label and formats relative dates in the app locale', as
   const russianClient = show();
   expect(await screen.findByText(/Треки: 1 · вчера/)).toBeTruthy();
   russianClient.clear();
+});
+
+it('requests a failing next page once while the sentinel stays in view', async () => {
+  vi.stubGlobal('IntersectionObserver', IntersectingObserver);
+  let nextPageReads = 0;
+  server.use(
+    http.get(`${BASE}/v1/studio/projects`, ({ request }) => {
+      if (!new URL(request.url).searchParams.has('cursor'))
+        return HttpResponse.json({
+          items: [makeProjectProfile({ library_project_id: 'p1', name: 'First page' })],
+          limit: 30,
+          has_more: true,
+          next_cursor: 'next',
+        });
+      nextPageReads++;
+      return HttpResponse.json(
+        { error: 'server_error', message: 'failed', status_code: 500 },
+        { status: 500 },
+      );
+    }),
+  );
+  const client = show();
+  expect(await screen.findByRole('status')).toBeTruthy();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(nextPageReads).toBe(1);
+  expect(screen.getByText('First page')).toBeTruthy();
+  client.clear();
 });

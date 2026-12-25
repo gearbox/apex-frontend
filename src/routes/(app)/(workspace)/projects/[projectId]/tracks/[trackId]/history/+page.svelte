@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { autoPagingBlocked } from '$lib/queries/pagination';
   import { onDestroy, tick } from 'svelte';
   import { page } from '$app/stores';
   import {
@@ -328,8 +329,18 @@
               {m.studio_history_lyrics()}
             </h2>
           {/if}
-          {#if list.query.isRefetchError && list.items.length}
-            <p role="status" class="mt-2 text-sm text-warning">{m.studio_refresh_error()}</p>
+          {#if list.items.length && (list.query.isRefetchError || list.query.isFetchNextPageError)}
+            <p role="status" class="mt-2 text-sm text-warning">
+              {m.studio_refresh_error()}
+              <button
+                type="button"
+                class="text-accent"
+                onclick={() =>
+                  void (list.query.isFetchNextPageError
+                    ? list.query.fetchNextPage()
+                    : list.query.refetch())}>{m.studio_retry()}</button
+              >
+            </p>
           {/if}
           {#if list.query.isLoadingError && !list.items.length}
             <p role="alert" class="mt-3">{m.studio_loading_error()}</p>
@@ -387,7 +398,7 @@
             </ol>
           {/if}
           <InfiniteScrollSentinel
-            disabled={!list.query.hasNextPage || list.query.isFetchingNextPage}
+            disabled={autoPagingBlocked(list.query)}
             onVisible={() => {
               if (list.query.hasNextPage && !list.query.isFetchingNextPage)
                 void list.query.fetchNextPage();

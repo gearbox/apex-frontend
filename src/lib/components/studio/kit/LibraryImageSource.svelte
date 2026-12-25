@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { autoPagingBlocked } from '$lib/queries/pagination';
   import { createInfiniteQuery } from '@tanstack/svelte-query';
   import type { Snippet } from 'svelte';
   import type { components } from '$lib/api/types';
@@ -79,9 +80,7 @@
       <div class="col-span-full">
         <InfiniteScrollSentinel
           onVisible={() => void libraryQuery.fetchNextPage()}
-          disabled={!libraryQuery.hasNextPage ||
-            libraryQuery.isFetchingNextPage ||
-            libraryQuery.isFetchNextPageError}
+          disabled={autoPagingBlocked(libraryQuery)}
         />
       </div>
     {/snippet}

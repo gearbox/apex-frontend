@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { autoPagingBlocked } from '$lib/queries/pagination';
   import { onMount, onDestroy } from 'svelte';
   import { createInfiniteQuery, createMutation, useQueryClient } from '@tanstack/svelte-query';
   import { X, Check, Trash2 } from '@lucide/svelte';
@@ -301,6 +302,8 @@
               <div class="aspect-square animate-pulse rounded-lg bg-bg"></div>
             {/each}
           </div>
+        {:else if uploadsQuery.isLoadingError}
+          {@render loadFailed(uploadsQuery)}
         {:else if uploadItems.length === 0}
           <div class="flex flex-col items-center justify-center py-12 text-center">
             <p class="text-sm text-text-dim">No uploads yet</p>
@@ -373,8 +376,9 @@
                 uploadsQuery.fetchNextPage();
               }
             }}
-            disabled={!uploadsQuery.hasNextPage || uploadsQuery.isFetchingNextPage}
+            disabled={autoPagingBlocked(uploadsQuery)}
           />
+          {@render refreshFailed(uploadsQuery)}
 
           {#if uploadsQuery.isFetchingNextPage}
             <div class="flex justify-center py-3">
@@ -390,6 +394,8 @@
               <div class="aspect-square animate-pulse rounded-lg bg-bg"></div>
             {/each}
           </div>
+        {:else if generatedQuery.isLoadingError}
+          {@render loadFailed(generatedQuery)}
         {:else if generatedItems.length === 0}
           <div class="flex flex-col items-center justify-center py-12 text-center">
             <p class="text-sm text-text-dim">No generated media yet</p>
@@ -434,8 +440,9 @@
                 generatedQuery.fetchNextPage();
               }
             }}
-            disabled={!generatedQuery.hasNextPage || generatedQuery.isFetchingNextPage}
+            disabled={autoPagingBlocked(generatedQuery)}
           />
+          {@render refreshFailed(generatedQuery)}
 
           {#if generatedQuery.isFetchingNextPage}
             <div class="flex justify-center py-3">
@@ -471,3 +478,28 @@
     oncancel={() => (uploadDeleteTarget = null)}
   />
 {/if}
+
+{#snippet loadFailed(query: typeof uploadsQuery)}
+  <div role="alert" class="py-12 text-center text-sm">
+    <p>{m.library_load_error()}</p>
+    <button
+      type="button"
+      class="mt-2 font-medium text-accent hover:underline"
+      onclick={() => void query.refetch()}>{m.studio_retry()}</button
+    >
+  </div>
+{/snippet}
+
+{#snippet refreshFailed(query: typeof uploadsQuery)}
+  {#if query.isRefetchError || query.isFetchNextPageError}
+    <p role="status" class="py-3 text-center text-sm text-warning">
+      {m.studio_refresh_error()}
+      <button
+        type="button"
+        class="font-medium text-accent hover:underline"
+        onclick={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())}
+        >{m.studio_retry()}</button
+      >
+    </p>
+  {/if}
+{/snippet}

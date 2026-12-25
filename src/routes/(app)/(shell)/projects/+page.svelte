@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { autoPagingBlocked } from '$lib/queries/pagination';
   import { createInfiniteQuery, createQuery } from '@tanstack/svelte-query';
   import { projectsInfiniteQueryOptions } from '$lib/queries/studioProjects';
   import { artistsQueryOptions } from '$lib/queries/studio';
@@ -88,7 +89,7 @@
         >{/each}
     </div>
     <InfiniteScrollSentinel
-      disabled={!projects.hasNextPage || projects.isFetchingNextPage}
+      disabled={autoPagingBlocked(projects)}
       onVisible={() => void projects.fetchNextPage()}
     />{/if}
   <div class="mt-12 flex items-center justify-between">
