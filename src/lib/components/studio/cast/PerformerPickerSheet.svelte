@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { autoPagingBlocked } from '$lib/queries/pagination';
   import { createInfiniteQuery } from '@tanstack/svelte-query';
   import type { components } from '$lib/api/types';
   import InfiniteScrollSentinel from '$lib/components/shared/InfiniteScrollSentinel.svelte';
@@ -125,7 +126,7 @@
       {#if castQuery.hasNextPage}
         <InfiniteScrollSentinel
           onVisible={() => void castQuery.fetchNextPage()}
-          disabled={busy || castQuery.isFetchingNextPage || castQuery.isFetchNextPageError}
+          disabled={busy || autoPagingBlocked(castQuery)}
         />
       {/if}
     {/if}

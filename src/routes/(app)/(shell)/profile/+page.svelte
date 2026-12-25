@@ -38,13 +38,18 @@
   let verificationNotice = $state('');
   let verificationError = $state('');
   let refreshFlight: Promise<void> | null = null;
+  let refreshAgain = false;
   const setPasswordMutation = createMutation(() => setPasswordMutationOptions());
   const resendMutation = createMutation(() => resendVerificationMutationOptions());
 
   async function refreshProfile(): Promise<void> {
     const userId = getCurrentUser()?.id;
     if (!userId) return;
-    if (refreshFlight) return refreshFlight;
+    if (refreshFlight) {
+      // The answer in flight may predate this request (for example, a verification elsewhere).
+      refreshAgain = true;
+      return refreshFlight;
+    }
     refreshFlight = (async () => {
       const profile = await fetchCurrentUserProfile();
       if (getCurrentUser()?.id === userId) {
@@ -59,6 +64,10 @@
       await refreshFlight;
     } finally {
       refreshFlight = null;
+      if (refreshAgain) {
+        refreshAgain = false;
+        void refreshProfile().catch(() => undefined);
+      }
     }
   }
 

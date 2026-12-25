@@ -5,6 +5,7 @@ import type { ComponentProps } from 'svelte';
 import { writable, type Writable } from 'svelte/store';
 import { http, HttpResponse } from 'msw';
 import QueryHarness from '../../../../../../../../tests/QueryHarness.svelte';
+import { IntersectingObserver } from '../../../../../../../../tests/intersectingObserver';
 import { server } from '../../../../../../../../mocks/server';
 import { MOCK_BASE_URL as BASE } from '../../../../../../../../mocks/config';
 import {
@@ -651,5 +652,56 @@ it('keeps the version lists visible after a list refetch error', async () => {
     await screen.findByText('Could not refresh. Your existing content is still available.'),
   ).toBeTruthy();
   expect(within(planList!).getByRole('button', { name: /v1/ })).toBeTruthy();
+  client.clear();
+});
+
+it('stops after a failed older page, keeps the versions and retries on request', async () => {
+  vi.stubGlobal('IntersectionObserver', IntersectingObserver);
+  const { client, plans } = setup();
+  let olderReads = 0;
+  let failing = true;
+  server.use(
+    http.get(`${BASE}/v1/studio/tracks/t1/versions`, ({ request }) => {
+      const query = new URL(request.url).searchParams;
+      if (query.get('kind') !== 'plan') return HttpResponse.json(makeCursorPage([], 30, false));
+      if (!query.has('cursor'))
+        return HttpResponse.json({ items: plans, limit: 30, has_more: true, next_cursor: 'older' });
+      olderReads++;
+      if (failing)
+        return HttpResponse.json(
+          { error: 'server_error', message: 'failed', status_code: 500 },
+          { status: 500 },
+        );
+      const oldest = makeVersionSummary({ id: 'plan-0', kind: 'plan', version_number: 7 });
+      return HttpResponse.json(makeCursorPage([oldest], 30, false));
+    }),
+  );
+
+  const retry = await screen.findByRole('button', { name: 'Try again' });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(olderReads).toBe(1);
+  expect(screen.getByText('v2')).toBeTruthy();
+
+  failing = false;
+  await fireEvent.click(retry);
+  expect(await screen.findByText('v7')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  client.clear();
+});
+
+it('offers a retry when an empty version list fails to refresh', async () => {
+  const { client } = setup({ currentLyrics: null, lyricsVersions: [] });
+  await screen.findByText('No versions yet.');
+  server.use(
+    http.get(`${BASE}/v1/studio/tracks/t1/versions`, () =>
+      HttpResponse.json(
+        { error: 'server_error', message: 'failed', status_code: 500 },
+        { status: 500 },
+      ),
+    ),
+  );
+  await client.refetchQueries({ queryKey: studioKeys.all });
+  // One notice for the plans on screen, one for the empty lyrics list.
+  expect(await screen.findAllByRole('button', { name: 'Try again' })).toHaveLength(2);
   client.clear();
 });

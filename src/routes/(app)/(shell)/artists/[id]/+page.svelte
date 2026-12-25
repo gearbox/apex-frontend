@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { autoPagingBlocked } from '$lib/queries/pagination';
   import { onMount, tick } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { page } from '$app/stores';
@@ -536,9 +537,7 @@
         </div>
       {/if}
       <InfiniteScrollSentinel
-        disabled={!memoriesQuery.hasNextPage ||
-          memoriesQuery.isFetchingNextPage ||
-          memoriesQuery.isFetchNextPageError}
+        disabled={autoPagingBlocked(memoriesQuery)}
         onVisible={() => void memoriesQuery.fetchNextPage()}
       />
       {#if memoriesQuery.isFetchingNextPage}<div class="flex justify-center py-4">

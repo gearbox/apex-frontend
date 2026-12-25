@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { autoPagingBlocked } from '$lib/queries/pagination';
   import { ROUTES } from '$lib/utils/routes';
   import { onDestroy, untrack } from 'svelte';
   import { SvelteURLSearchParams } from 'svelte/reactivity';
@@ -552,7 +553,7 @@
         <div class="aspect-square animate-pulse rounded-xl bg-surface"></div>
       {/each}
     </div>
-  {:else if libraryQuery.isError}
+  {:else if libraryQuery.isLoadingError}
     <div
       class="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-surface/50 py-20"
     >
@@ -606,7 +607,7 @@
       onCardExtractFrame={(item) => openViewerForItem(item, { frameExtraction: true })}
       onCardViewSettings={(item) => openViewerForItem(item)}
       onLoadMore={handleLoadMore}
-      loadMoreDisabled={!libraryQuery.hasNextPage || libraryQuery.isFetchingNextPage}
+      loadMoreDisabled={autoPagingBlocked(libraryQuery)}
       selectionActive={selection.active}
       selectedRefs={selection.refs}
       {bulkErrorRefs}
@@ -624,6 +625,20 @@
     {:else if !libraryQuery.hasNextPage && allItems.length > 0}
       <p class="py-4 text-center text-xs text-text-dim">{m.library_all_caught_up()}</p>
     {/if}
+  {/if}
+
+  {#if libraryQuery.isRefetchError || libraryQuery.isFetchNextPageError}
+    <p role="status" class="py-4 text-center text-sm text-warning">
+      {m.studio_refresh_error()}
+      <button
+        type="button"
+        class="font-medium text-accent hover:underline"
+        onclick={() =>
+          void (libraryQuery.isFetchNextPageError
+            ? libraryQuery.fetchNextPage()
+            : libraryQuery.refetch())}>{m.studio_retry()}</button
+      >
+    </p>
   {/if}
 </div>
 

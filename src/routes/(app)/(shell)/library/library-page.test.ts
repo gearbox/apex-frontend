@@ -86,6 +86,9 @@ vi.mock('@tanstack/svelte-query', () => ({
       isError: false,
       hasNextPage: state.hasNextPage,
       isFetchingNextPage: false,
+      isFetchNextPageError: false,
+      isRefetchError: false,
+      isLoadingError: false,
       fetchNextPage: state.fetchNextPageMock,
       refetch: vi.fn(),
     };

@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite dev",
     "paraglide:compile": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide --strategy localStorage preferredLanguage baseLocale --emit-ts-declarations",
-    "build": "NODE_OPTIONS=\"${NODE_OPTIONS:-} --max-old-space-size=${APEX_BUILD_HEAP_MB:-4096}\" vite build",
+    "build": "NODE_OPTIONS=\"${NODE_OPTIONS:-} --max-old-space-size=${APEX_BUILD_HEAP_MB:-4096}\" vite build && pnpm generate",
     "preview": "vite preview",
     "generate": "pnpm paraglide:compile && svelte-kit sync",
     "check": "pnpm generate && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
