@@ -175,6 +175,37 @@ describe('profile page', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
+  it('refreshes again when focus returns while an older refresh is in flight', async () => {
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => (releaseFirst = resolve));
+    let reads = 0;
+    server.use(
+      http.post(`${BASE}/v1/auth/resend-verification`, () =>
+        HttpResponse.json({ message: 'Verification email sent' }),
+      ),
+      http.get(`${BASE}/v1/users/me`, async () => {
+        const first = ++reads === 1;
+        if (first) await firstGate;
+        return HttpResponse.json({
+          ...makeUserProfile({ email_verified: !first }),
+          locale: 'en',
+          is_active: true,
+        });
+      }),
+    );
+    authenticate({ email_verified: false });
+    renderProfile();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Resend verification email' }));
+    await waitFor(() => expect(reads).toBe(1));
+    window.dispatchEvent(new Event('focus'));
+    window.dispatchEvent(new Event('focus'));
+    releaseFirst();
+
+    expect(await screen.findByText('Verified')).toBeTruthy();
+    expect(reads).toBe(2);
+  });
+
   it('shows localized rate-limit copy when Set a password is throttled', async () => {
     server.use(http.post(`${BASE}/v1/auth/forgot-password`, () => rateLimitResponse()));
     authenticate({ has_password: false });
