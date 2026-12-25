@@ -93,6 +93,8 @@ export default ts.config(
       'no-restricted-syntax': ['error', ...NO_PRODUCT_BRANCHING, ...NO_HARDCODED_APP_PATHS],
     },
   },
+  // The one place that spells the paths out. Later blocks replace a rule's options, so the
+  // product rule is repeated here.
   {
     files: ['src/lib/utils/routes.ts'],
     rules: { 'no-restricted-syntax': ['error', ...NO_PRODUCT_BRANCHING] },
