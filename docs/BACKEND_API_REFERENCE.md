@@ -1,6 +1,94 @@
 # Backend API Reference — Apex REST API
 
-> _Last updated: 2026-10-07 — **Server-side frame extraction and browser presigned-URL routes removed**
+> _Last updated: 2026-12-16 — **Studio final cut (migration 073).** A storyboard's picked takes and
+> its song are assembled into one music video for a flat price. New routes: the final-cut quote,
+> queue, list, read and delete (below), the `studio.final_cut.updated` event, and the errors
+> `storyboard_incomplete`, `final_cut_not_ready`, `final_cut_too_large`, `final_cut_queue_full`,
+> `final_cut_limit`, `final_cut_in_progress` and `final_cut_not_found`. Library items and detail
+> gain `origin`. Deleting an audio version or a track with a cut in flight is `409
+> final_cut_in_progress`. See Studio contract §23. **Frontend must re-run `gen:api`.**_
+
+> _Last updated: 2026-12-15 — **Studio Suno cover import (migration 072).**
+> `POST /v1/studio/audio/{id}/artwork/imports/suno` returns `200 TrackOut` and shares
+> `SUNO_IMPORTS_PER_USER_PER_HOUR` with song imports. MCP `get_track` now includes `release_kit`;
+> `get_project` now includes `artwork`. See Studio contract §22 for behavior and errors._
+
+> _Last updated: 2026-12-14 — **Studio manual release kit (migration 071).** Tracks have a
+> caption, story and pinned artwork; track artwork falls back to the studio project's artwork.
+> New routes: `PUT` / `DELETE /v1/studio/tracks/{id}/artwork` and `PUT` / `DELETE
+> /v1/studio/projects/{id}/artwork` (all return 200 with the resolved DTO). See
+> `docs/contracts/studio-contract.md` §22 for limits, errors and fallback behavior._
+
+> _Last updated: 2026-12-07 — **Studio shots and takes (migration 068).** Render the shots of a
+> storyboard as Wan video takes after a confirmed quote, pick one take per shot, and rewrite a
+> shot's prompt with a new run kind. Additive: new routes, `Run.result_text`, run kind
+> `shot_prompt`, the `studio.take.updated` event, and the generic `generation_jobs.hidden_from_library`
+> flag (takes are left out of the library Gallery until the user shows one). See the Studio Shots
+> and Takes section below. **Frontend must re-run `gen:api`.**_
+> Lineage: a hidden take is `404` as a focus and ends an ancestor walk (Part B)._
+
+> _Last updated: 2026-12-01 — **CORS exposes `Retry-After` and `X-RateLimit-*`.**_ Browsers can read
+> these headers cross-origin. No status, body, or header value changed; the frontend's `429`
+> handling and Suno waits use the server's values from now on.
+
+> _Prior (2026-12-01) — **OpenAPI documents every success.**_ Suno authorize, import and keep
+> responses now have named schemas (`SunoAuthorizeOut`, `SunoSongImportOut`); the Suno timing
+> import (already `SunoTimelineImportOut`) also documents its `200` replay. OpenAPI now documents
+> every replay or alternate success for
+> `POST /v1/integrations/suno/authorize`, `POST /v1/studio/tracks/{id}/imports/suno-song`,
+> `POST /v1/studio/suno-songs/{id}/keep`, `POST /v1/studio/audio/{id}/timelines/imports/suno`,
+> `POST /v1/studio/tracks/{id}/suno-generations`, `POST /v1/studio/tracks/{id}/runs`,
+> `POST /v1/studio/tracks/{id}/versions`, `POST /v1/studio/tracks/{id}/imports/suno`,
+> `POST /v1/studio/audio/{id}/timelines`, `PUT /v1/studio/projects/{id}`,
+> `POST /v1/studio/audio/{id}/storyboards` and
+> `POST /v1/studio/audio/{id}/analysis/imports/suno`. Eleven non-Studio POSTs now document `200`,
+> the status they have always returned: auth login/refresh/logout, user password/logout-all, Stripe
+> and NowPayments webhooks, admin account adjustment, and GPU session pause/resume/stop.
+> **Frontend must re-run `gen:api`. No runtime behaviour changed.**
+>
+> _Prior (2026-11-30) — **Studio Storyboards (migration 066).** Save timed shot lists,
+> import Suno beat and section analysis, or queue a director run for a complete timeline.
+> See the Studio Storyboards section below._
+>
+> _Prior (2026-11-29) — **Suno generation (additive, off by default; §2d).** A user who
+> allows spending (`authorize {generate: true}`) generates songs from a track's plan and lyrics on
+> their own Suno credits, listens to them through Apex and keeps the ones they like. New event
+> `studio.suno_generation.updated`. Additive fields: `SunoConnection.can_generate`,
+> `SunoSongImportResult.documents_missing`, `Artist.suno_voice_id`, and
+> `download_credits_remaining` in the `detail` of `suno_download_requires_credit`. Frontend should
+> regenerate types (`gen:api`)._
+>
+> _Prior (2026-11-28): **Suno link (additive, off by default; §2d).** Connect your own
+> suno.com account, browse its library and import songs into studio tracks.
+> `TrackAudio` gains `external` and its `origin` may be `"suno"`; `DELETE /v1/users/me` also
+> disconnects connected accounts. Frontend should regenerate types (`gen:api`)._
+>
+> _Prior (2026-11-27): **U+0000 is refused (`400 invalid_character`, all routes; §18).** A
+> request whose JSON body, query string or path parameters hold the NUL character is refused before
+> anything is read or written (it used to be a `500`). `POST /v1/feedback` and the admin feedback
+> `PATCH` now answer `invalid_character` for it too, not `validation_error` / `bad_request`._
+>
+> _Prior (2026-11-24): **Library `expiring` / `expiring_soon` and holds (semantics fix, no schema change).**
+> A held asset never expires while it is held, so the `expiring` filter and the `expiring_soon` sort
+> use the **effective expiry**: `9999-12-31T00:00:00Z` for a held asset, its stored `expires_at`
+> otherwise. `expiring=true` never lists a held asset (and `expiring=false` always does);
+> `sort=expiring_soon` puts held assets last. `expires_at` in every payload is unchanged (still the
+> stored value) and so is `held`. A cursor issued before this change may repeat or skip around held
+> rows on that one next page._
+>
+> _Prior (2026-11-24): **Asset holds (additive).** Any part of the product can *hold* a library
+> asset (today: Studio cast references, `docs/contracts/studio-contract.md` §14). A held asset is
+> never swept by retention, cannot be deleted, and gets its retention clock restarted when its last
+> hold goes. (1) `LibraryAssetItem` / `LibraryAssetDetail` / `LibraryOutputItem` gain a required
+> `held: boolean` (hide the expiry countdown while it is `true`; `expires_at` keeps its meaning).
+> (2) `DELETE /v1/library/assets/{asset_ref}` and `DELETE /v1/jobs/{job_id}` answer
+> `409 asset_held` with `detail.holders = [{kind, count}]` when the asset (or any output of the job)
+> is held; nothing is changed. (3) `POST /v1/library/assets/bulk` (`delete`): a held item is
+> `{success: false, error: "asset_held"}` and the rest of the batch continues; `BulkOperationItemResult`
+> gains `error: string | null` (`null` for success and for every other failure). Frontend should
+> regenerate types (`gen:api`)._
+>
+> _Prior (2026-10-07): **Server-side frame extraction and browser presigned-URL routes removed**
 > (Phase B, **breaking**, `0.50.0`; hard cutover — removed routes simply `404`, no `410` stubs).
 > Removed routes: `POST /v1/frames/preview`, `POST /v1/frames/extract`, `GET /v1/frames/jobs/{job_id}`;
 > `GET /v1/storage/uploads/{image_id}` (+ `/download`), `GET /v1/storage/outputs` (list),
@@ -370,7 +458,12 @@ JWT tokens embed a `product_id` claim. Tokens issued for one product are rejecte
 
 - **Local dev:** `http://localhost:8000`
 - **Production:** Determined by `Origin`/`Host` header per-product (no single base URL)
-- **CORS:** Backend allows `*` origins in dev; tighten for production
+- **CORS:** The product registry's domains and their subdomains are allowed over `https`; in
+  `DEBUG`, `http://localhost:<port>` is also allowed. Credentials are allowed. The request headers
+  `Authorization`, `Content-Type`, `X-Product-Id`, `Idempotency-Key`, and `X-Request-Id` are
+  allowed. Browser JavaScript may read `Retry-After`, `X-RateLimit-Limit`,
+  `X-RateLimit-Remaining`, and `X-RateLimit-Reset` on cross-origin responses. The policy lives in
+  `src/api/cors.py`.
 
 ---
 
@@ -581,6 +674,127 @@ the `lgl` digest like register/login/refresh do.
 
 ---
 
+## 2d. Suno link *(a user's own suno.com account)*
+
+Off by default: every route below answers `404` (before authentication) unless `SUNO_LINK_ENABLED`
+and `STUDIO_ENABLED` are on and the product has the `studio` feature. Flow, types, error codes and
+UI rules: **`docs/contracts/studio-contract.md` §17** — the canonical frontend contract. All but the
+callback need `Authorization: Bearer <access_token>`; mutations are legal-enforced.
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/v1/integrations/suno/authorize` | `{return_to?, generate?}` → 200 `{authorization_url}`, sets `apex_oauth_tx` (HttpOnly, `SameSite=Lax`, `Path=/v1/integrations/suno`, host-only). Send with `credentials: 'include'` to the callback's host, then navigate to the URL. 400 `invalid_return_to`, 503 `suno_unavailable`; `generate: true` also asks to allow spending (404 while generation is off) |
+| GET | `/v1/integrations/suno/callback` | Suno's redirect target, bound by `state` + cookie. Always 302 → `{app_url}{return_to or /integrations}#suno=connected` (plus `&suno_generate=denied` when spending was asked for and declined) or `#suno_error=<code>` |
+| GET | `/v1/integrations/suno` | `{connected, status, scopes, connected_at, can_generate}`; never a token. `no-store` |
+| DELETE | `/v1/integrations/suno` | 204: delete the stored tokens, revoke at Suno (best effort). Idempotent |
+| GET | `/v1/integrations/suno/songs?cursor&limit` | A page of the user's Suno library (`limit` 1–50, default 20), passed through, never stored. 400 `invalid_cursor`. `no-store` |
+| GET | `/v1/integrations/suno/songs/{song_id}` | One complete song's text and options, passed through, never stored or downloaded. 400 `invalid_suno_song_id`, 409 `suno_song_not_ready`, plus the account and Suno errors; `no-store` |
+| POST | `/v1/studio/tracks/{id}/imports/suno-song` | `{song_id, documents?, timing?, confirm_download_credit?}` → 201 (200 replay) `{audio, documents, timing_status, timeline, timing_counts, reused_asset, documents_missing}`. 409 `suno_processing` / `suno_download_requires_credit`: send the same body again. `timing_status: "unmatched"`: no lyric line could be timed, so no timeline was saved |
+| POST | `/v1/studio/audio/{id}/timelines/imports/suno` | `{}` → 201 (200 replay) `{timeline, timing_counts}`; 409 `suno_timing_processing`, 422 `suno_timing_unavailable` / `suno_timing_unmatched` |
+| POST | `/v1/studio/audio/{id}/artwork/imports/suno` | `{}` → `200 TrackOut`; shares `SUNO_IMPORTS_PER_USER_PER_HOUR` with song imports |
+
+A stored grant missing a required scope, including `profile:read`, reports `reauth_required`.
+Suno `insufficient_scope` responses return `409 suno_reauth_required` and persist that status until
+reconnect; other 403 responses on account reads remain `suno_access_not_enabled`.
+
+Errors: `suno_not_connected`, `suno_reauth_required` (409), `suno_access_not_enabled` (403),
+`suno_song_not_found` (404), `suno_song_not_ready` (409), `suno_song_has_no_lyrics` (422),
+`suno_download_requires_credit` (409), `suno_download_not_allowed` (403),
+`suno_insufficient_credits` (402), `suno_processing` (409 + `Retry-After`), `suno_rate_limited`
+(429 + `Retry-After`), `suno_unavailable` (503), `suno_import_limit` (429 + `Retry-After`),
+`suno_timing_processing` (409 + `Retry-After`), `suno_timing_unavailable` and
+`suno_timing_unmatched` (422),
+`audio_not_from_suno` and `audio_has_no_lyrics` (409). Rate limits: the product's general API
+limits; imports additionally `SUNO_IMPORTS_PER_USER_PER_HOUR` (30).
+
+### Suno generation
+
+Off by default: every route below answers `404` (before authentication) unless
+`SUNO_GENERATION_ENABLED` is on as well as the Suno link. Flow, shapes, lifecycle, error codes and
+UI rules: **`docs/contracts/studio-contract.md` §18**.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/v1/integrations/suno/account` | `{plan_name, credits_remaining, download_credits_remaining, monthly_limit, allowed_models, can: {generate_custom, advanced_controls, voices, download}}`. `no-store` |
+| GET | `/v1/integrations/suno/voices?collection&cursor&limit&query` | `{items: [{id, name, image_url, is_owned}], next_cursor}`; `collection` `own` (default) or `loved`, `limit` 1–50 (default 20), `query` 1–200. 400 `invalid_cursor`. `no-store` |
+| POST | `/v1/studio/tracks/{id}/suno-generations` | `Idempotency-Key` required. `{plan_version_id?, lyrics_version_id?, model?, vocal_gender?, controls?, voice_id?}` → 202 `SunoGeneration` (200 replay). Queues only; sends the rendered text and explicitly requested controls to the caller's own Suno account |
+| GET | `/v1/studio/tracks/{id}/suno-generations?cursor&limit` | `CursorPage<SunoGeneration>`, newest first, with song versions (`limit` 1–50, default 20) |
+| GET | `/v1/studio/suno-generations/{id}` | One generation (the polling fallback of the event) |
+| POST | `/v1/studio/suno-songs/{id}/keep` | `{timing?, confirm_download_credit?}` → answers as the song import above: the audio version links the plan and lyrics the song was made from |
+| DELETE | `/v1/studio/suno-songs/{id}` | 204: dismiss a song version (it stays in the user's Suno library). 409 `suno_song_pending` |
+
+Errors in addition to the link's: `suno_scope_required` (409, `detail.scope`),
+`idempotency_key_required` (400), `idempotency_conflict` (409), `suno_generation_limit` (429 +
+`Retry-After`), `suno_generation_busy`, `suno_song_limit_reached`, `suno_song_not_ready`,
+`suno_song_pending` (409), `suno_fields_over_limit`, `suno_lyrics_required`,
+`suno_voice_and_vocal_gender`, `suno_vocals_on_instrumental` (422, `detail.field`). A generation that fails later
+carries its own `error_code` (§18). `DELETE /v1/studio/tracks/{id}` answers 409
+`suno_generation_in_progress` while the track has a queued or submitted generation.
+Limits: `SUNO_GENERATIONS_PER_USER_PER_HOUR` (20) and
+`SUNO_GENERATIONS_ACTIVE_PER_USER` (3).
+
+---
+
+
+### Studio Storyboards
+
+See [Studio contract §19](contracts/studio-contract.md#19-storyboards) for request and response
+types, validation and deletion rules. The routes require Studio and authentication. Suno analysis
+import also requires the Suno link feature. Director runs use the Studio runs feature.
+
+| Method | Path | Result |
+|---|---|---|
+| GET | `/v1/studio/audio/{id}/analysis` | Cached analysis, `no-store` |
+| POST | `/v1/studio/audio/{id}/analysis/imports/suno` | `201` first import, `200` refresh or replay, `202` partial, `409` with `Retry-After` while empty |
+| GET / POST | `/v1/studio/audio/{id}/storyboards` | Paginated history or a saved storyboard |
+| PUT | `/v1/studio/audio/{id}/storyboards/current` | Updated audio; body `{storyboard_id}` |
+| GET / DELETE | `/v1/studio/storyboards/{id}` | Detail or `204` |
+| POST | `/v1/studio/tracks/{id}/runs` | Queue `{kind: "storyboard", brief, ...}` with `Idempotency-Key` |
+
+`TrackAudio` adds `current_storyboard_id` and `storyboard_count`. `Run` adds
+`result_storyboard_id` and `cast_member_ids_used`. After a director run succeeds, read and
+review its storyboard, then explicitly make it current.
+
+
+### Studio Shots and Takes
+
+See [Studio contract §20](contracts/studio-contract.md#20-shots-and-takes) for the quote → render
+flow, the take lifecycle, usable / stale / expired, picks, library visibility and deletion rules.
+The routes require Studio and authentication (no separate switch); the video provider (Wan) must be
+configured or every take fails `model_not_allowed`.
+
+| Method | Path | Result |
+|---|---|---|
+| GET | `/v1/studio/storyboards/{id}/takes/quote?scope=missing\|shots&shot_ids=&resolution=` | `{resolution, takes: [{shot_id, mode, reference_count, duration_s, tokens}], total_tokens}`; read-only |
+| POST | `/v1/studio/storyboards/{id}/takes` | `Idempotency-Key` required. `{scope, shot_ids?, resolution?, prompts?, prompt_sources?, expected_tokens}` → `202` `{takes}` queued (`200` replay). `409 quote_changed` (`detail.total_tokens`), `402`, `409 takes_queue_full` / `shot_take_limit`, `422` cast deleted / `shot_prompt_too_long`. Never calls the provider |
+| GET | `/v1/studio/storyboards/{id}/shots` | every shot with its takes (stale ones too) and its pick |
+| GET | `/v1/studio/takes/{id}` | one take, with its prompt |
+| PATCH | `/v1/studio/takes/{id}` | `{in_library}` shows the take's video in the Gallery or hides it |
+| DELETE | `/v1/studio/takes/{id}` | `204`; `409 take_is_picked` / `take_in_progress` |
+| PUT | `/v1/studio/audio/{id}/shots/{shot_id}/pick` | `{take_id \| null}`; a pick holds the take's file |
+| POST | `/v1/studio/tracks/{id}/runs` | also `{kind: "shot_prompt", storyboard_id, shot_id, instruction?, current_prompt?}` → the rewritten prompt arrives as `Run.result_text` |
+
+A take is queued by the request and sent by the `studio_take_submitter` worker, at most
+`STUDIO_TAKES_IN_FLIGHT_PER_USER` (3) per user at a time; after `submitted` its state is the job's
+own status. Event `studio.take.updated` announces `queued → submitted | failed`. Deleting an audio
+version or a track with a queued or rendering take is `409 takes_in_progress`.
+
+### Studio Final Cut
+
+See [Studio contract §23](contracts/studio-contract.md#23-final-cut-s4c) for readiness, sizes,
+price and refunds, de-duplication and deletion rules. The routes require Studio and authentication.
+
+| Method | Path | Result |
+|---|---|---|
+| GET | `/v1/studio/storyboards/{id}/final-cut/quote?resolution=` | `{ready, problems, price_tokens, default_resolution, resolution, width, height, duration_ms, estimated_max_bytes, existing_cut_id}`; read-only |
+| POST | `/v1/studio/storyboards/{id}/final-cuts` | `Idempotency-Key` required. `{resolution?, expected_tokens}` → `202` `FinalCutOut` queued (`200` replay or the same cut again, nothing charged). `409 storyboard_incomplete` / `final_cut_not_ready` / `quote_changed` / `final_cut_limit`, `402`, `422 final_cut_too_large`, `429 final_cut_queue_full` |
+| GET | `/v1/studio/audio/{id}/final-cuts` | `{final_cuts}`, newest first |
+| GET | `/v1/studio/final-cuts/{id}` | one cut, with `video` once `completed` |
+| DELETE | `/v1/studio/final-cuts/{id}` | `204`; the video stays in the library; `409 final_cut_in_progress` |
+
+Cuts are assembled by the `studio_final_cut_assembler` worker, one at a time. Event
+`studio.final_cut.updated` announces every status change.
+
 ## 3. User Profile
 
 All endpoints below require `Authorization: Bearer <access_token>`.
@@ -658,7 +872,9 @@ Headers:  Clear-Site-Data: "cache", "storage" — the caller's own session ends 
 Note:     Soft delete — account can be recovered. Revokes ALL refresh tokens, plus all live
           access tokens and the content cookie (issue #142). Also deletes every Web Push
           subscription the user has (§15b) — best-effort, never blocks deactivation itself
-          from succeeding.
+          from succeeding. Connected external accounts (Suno, §2d) are disconnected: their
+          stored tokens are deleted with the closure, then revoked at the provider
+          (best-effort; a reactivated account connects again).
 ```
 
 #### `GET /v1/users/me/stats`
@@ -704,7 +920,7 @@ Note:     Revokes ALL refresh tokens, plus all live access tokens and the conten
 
 Single endpoint for all generation types and providers.
 
-> **Async video (Wan, Grok):** a `500` after the provider has already accepted the task is reconciled server-side (the task is cancelled or left to finish); the user is **not** charged and the client contract is unchanged. See the [canonical Wan contract](https://github.com/gearbox/apex/blob/master/docs/contracts/wan-video-contract.md) §8.
+> **Async video (Wan, Grok):** a `500` after the provider has already accepted the task is reconciled server-side (the task is cancelled or left to finish); the user is **not** charged and the client contract is unchanged. See `docs/contracts/wan-video-contract.md` §8.
 
 ```
 Request: {
@@ -756,7 +972,7 @@ Note:     source_media is storage-reference based; clients send upload/output as
           Video requests are validated against the model's registry constraints before billing:
           duration, resolution, aspect ratio, and the optional `audio`/`prompt_extend` (an undeclared
           parameter sent as non-null ⇒ 422 `unsupported_generation_parameter` naming it). See
-          [`contracts/wan-video-contract.md`](https://github.com/gearbox/apex/blob/master/docs/contracts/wan-video-contract.md) for `wan3.0-video`.
+          [`contracts/wan-video-contract.md`](contracts/wan-video-contract.md) for `wan3.0-video`.
           Idempotency-Key prevents duplicate jobs on network retries — supply a UUIDv4 per submission attempt.
           Aisha (ComfyUI) models require an active GPU session — start one via
           POST /v1/sessions before submitting an Aisha generation, otherwise 409 no_active_gpu_session is returned.
@@ -1037,6 +1253,11 @@ Note:     For queued/running Grok video jobs this is poll-on-read. It also enfor
 Response: 204 No Content
 Errors:   404 (not found / not yours)
           409 job_in_progress — the job is still pending, queued or running
+          409 asset_held — an output of the job is held by another part of the product
+            (e.g. a Studio cast reference); detail.holders = [{ kind, count }] summed over the
+            job's outputs. Nothing is changed; release the hold (e.g. remove the cast
+            reference) and delete again. GET /v1/studio/cast?holding=<asset_ref> names the
+            holders of one output.
 Note:     Soft-hide a FINISHED job from history (idempotent). An in-flight job has already
           been charged and its upstream work cannot be stopped, so it cannot be deleted:
           "This job is still running and has already been charged. It can't be stopped.
@@ -1370,16 +1591,35 @@ Errors:   401 unauthorized (missing / empty / invalid Bearer token),
 > of Library list responses, and `GET /v1/content/...` (§9) for that ID returns `404`.
 > `expires_at` is a plain timestamp (not a countdown) so the frontend can derive and tick a
 > "Delete in N days/hours/minutes" badge client-side — see `LibraryAssetItem` (§10).
+>
+> **Held assets are exempt.** An asset that another part of the product holds (e.g. a Studio cast
+> reference) is skipped by the sweeper however old it is, and cannot be deleted
+> (`409 asset_held`, §10). `LibraryAssetItem.held` is `true` for it: hide the countdown. When the
+> **last** hold is released the retention clock restarts: `expires_at` becomes
+> `max(expires_at, now + RETENTION_DAYS)`. `expiring` / `expiring_soon` (§10) treat a held asset as
+> never expiring (effective expiry `9999-12-31T00:00:00Z`), whatever its stored `expires_at` says.
 
 ### Uploads
 
 #### `POST /v1/storage/upload`
 
 ```
-Request:  multipart/form-data, field "data" (max 20MB)
+Request:  multipart/form-data, field "data" (max 20MB; audio max 80MB — see below)
           Images:  PNG, JPEG, WebP, HEIC/HEIF, AVIF — non-PNG/JPEG/WebP inputs
                     are converted to PNG.
           Videos:  MP4, WebM, QuickTime (.mov) — stored as-is, never re-encoded.
+          Audio:   MP3 (audio/mpeg), M4A/AAC (audio/mp4), WAV PCM (audio/wav), FLAC
+                   (audio/flac); the client may also declare audio/mp3, audio/x-m4a,
+                   audio/aac, audio/x-wav, audio/wave or audio/x-flac. 5 s – 15 min.
+                   Probed from the bytes (never the declared type) and remuxed WITHOUT
+                   re-encoding: the stored file is the upload's own audio stream with every
+                   tag, cover picture and chapter removed. Probed facts + waveform peaks (an
+                   overview and a 20 ms detail level) are stored
+                   (`GET /v1/library/assets/{ref}/peaks`). No thumbnail, no poster, no
+                   perceptual hash.
+          Size:     images and videos ≤ MAX_UPLOAD_SIZE_MB (20); audio ≤ AUDIO_UPLOAD_MAX_MB
+                    (80, max 95). The limit is the one of the DECLARED kind and is checked
+                    before any media work; a body over the largest limit is 413 at the ASGI level.
           Optional frame lineage (a frame the client captured from a video it has;
           both fields or neither — see docs/contracts/video-frame-extraction-fe-contract.md):
             source_asset_ref:    "upload:<uuid>" | "output:<uuid>"  (the source VIDEO)
@@ -1393,8 +1633,13 @@ Response: {
 }
 Status:   201 Created
 Errors:   400 (invalid_file_type | file_too_large | empty_file | validation_error |
-               invalid_frame_lineage)
-          413 (file_too_large — decoded image exceeds the pixel cap)
+               invalid_frame_lineage)   — `file_too_large` names the declared kind's limit
+                                           ("Maximum size: 20MB" / "Maximum size: 80MB")
+          422 (audio only, `detail` carries numbers only:
+               audio_format_not_supported | audio_has_video | invalid_audio |
+               audio_codec_not_supported | audio_duration_out_of_range {min_seconds, max_seconds})
+          413 (file_too_large — decoded image exceeds the pixel cap, or a body over the
+               largest per-kind limit)
           502 (upstream_error — object storage failed; message "Storage backend unavailable")
           503 (service_unavailable — media processing out of capacity or failed
                operationally; retryable; message "Media processing is temporarily unavailable")
@@ -1457,7 +1702,7 @@ Requests here accept either a Bearer access token or the `apex_content` cookie (
 ### Response Headers
 
 All successful (200/206) responses include:
-- `Content-Type` — the stored R2 `ContentType` **only if it's on the inline-safe allowlist** (`image/png`, `image/jpeg`, `image/webp`, `video/mp4`, `video/webm`, `video/quicktime`); otherwise `application/octet-stream`
+- `Content-Type` — the stored R2 `ContentType` **only if it's on the inline-safe allowlist** (`image/png`, `image/jpeg`, `image/webp`, `video/mp4`, `video/webm`, `video/quicktime`, `audio/mpeg`, `audio/mp4`, `audio/wav`, `audio/flac`); otherwise `application/octet-stream`
 - `Content-Length` — bytes in *this* response body (the full object size on 200, the served range's length on 206)
 - `Cache-Control: private, max-age=10800, immutable` — 3-hour client cache (default; configurable via `CONTENT_URL_TTL`)
 - `ETag: "<content_id>"` — the output/upload UUID, for conditional requests
@@ -1540,8 +1785,12 @@ typed **asset reference**: `"upload:<uuid>"` or `"output:<uuid>"` (`LibraryAsset
 never silently truncated.
 
 - Uses the same **cursor pagination** as all other list endpoints, but with a 3-part cursor
-  (`created_at`/`expires_at`, source rank, id) that gives a strict total order across the
-  upload/output UNION — a cursor encoded under one `sort` is rejected if replayed under another.
+  (`created_at` — or, under `expiring_soon`, the *effective expiry* — source rank, id) that gives a
+  strict total order across the upload/output UNION — a cursor encoded under one `sort` is rejected
+  if replayed under another. A held asset's effective expiry is `9999-12-31T00:00:00Z`, so an
+  `expiring_soon` cursor after a held asset carries that value; a cursor issued before the
+  effective-expiry rule (which carries a held row's stored `expires_at`) may repeat or skip around
+  held rows on its one next page.
 - Every grid item carries a server-resolved `available_actions: LibraryAction[]` — a pure,
   table-driven function of media type, source, and whether the asset has generation metadata (see
   `LibraryAction` below). Do not infer allowed actions from `source`/media type client-side.
@@ -1562,16 +1811,20 @@ never silently truncated.
 Query:    limit? (1–50, default 30),
           cursor? (opaque token),
           source? ("upload" | "output"),
-          media_type? ("image" | "video"),
+          media_type? ("image" | "video" | "audio" — a positive match on the stored content
+                       type; audio is never listed under `image` or `video`),
           model? (string — model key; implies output-only),
           favorite? (bool),
           project_id? (UUID),
           tag_id? (UUID),
-          expiring? (bool — true: expires_at within 7 days; false: beyond),
+          expiring? (bool — true: effective expiry within 7 days; false: beyond. A held asset
+                    never expires while it is held, so it is never in `true` and always in `false`,
+                    whatever its stored `expires_at`),
           query? (string, ≤200 chars — case-insensitive substring match over
                   display_title / original_filename / prompt),
           created_from? (datetime), created_to? (datetime),
-          sort? ("newest" | "oldest" | "expiring_soon", default "newest")
+          sort? ("newest" | "oldest" | "expiring_soon", default "newest";
+                 `expiring_soon` = soonest effective expiry first, held assets last)
 Response: CursorPage<LibraryAssetItem>
 Errors:   400 invalid_cursor
 ```
@@ -1583,6 +1836,36 @@ Path:     asset_ref (string, e.g. "upload:<uuid>" or "output:<uuid>")
 Response: LibraryAssetDetail
 Errors:   404 not_found (malformed ref, not owned, or wrong product)
 ```
+
+#### `GET /v1/library/assets/{asset_ref}/peaks`
+
+```
+Path:     asset_ref (string, an AUDIO asset: "upload:<uuid>" | "output:<uuid>")
+Query:    level? ("overview" | "detail", default "overview"; anything else → 400)
+          from_ms?, to_ms? (int; level=detail only, BOTH or neither:
+                    0 <= from_ms < to_ms and to_ms - from_ms <= 600000)
+Response: level=overview:
+            { level: "overview", version: 1, buckets: 1024, peaks: int[2048] }
+          level=detail (one [min, max] pair per 20 ms):
+            { level: "detail", version: 1, bucket_ms: 20, total_buckets: int,
+              from_bucket: int, peaks: int[] }        // 2 per returned bucket
+          Every peak is in [-128, 127].
+Errors:   404 asset_not_found (malformed ref, missing, not owned, wrong product — one answer)
+          422 media_kind_not_supported (the asset is not audio)
+          422 invalid_peaks_window (a bad window, or from_ms / to_ms with level=overview)
+          409 peaks_not_ready (level=detail on audio whose detail is not computed yet: uploaded
+                    before S3a and not yet backfilled by python -m src.cli.backfill_audio_peaks)
+Note:     Interleaved [min0, max0, min1, max1, …] of the mono 11,025 Hz decode, computed
+          once at upload. 0 is silence, ±127 full scale. Overview: 1,024 equal slices.
+          Detail: the window is the buckets [from_ms // 20, ceil(to_ms / 20)), clamped to
+          total_buckets (past the end → peaks [] with from_bucket = total_buckets); without
+          a window, the whole level (≤ 45,050 buckets). One SELECT that slices in SQL (a
+          window never reads the whole value); free; needs no studio.
+```
+
+Audio library items: `media.media_type = "audio"`, `duration_ms` set, `width`/`height` `null`,
+no `variants`; `available_actions` is only `favorite`, `rename`, `download`, `delete` (audio is
+never a generation input: `422 media_kind_not_supported` as a `source_media` item).
 
 #### `GET /v1/library/assets/{asset_ref}/lineage`
 
@@ -1643,10 +1926,18 @@ Note:     Idempotent — clears favorite.
 ```
 Response: 204 No Content
 Errors:   404 not_found
+          409 asset_held — another part of the product holds the asset (e.g. a Studio
+            cast reference). detail = { holders: [{ kind: string, count: number }] }, ordered
+            by kind (kinds are namespaced, e.g. "studio.cast_reference"). NOTHING is changed:
+            the file, the favorite / title / project and the tags are all kept. To show the user
+            who holds it, ask the owning area (GET /v1/studio/cast?holding=<asset_ref>).
 Note:     Permanently deletes the file from R2 and the DB record (via the
           same ContentProxyService.delete_content used by the old
           DELETE /v1/content/{id}, §9), purges library_asset_metadata /
           library_asset_tags rows, and SETs NULL any lineage references.
+          The hold check comes BEFORE the purge, and the database refuses to delete
+          a held row (foreign keys), so even a hold that appears mid-request ends in
+          409 asset_held, never a 500.
 ```
 
 #### `POST /v1/library/assets/bulk`
@@ -1667,6 +1958,10 @@ Errors:   400 invalid_asset_refs (detail.invalid_refs lists every offending
             tags; detail.asset_refs lists the offenders, detail.cap = 20)
 Note:     Every ref is validated BEFORE anything executes — a single bad
           ref fails the whole request, never a silent partial skip.
+          `delete` reports each item: a HELD asset (see DELETE above) is
+          { success: false, error: "asset_held" } and the batch continues;
+          any other failure is { success: false, error: null }. `error` is
+          null on success.
           Duplicate refs (including mixed-case UUID duplicates) collapse
           to one occurrence. All ops except delete are naturally
           idempotent; delete is idempotent up to "already gone" — a retry
@@ -1727,7 +2022,9 @@ interface LibraryAssetItem {
   source: LibraryAssetSource;
   media: MediaObject;             // original + sm/md variants
   created_at: string;
-  expires_at: string;             // retention-cleanup deletion timestamp
+  expires_at: string;             // retention-cleanup deletion timestamp, as stored (hide the countdown while held; filter/sort use the effective expiry)
+  held: boolean;                  // another part of the product holds it: not swept, not deletable (409 asset_held)
+  origin: "upload" | "studio_final_cut" | null;  // upload-only: who made it ("studio_final_cut": a Studio music video); null for outputs
   display_title: string | null;
   original_filename: string | null;  // upload-only
   is_favorite: boolean;
@@ -1789,6 +2086,7 @@ interface LibraryOutputItem {
   output_index: number;
   created_at: string;
   expires_at: string;
+  held: boolean;                   // see LibraryAssetItem.held
   media: MediaObject;
 }
 
@@ -1850,7 +2148,7 @@ interface LibraryTagListItem extends LibraryTag {
 
 interface BulkOperationResult {
   op: string;            // "set_favorite" | "set_project" | "add_tags" | "remove_tags" | "delete"
-  results: { asset_ref: string; success: boolean }[];
+  results: { asset_ref: string; success: boolean; error: string | null }[];  // error: "asset_held" | null
   succeeded: number;
   failed: number;
 }
@@ -2193,7 +2491,7 @@ The in-product reporting function (vex Terms §11.1). The report text stays insi
 ```
 Request:  {
   category: "bug" | "generation" | "billing" | "account" | "content" | "other",
-  message: string,              // 10–4000 Unicode code points after trim; no NUL
+  message: string,              // 10–4000 Unicode code points after trim; no U+0000 (§18)
   job_id?: UUID | null,         // caller-owned, not soft-deleted
   asset_ref?: string | null,    // "upload:<uuid>" | "output:<uuid>", caller-owned
   client_path?: string | null,  // location.pathname only: starts with "/", ≤512, no ? # or control chars
@@ -2201,8 +2499,9 @@ Request:  {
 }
 Response: { id: UUID, status: "open", created_at: datetime }
 Status:   201 Created
-Errors:   400 validation_error (message too short or too long after trim / NUL,
+Errors:   400 validation_error (message too short or too long after trim,
               malformed asset_ref)
+          400 invalid_character (U+0000 in any field — client bug, §18)
           400 bad_request (framework schema violations incl. unknown fields — client bug)
           404 job_not_found | asset_not_found (missing OR not owned — identical body)
           413 (body > 64 KiB, per-handler bound; generic error "error" — client bug)
@@ -2486,7 +2785,7 @@ Errors:   404 feedback_not_found
 #### `PATCH /v1/admin/feedback/{report_id}`
 
 ```
-Request:  { status?: FeedbackStatus, admin_note?: string | null }   // ≤4000 chars, no NUL; null clears
+Request:  { status?: FeedbackStatus, admin_note?: string | null }   // ≤4000 chars, no U+0000 (§18); null clears
 Response: FeedbackReportAdmin
 Errors:   400 validation_error (empty body)
           404 feedback_not_found
@@ -2789,6 +3088,12 @@ data: <JSON-encoded inner payload>
 | `gpu_session.operation_updated` | Typed public projection of a session/deployment operation | `OperationResponse` |
 | `gpu_session.credit_warning` | Session balance is low; emitted once per upward level transition (no warning → warning → critical). Cleared on balance recovery or termination. | `GpuSessionCreditWarningPayload` |
 | `balance.updated` | Token balance changed (debit, credit, refund) | `BalanceUpdatedPayload` |
+| `studio.run.updated` | A studio planner run changed status or stage (`revision` strictly increases; apply only when greater). See `docs/contracts/studio-contract.md` §11 | `StudioRunUpdatedPayload` |
+| `studio.chat.delta` | A piece of an artist chat reply being written (`seq` 1, 2, 3 … per message; owner's channel only; carries text, never logged). Contract §13 | `StudioChatDeltaPayload` |
+| `studio.chat.message.updated` | An artist chat message changed status (`pending` → `complete` \| `failed`; apply only when `revision` is greater). Contract §13 | `StudioChatMessageUpdatedPayload` |
+| `studio.memory_draft.updated` | A memory draft of a chat message changed status (ids only). Contract §13 | `StudioMemoryDraftUpdatedPayload` |
+| `studio.suno_generation.updated` | A Suno generation or one of its songs changed (ids and statuses only; apply only when `revision` is greater, then refetch). Contract §18 | `SunoGenerationUpdatedPayload` |
+| `studio.final_cut.updated` | A studio final cut changed status (ids, status and code only; lossy, refetch the cut). Contract §23 | `StudioFinalCutUpdatedPayload` |
 | `system.notification` | Broadcast system message (maintenance, outage) | `SystemNotificationPayload` |
 
 ### Event Payload Schemas
@@ -2870,7 +3175,7 @@ interface SystemNotificationPayload {
 
 | Channel | Subscribers | Events |
 |---------|-------------|--------|
-| `user:{user_id}` | Per-user | `job.status_changed`, `job.progress`, `gpu_session.status_changed`, `gpu_session.deployment_status_changed`, `gpu_session.operation_updated`, `gpu_session.credit_warning`, `balance.updated` |
+| `user:{user_id}` | Per-user | `job.status_changed`, `job.progress`, `gpu_session.status_changed`, `gpu_session.deployment_status_changed`, `gpu_session.operation_updated`, `gpu_session.credit_warning`, `balance.updated`, `studio.run.updated`, `studio.chat.delta`, `studio.chat.message.updated`, `studio.memory_draft.updated`, `studio.suno_generation.updated`, `studio.final_cut.updated` |
 | `system:broadcast` | All connected clients | `system.notification` |
 
 Each SSE connection subscribes to both the per-user channel and `system:broadcast`.
@@ -3060,10 +3365,10 @@ The backend maps a subset of the same real-time events used by SSE (§15) into p
 
 | SSE event | Pushed when | Notes |
 |-----------|-------------|-------|
-| `job.status_changed` | Only terminal states: `completed`, `failed` | `tag: "job-{job_id}"`, `url: "/app/library/groups/{job_id}"` |
-| `gpu_session.credit_warning` | Every level (`warning`, `critical`) | `tag: "gpu-credit-{session_id}"` — repeated warnings coalesce instead of stacking |
-| `system.notification` | Always — broadcast to **every** subscription | `tag: "system-notification"` |
-| `balance.updated` | Only `delta > 0` **and** `transaction_type` is `credit` or `admin_adjustment` | Per-generation debits and refunds never push (avoids spam) |
+| `job.status_changed` | Only terminal states: `completed`, `failed` | `tag: "job-{job_id}"`, `url: "/jobs/{job_id}"` |
+| `gpu_session.credit_warning` | Every level (`warning`, `critical`) | `tag: "gpu-credit-{session_id}"`, `url: "/sessions"` — repeated warnings coalesce instead of stacking |
+| `system.notification` | Always — broadcast to **every** subscription | `tag: "system-notification"`, `url: "/"` |
+| `balance.updated` | Only `delta > 0` **and** `transaction_type` is `credit` or `admin_adjustment` | `url: "/billing"`; per-generation debits and refunds never push (avoids spam) |
 | `job.progress`, `gpu_session.status_changed` | Never | Ignored entirely |
 
 ### Delivery Guarantees
@@ -3280,7 +3585,7 @@ Values: `"sfw"`, `"permissive"`
 **Capability corrections vs. the previous revision of this doc:**
 - `grok-imagine-video` does **not** support `flf2v` (Grok has no first-last-frame mode). Max video duration 15 s.
 - `aisha-video` does **not** support `v2v` yet. It supports `t2v`, `i2v`, `flf2v`; max duration 10 s; aspect ratios limited to `1:1`, `16:9`, `9:16`.
-- `wan3.0-video` (provider `alibaba`) supports `t2v`, `i2v`, `v2v`, `flf2v` and the new `r2v`; duration 2–30 s, 480p/720p/1080p, `audio` and `prompt_extend` parameters. Contract: [`contracts/wan-video-contract.md`](https://github.com/gearbox/apex/blob/master/docs/contracts/wan-video-contract.md).
+- `wan3.0-video` (provider `alibaba`) supports `t2v`, `i2v`, `v2v`, `flf2v` and the new `r2v`; duration 2–30 s, 480p/720p/1080p, `audio` and `prompt_extend` parameters. Contract: [`contracts/wan-video-contract.md`](contracts/wan-video-contract.md).
 - `aisha-image` exposes quality tiers (`draft`/`standard`/`high`/`ultra`, default `standard`) plus explicit `width`/`height`; `min_height` 256, `max_height` 2048, `default_height` 1024.
 
 **Seeded enablement (default `is_enabled`; admins toggle via `PATCH /v1/admin/models/{model_key}`):**
@@ -3497,8 +3802,11 @@ Values: `"open"`, `"in_progress"`, `"resolved"`, `"dismissed"`
 
 Values: `"newest"` (default), `"oldest"`, `"expiring_soon"`
 
-Sort order for `GET /v1/library/`. `expiring_soon` orders ascending by `expires_at` (soonest first)
-and is also the axis the `expiring` filter checks against (7-day fixed window).
+Sort order for `GET /v1/library/`. `expiring_soon` orders ascending by the **effective expiry**
+(soonest first) and is also the axis the `expiring` filter checks against (7-day fixed window). The
+effective expiry is the stored `expires_at`, except that a **held** asset never expires while it is
+held: its effective expiry is `9999-12-31T00:00:00Z`, so it sorts after every unheld asset, is never
+returned by `expiring=true` and always by `expiring=false`. The wire's `expires_at` is unchanged.
 
 ### LibraryAction
 
@@ -3538,11 +3846,20 @@ interface ApiError {
 }
 ```
 
+**`400 invalid_character` can come from any route.** The API never accepts U+0000 (NUL): a JSON
+body that decodes to one (the escape `\u0000`), a query string with `%00`, or a path parameter
+holding one is refused before anything is read or written. `detail.location` is `body`, `query` or
+`path`; `message` is `"Text must not contain the NUL character (U+0000)."` and the value is never
+echoed. It is a client bug, not a user error: strip NUL from pasted or generated text before sending.
+A literal backslash followed by `u0000` is ordinary text. A route's guards (authentication, feature
+gates) answer first. Multipart upload bodies are not checked by this rule.
+
 The `error` code is always a stable snake_case string — treat it like an enum. Common values:
 
 | HTTP | `error` | `detail` keys |
 |------|---------|---------------|
 | 400 | `bad_request`, `email_exists`, `invalid_token`, `invalid_password`, `validation_error`, `empty_file`, `file_too_large`, `invalid_file_type`, `upload_failed`, `payment_verification_failed`, `model_disabled`, `generation_failed`, `provider_invalid_request`, `unknown_product` | — |
+| 400 | `invalid_character` | `location` |
 | 401 | `unauthorized`, `invalid_credentials`, `account_inactive`, `token_reuse_detected` | — |
 | 402 | `insufficient_balance` | `balance`, `required` |
 | 403 | `forbidden`, `account_inactive`, `permission_denied`, `model_not_allowed`, `age_verification_required` | — |
