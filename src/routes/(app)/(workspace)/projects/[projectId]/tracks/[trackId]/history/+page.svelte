@@ -329,7 +329,7 @@
               {m.studio_history_lyrics()}
             </h2>
           {/if}
-          {#if list.items.length && (list.query.isRefetchError || list.query.isFetchNextPageError)}
+          {#if list.query.isRefetchError || list.query.isFetchNextPageError}
             <p role="status" class="mt-2 text-sm text-warning">
               {m.studio_refresh_error()}
               <button

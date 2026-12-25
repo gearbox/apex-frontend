@@ -688,3 +688,20 @@ it('stops after a failed older page, keeps the versions and retries on request',
   expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   client.clear();
 });
+
+it('offers a retry when an empty version list fails to refresh', async () => {
+  const { client } = setup({ currentLyrics: null, lyricsVersions: [] });
+  await screen.findByText('No versions yet.');
+  server.use(
+    http.get(`${BASE}/v1/studio/tracks/t1/versions`, () =>
+      HttpResponse.json(
+        { error: 'server_error', message: 'failed', status_code: 500 },
+        { status: 500 },
+      ),
+    ),
+  );
+  await client.refetchQueries({ queryKey: studioKeys.all });
+  // One notice for the plans on screen, one for the empty lyrics list.
+  expect(await screen.findAllByRole('button', { name: 'Try again' })).toHaveLength(2);
+  client.clear();
+});

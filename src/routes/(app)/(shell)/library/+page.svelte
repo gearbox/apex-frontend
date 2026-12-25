@@ -618,19 +618,6 @@
       {actionDeps}
     />
 
-    {#if libraryQuery.isRefetchError || libraryQuery.isFetchNextPageError}
-      <p role="status" class="py-4 text-center text-sm text-warning">
-        {m.studio_refresh_error()}
-        <button
-          type="button"
-          class="font-medium text-accent hover:underline"
-          onclick={() =>
-            void (libraryQuery.isFetchNextPageError
-              ? libraryQuery.fetchNextPage()
-              : libraryQuery.refetch())}>{m.studio_retry()}</button
-        >
-      </p>
-    {/if}
     {#if libraryQuery.isFetchingNextPage}
       <div class="flex justify-center py-4">
         <Spinner size="md" />
@@ -638,6 +625,20 @@
     {:else if !libraryQuery.hasNextPage && allItems.length > 0}
       <p class="py-4 text-center text-xs text-text-dim">{m.library_all_caught_up()}</p>
     {/if}
+  {/if}
+
+  {#if libraryQuery.isRefetchError || libraryQuery.isFetchNextPageError}
+    <p role="status" class="py-4 text-center text-sm text-warning">
+      {m.studio_refresh_error()}
+      <button
+        type="button"
+        class="font-medium text-accent hover:underline"
+        onclick={() =>
+          void (libraryQuery.isFetchNextPageError
+            ? libraryQuery.fetchNextPage()
+            : libraryQuery.refetch())}>{m.studio_retry()}</button
+      >
+    </p>
   {/if}
 </div>
 

@@ -55,13 +55,15 @@ describe('MediaPickerModal request failures', () => {
 
   function open() {
     vi.stubGlobal('IntersectionObserver', IntersectingObserver);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(QueryHarness, {
       props: {
         component: MediaPickerModal as Component<object>,
         componentProps: { open: true, mediaTypes: ['image'], onclose() {}, onselect() {} },
-        client: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+        client,
       },
     });
+    return client;
   }
 
   it.each(['Uploads', 'Generated'])('%s: a failed first load is not an empty list', async (tab) => {
@@ -70,6 +72,23 @@ describe('MediaPickerModal request failures', () => {
     await fireEvent.click(screen.getByRole('tab', { name: tab }));
     expect((await screen.findByRole('alert')).textContent).toContain('Failed to load library');
     expect(screen.queryByText(/No (uploads|generated media) yet/)).toBeNull();
+  });
+
+  it.each([
+    ['Uploads', 'No uploads yet'],
+    ['Generated', 'No generated media yet'],
+  ])('%s: an empty list that fails to refresh offers a retry', async (tab, emptyText) => {
+    server.use(
+      http.get(`${MOCK_BASE_URL}/v1/library`, () =>
+        HttpResponse.json({ items: [], limit: 30, has_more: false, next_cursor: null }),
+      ),
+    );
+    const client = open();
+    await fireEvent.click(screen.getByRole('tab', { name: tab }));
+    await screen.findByText(emptyText);
+    server.use(http.get(`${MOCK_BASE_URL}/v1/library`, failure));
+    await client.refetchQueries({ queryKey: ['library'] });
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 
   it.each([

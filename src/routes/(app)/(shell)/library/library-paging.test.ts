@@ -83,6 +83,21 @@ it('keeps the grid when a background refresh fails', async () => {
   expect(screen.queryByText('Failed to load library')).toBeNull();
 });
 
+it('offers a retry when an empty library fails to refresh', async () => {
+  const empty = { items: [], limit: 30, has_more: false, next_cursor: null };
+  server.use(http.get(`${BASE}/v1/library`, () => HttpResponse.json(empty)));
+  show();
+  await screen.findByText(/^Your library is empty/);
+  server.use(http.get(`${BASE}/v1/library`, failure));
+  await client.refetchQueries({ queryKey: ['library'] });
+  const retry = await screen.findByRole('button', { name: 'Try again' });
+
+  server.use(http.get(`${BASE}/v1/library`, () => assets('first', null)));
+  await fireEvent.click(retry);
+  await waitFor(() => expect(card('first').length).toBeGreaterThan(0));
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+});
+
 it('shows the full error only when nothing was ever loaded', async () => {
   server.use(http.get(`${BASE}/v1/library`, failure));
   show();

@@ -378,14 +378,13 @@
             }}
             disabled={autoPagingBlocked(uploadsQuery)}
           />
-          {@render refreshFailed(uploadsQuery)}
-
           {#if uploadsQuery.isFetchingNextPage}
             <div class="flex justify-center py-3">
               <Spinner size="sm" />
             </div>
           {/if}
         {/if}
+        {@render refreshFailed(uploadsQuery)}
       {:else}
         <!-- Generated tab -->
         {#if generatedQuery.isLoading}
@@ -442,14 +441,13 @@
             }}
             disabled={autoPagingBlocked(generatedQuery)}
           />
-          {@render refreshFailed(generatedQuery)}
-
           {#if generatedQuery.isFetchingNextPage}
             <div class="flex justify-center py-3">
               <Spinner size="sm" />
             </div>
           {/if}
         {/if}
+        {@render refreshFailed(generatedQuery)}
       {/if}
     </div>
 
