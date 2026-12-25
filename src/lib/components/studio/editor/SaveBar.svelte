@@ -3,15 +3,20 @@
 </script>
 
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import * as m from '$paraglide/messages';
   let {
     status,
     disabled = false,
+    closeDisabled = false,
+    children,
     onclose,
     onsave,
   }: {
     status: SaveStatus;
     disabled?: boolean;
+    closeDisabled?: boolean;
+    children?: Snippet;
     onclose: () => void;
     onsave: () => void;
   } = $props();
@@ -31,8 +36,12 @@
   <p class="min-w-0 flex-1 text-sm text-text-muted" role="status" aria-live="polite">
     {STATUS_TEXT[status]()}
   </p>
-  <button type="button" class="rounded-lg border border-border px-4 py-2" onclick={onclose}
-    >{m.studio_editor_close()}</button
+  {#if children}<div class="flex flex-wrap items-center gap-3">{@render children()}</div>{/if}
+  <button
+    type="button"
+    class="rounded-lg border border-border px-4 py-2"
+    disabled={closeDisabled}
+    onclick={onclose}>{m.studio_editor_close()}</button
   >
   <button
     type="button"

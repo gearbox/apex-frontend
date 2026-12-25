@@ -33,6 +33,14 @@ export class TimelinePlayback {
     this.durationMs = Math.max(0, durationMs);
   }
 
+  /** Reads the media element at the moment a tap is handled, not the last animation frame. */
+  positionMs(): number {
+    if (!this.element || this.restoreMs !== null || !Number.isFinite(this.element.currentTime)) {
+      return this.currentMs;
+    }
+    return Math.max(0, Math.min(this.durationMs, this.element.currentTime * 1000));
+  }
+
   attach(element: HTMLAudioElement): void {
     if (this.element === element) return;
     this.detach();

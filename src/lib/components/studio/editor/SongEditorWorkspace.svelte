@@ -12,6 +12,7 @@
   import ErrorSummary from '$lib/components/studio/editor/ErrorSummary.svelte';
   import RestoreDraftBanner from '$lib/components/studio/editor/RestoreDraftBanner.svelte';
   import SaveBar, { type SaveStatus } from '$lib/components/studio/editor/SaveBar.svelte';
+  import LeaveUnsavedSheet from '$lib/components/studio/editor/LeaveUnsavedSheet.svelte';
   import SectionCard from '$lib/components/studio/editor/SectionCard.svelte';
   import SongSettings from '$lib/components/studio/editor/SongSettings.svelte';
   import Sheet from '$lib/components/shared/Sheet.svelte';
@@ -725,23 +726,7 @@
 </div>
 
 {#if autosave.pendingLeave}
-  <Sheet
-    labelledby="song-editor-leave-title"
-    onclose={() => autosave.stay()}
-    panelClass="space-y-4"
-  >
-    <h2 id="song-editor-leave-title" class="font-display text-xl font-semibold">
-      {m.studio_editor_leave_title()}
-    </h2>
-    <p>{m.studio_editor_leave_body()}</p>
-    <SheetActions
-      cancelLabel={m.studio_editor_stay()}
-      primaryLabel={m.studio_editor_leave()}
-      primaryVariant="danger"
-      oncancel={() => autosave.stay()}
-      onprimary={() => autosave.leave()}
-    />
-  </Sheet>
+  <LeaveUnsavedSheet onstay={() => autosave.stay()} onleave={() => autosave.leave()} />
 {/if}
 
 {#if sheet}

@@ -17,6 +17,7 @@ import {
 } from '../../../../mocks/factories/studio';
 import { toasts, clearToasts } from '$lib/stores/toasts';
 import { studioKeys } from '$lib/queries/studio';
+import { timelineDraftStore } from '$lib/studio/timeline/timelineDraftStore';
 import TimelinePage from './TimelinePage.svelte';
 import * as m from '$paraglide/messages';
 
@@ -36,7 +37,7 @@ vi.mock('$app/stores', async () => {
   state.setPage = (value) => page.set(value);
   return { page };
 });
-vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn(), beforeNavigate: vi.fn() }));
 
 const section = { id: 'section-a', kind: 'verse', delivery: [], instrumental: false } as const;
 const plan = makePlanVersion({
@@ -178,7 +179,12 @@ function mount(query = '') {
     ...render(QueryHarness, {
       props: {
         component: TimelinePage as Component<object>,
-        componentProps: { projectId: 'project-a', trackId: 'track-a', audioId: 'audio-a' },
+        componentProps: {
+          projectId: 'project-a',
+          trackId: 'track-a',
+          audioId: 'audio-a',
+          userId: 'user-a',
+        },
         client,
       },
     }),
@@ -195,6 +201,8 @@ function deferred<T>() {
 
 beforeEach(() => {
   clearToasts();
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -215,6 +223,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  timelineDraftStore.remove('user-a', 'audio-a');
   server.resetHandlers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -259,6 +268,375 @@ function stubIOSFileSharing() {
 }
 
 describe('TimelinePage', () => {
+  it('saves on top of the version editing started from after the requested version changes', async () => {
+    let body: Record<string, unknown> | undefined;
+    const created = makeTimeline({
+      id: 'timeline-created',
+      track_id: 'track-a',
+      audio_version_id: 'audio-a',
+      version_number: 3,
+      parent_id: 'timeline-suno',
+      is_current: true,
+      content: {
+        sections: [{ section_id: 'section-a', start_ms: 10, end_ms: 180_000 }],
+        lines: [
+          { section_id: 'section-a', line_index: 0, start_ms: 1000, end_ms: 5000, words: [] },
+        ],
+      },
+    });
+    server.use(
+      http.post(`${BASE}/v1/studio/audio/audio-a/timelines`, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(created, { status: 201 });
+      }),
+    );
+    mount('?version=timeline-suno');
+    await screen.findByText('First line');
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_timeline_edit() }));
+    await fireEvent.click(
+      screen.getByRole('button', {
+        name: m.studio_timeline_nudge({ edge: m.studio_timeline_section_start(), amount: '10' }),
+      }),
+    );
+
+    state.setPage?.({
+      url: new URL(
+        'http://localhost/projects/project-a/tracks/track-a/audio/audio-a/timeline?version=timeline-user',
+      ),
+    });
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_save() }));
+
+    await waitFor(() => expect(body).toBeDefined());
+    expect(body).toMatchObject({ parent_id: 'timeline-suno', make_current: true });
+    expect((body?.content as { sections: { start_ms: number }[] }).sections[0]?.start_ms).toBe(10);
+  });
+
+  it('creates a timeline from the plan without a parent', async () => {
+    let body: Record<string, unknown> | undefined;
+    const created = makeTimeline({
+      id: 'timeline-created',
+      track_id: 'track-a',
+      audio_version_id: 'audio-a',
+      version_number: 1,
+      is_current: true,
+      content: { sections: [{ section_id: 'section-a', start_ms: 0, end_ms: 180_000 }], lines: [] },
+    });
+    server.use(
+      http.get(`${BASE}/v1/studio/audio/audio-a/timelines`, () =>
+        HttpResponse.json({ items: [], limit: 50, has_more: false, next_cursor: null }),
+      ),
+      http.get(`${BASE}/v1/studio/versions/:version_id`, ({ params }) =>
+        HttpResponse.json(params.version_id === plan.id ? plan : lyrics),
+      ),
+      http.post(`${BASE}/v1/studio/audio/audio-a/timelines`, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(created, { status: 201 });
+      }),
+    );
+    mount();
+    const createButton = await screen.findByRole('button', { name: m.studio_timeline_create() });
+    await waitFor(() => expect((createButton as HTMLButtonElement).disabled).toBe(false));
+    await fireEvent.click(createButton);
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_save() }));
+    await waitFor(() => expect(body).toBeDefined());
+    expect(body?.parent_id).toBeNull();
+  });
+
+  it('waits for the linked lyrics before enabling Create timeline', async () => {
+    const gate = deferred<void>();
+    const started = deferred<void>();
+    server.use(
+      http.get(`${BASE}/v1/studio/audio/audio-a/timelines`, () =>
+        HttpResponse.json({ items: [], limit: 50, has_more: false, next_cursor: null }),
+      ),
+      http.get(`${BASE}/v1/studio/versions/:version_id`, async ({ params }) => {
+        if (params.version_id === lyrics.id) {
+          started.resolve();
+          await gate.promise;
+          return HttpResponse.json(lyrics);
+        }
+        return HttpResponse.json(plan);
+      }),
+    );
+    mount();
+    await started.promise;
+    const create = await screen.findByRole('button', { name: m.studio_timeline_create() });
+    expect((create as HTMLButtonElement).disabled).toBe(true);
+    gate.resolve();
+    await waitFor(() => expect((create as HTMLButtonElement).disabled).toBe(false));
+  });
+
+  it('keeps edits made while saving on top of the new version', async () => {
+    const gate = deferred<void>();
+    const started = deferred<void>();
+    const created = makeTimeline({
+      id: 'timeline-created',
+      track_id: 'track-a',
+      audio_version_id: 'audio-a',
+      version_number: 3,
+      parent_id: 'timeline-suno',
+      content: {
+        sections: [{ section_id: 'section-a', start_ms: 10, end_ms: 180_000 }],
+        lines: [
+          { section_id: 'section-a', line_index: 0, start_ms: 1000, end_ms: 5000, words: [] },
+        ],
+      },
+    });
+    server.use(
+      http.post(`${BASE}/v1/studio/audio/audio-a/timelines`, async () => {
+        started.resolve();
+        await gate.promise;
+        return HttpResponse.json(created, { status: 201 });
+      }),
+    );
+    mount('?version=timeline-suno');
+    await screen.findByText('First line');
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_timeline_edit() }));
+    const nudge = screen.getByRole('button', {
+      name: m.studio_timeline_nudge({ edge: m.studio_timeline_section_start(), amount: '10' }),
+    });
+    await fireEvent.click(nudge);
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_save() }));
+    await started.promise;
+    await fireEvent.click(nudge);
+    gate.resolve();
+    await waitFor(() => expect(screen.getByRole('button', { name: m.studio_save() })).toBeTruthy());
+    expect(screen.getByText(m.studio_editor_unsaved())).toBeTruthy();
+    expect(
+      get(toasts).some((toast) => toast.message === m.studio_timeline_saved_newer({ number: '3' })),
+    ).toBe(true);
+  });
+
+  it('stores the latest edit when closing', async () => {
+    mount('?version=timeline-suno');
+    await screen.findByText('First line');
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_timeline_edit() }));
+    await fireEvent.click(
+      screen.getByRole('button', {
+        name: m.studio_timeline_nudge({ edge: m.studio_timeline_section_start(), amount: '10' }),
+      }),
+    );
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_editor_close() }));
+    expect(timelineDraftStore.load('user-a', 'audio-a')?.doc.sections[0]?.start_ms).toBe(10);
+  });
+
+  it('offers, resumes, and discards device drafts', async () => {
+    const draft = {
+      savedAt: new Date().toISOString(),
+      base: { id: 'timeline-suno', versionNumber: 2 },
+      links: { planVersionId: 'plan-a', lyricsVersionId: 'lyrics-a' },
+      doc: {
+        sections: [{ section_id: 'section-a', start_ms: 10, end_ms: 180_000 }],
+        lines: [
+          { section_id: 'section-a', line_index: 0, start_ms: 1000, end_ms: 5000, words: [] },
+        ],
+      },
+    };
+    timelineDraftStore.save('user-a', 'audio-a', draft);
+    mount('?version=timeline-suno');
+    const resume = await screen.findByRole('button', { name: m.studio_timeline_draft_resume() });
+    await fireEvent.click(resume);
+    expect(await screen.findByText(m.studio_timeline_editing({ number: '2' }))).toBeTruthy();
+    expect(timelineDraftStore.load('user-a', 'audio-a')).toMatchObject(draft);
+
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_editor_discard() }));
+    const dialog = await screen.findByRole('dialog', { name: m.studio_timeline_discard_title() });
+    await fireEvent.click(within(dialog).getByRole('button', { name: m.studio_editor_discard() }));
+    expect(timelineDraftStore.load('user-a', 'audio-a')).toBeNull();
+  });
+
+  it('offers only Discard when a stored draft belongs to different song links', async () => {
+    timelineDraftStore.save('user-a', 'audio-a', {
+      savedAt: new Date().toISOString(),
+      base: null,
+      links: { planVersionId: 'plan-other', lyricsVersionId: 'lyrics-a' },
+      doc: { sections: [{ section_id: 'section-a', start_ms: 0, end_ms: 180_000 }], lines: [] },
+    });
+    mount();
+    expect(await screen.findByText(m.studio_timeline_draft_unusable())).toBeTruthy();
+    expect(screen.queryByRole('button', { name: m.studio_timeline_draft_resume() })).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_editor_discard() }));
+    expect(
+      await screen.findByRole('dialog', { name: m.studio_timeline_discard_title() }),
+    ).toBeTruthy();
+  });
+
+  it('clears its stored draft after a save finishes after leaving', async () => {
+    const gate = deferred<void>();
+    const started = deferred<void>();
+    server.use(
+      http.post(`${BASE}/v1/studio/audio/audio-a/timelines`, async () => {
+        started.resolve();
+        await gate.promise;
+        return HttpResponse.json(
+          makeTimeline({
+            id: 'timeline-late',
+            track_id: 'track-a',
+            audio_version_id: 'audio-a',
+            version_number: 3,
+            parent_id: 'timeline-suno',
+            content: {
+              sections: [{ section_id: 'section-a', start_ms: 10, end_ms: 180_000 }],
+              lines: [],
+            },
+          }),
+          { status: 201 },
+        );
+      }),
+    );
+    const mounted = mount('?version=timeline-suno');
+    await screen.findByText('First line');
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_timeline_edit() }));
+    await fireEvent.click(
+      screen.getByRole('button', {
+        name: m.studio_timeline_nudge({ edge: m.studio_timeline_section_start(), amount: '10' }),
+      }),
+    );
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_save() }));
+    await started.promise;
+    expect(timelineDraftStore.load('user-a', 'audio-a')).not.toBeNull();
+    mounted.unmount();
+    gate.resolve();
+    await waitFor(() => expect(timelineDraftStore.load('user-a', 'audio-a')).toBeNull());
+  });
+
+  it('saves separately after confirming that the base version was deleted', async () => {
+    let requests = 0;
+    let secondBody: Record<string, unknown> | undefined;
+    server.use(
+      http.post(`${BASE}/v1/studio/audio/audio-a/timelines`, async ({ request }) => {
+        requests += 1;
+        if (requests === 1) {
+          return HttpResponse.json(
+            { error: 'timeline_not_found', message: 'Gone', status_code: 404 },
+            { status: 404 },
+          );
+        }
+        secondBody = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(
+          makeTimeline({
+            id: 'timeline-separate',
+            track_id: 'track-a',
+            audio_version_id: 'audio-a',
+            version_number: 3,
+            parent_id: null,
+          }),
+          { status: 201 },
+        );
+      }),
+    );
+    mount('?version=timeline-suno');
+    await screen.findByText('First line');
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_timeline_edit() }));
+    await fireEvent.click(
+      screen.getByRole('button', {
+        name: m.studio_timeline_nudge({ edge: m.studio_timeline_section_start(), amount: '10' }),
+      }),
+    );
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_save() }));
+    const dialog = await screen.findByRole('dialog', {
+      name: m.studio_timeline_base_missing_title(),
+    });
+    await fireEvent.click(within(dialog).getByRole('button', { name: m.studio_save() }));
+    await waitFor(() => expect(secondBody).toBeDefined());
+    expect(secondBody?.parent_id).toBeNull();
+    expect(requests).toBe(2);
+  });
+
+  it('keeps invalid typed time visible and blocks Save and Ctrl+S', async () => {
+    let posts = 0;
+    server.use(
+      http.post(`${BASE}/v1/studio/audio/audio-a/timelines`, () => {
+        posts += 1;
+        return HttpResponse.json(
+          { error: 'server_error', message: 'failed', status_code: 500 },
+          { status: 500 },
+        );
+      }),
+    );
+    mount('?version=timeline-suno');
+    await screen.findByText('First line');
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_timeline_edit() }));
+    const input = screen.getByLabelText(m.studio_timeline_section_start()) as HTMLInputElement;
+    await fireEvent.input(input, { target: { value: 'bad time' } });
+    await fireEvent.keyDown(input, { key: 'Enter' });
+    expect(input.value).toBe('bad time');
+    expect(
+      (screen.getByRole('button', { name: m.studio_save() }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    await fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    expect(posts).toBe(0);
+  });
+
+  it('taps paused at the playhead, undoes the last tap, and handles T while the button has focus', async () => {
+    mount('?version=timeline-suno');
+    await screen.findByText('First line');
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_timeline_edit() }));
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_timeline_untime_lines() }));
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_timeline_tap() }));
+    const tap = await screen.findByRole('button', { name: m.studio_timeline_tap() });
+    await waitFor(() => expect(document.activeElement).toBe(tap));
+    await fireEvent.keyDown(tap, { key: 'ArrowRight', code: 'ArrowRight' });
+    expect(screen.getByText('0:05.00 / 3:00.00')).toBeTruthy();
+    await fireEvent.keyDown(tap, { key: 't', code: 'KeyT' });
+    expect(screen.getAllByText('Second line')).toHaveLength(2);
+    expect(
+      screen.getByText(m.studio_timeline_lines_timed({ timed: '1', total: '2' })),
+    ).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_timeline_tap_undo() }));
+    expect(screen.getByText('0:03.00 / 3:00.00')).toBeTruthy();
+    const tapAgain = screen.getByRole('button', { name: m.studio_timeline_tap() });
+    tapAgain.focus();
+    await fireEvent.keyDown(tapAgain, { key: 't', code: 'KeyT' });
+    await fireEvent.keyDown(tapAgain, { key: 'ArrowRight', code: 'ArrowRight' });
+    await fireEvent.keyDown(tapAgain, { key: 't', code: 'KeyT' });
+    expect(screen.getByText(m.studio_timeline_tap_done())).toBeTruthy();
+    expect(
+      screen.getByText(m.studio_timeline_lines_timed({ timed: '2', total: '2' })),
+    ).toBeTruthy();
+  });
+
+  it.each([
+    ['timeline_limit_reached', 409, 'limit'],
+    ['audio_has_no_plan', 409, 'links'],
+    ['audio_version_not_found', 404, 'gone'],
+    ['document_invalid', 422, 'invalid'],
+    ['server_error', 500, 'generic'],
+  ] as const)('shows the right save failure for %s', async (code, status, messageKind) => {
+    const expected = {
+      limit: m.studio_timeline_save_limit(),
+      links: m.studio_timeline_links_changed(),
+      gone: m.studio_timeline_audio_gone(),
+      invalid: m.studio_timeline_save_invalid(),
+      generic: m.studio_timeline_save_error(),
+    }[messageKind];
+    server.use(
+      http.post(`${BASE}/v1/studio/audio/audio-a/timelines`, () =>
+        HttpResponse.json(
+          {
+            error: code,
+            message: 'Failed',
+            status_code: status,
+            ...(code === 'document_invalid'
+              ? { detail: { issues: [{ path: 'sections[0]', code: 'section_order' }] } }
+              : {}),
+          },
+          { status },
+        ),
+      ),
+    );
+    mount('?version=timeline-suno');
+    await screen.findByText('First line');
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_timeline_edit() }));
+    await fireEvent.click(
+      screen.getByRole('button', {
+        name: m.studio_timeline_nudge({ edge: m.studio_timeline_section_start(), amount: '10' }),
+      }),
+    );
+    await fireEvent.click(screen.getByRole('button', { name: m.studio_save() }));
+    expect((await screen.findByRole('alert')).textContent).toContain(expected);
+  });
+
   it('falls back from an unknown version to the default aligner draft', async () => {
     mount('?version=missing');
     expect(await screen.findByText(m.studio_timeline_suno_draft_help())).toBeTruthy();

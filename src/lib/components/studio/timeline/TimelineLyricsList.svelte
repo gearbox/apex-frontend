@@ -13,6 +13,9 @@
     lineSpans,
     currentMs,
     follow,
+    selectedSectionId = null,
+    onselectsection,
+    nextLineKey = null,
     onseek,
   }: {
     groups: OrderedLyricsSection[];
@@ -20,6 +23,9 @@
     lineSpans: readonly LineSpan[];
     currentMs: number;
     follow: boolean;
+    selectedSectionId?: string | null;
+    onselectsection?: (sectionId: string) => void;
+    nextLineKey?: string | null;
     onseek: (milliseconds: number) => void;
   } = $props();
 
@@ -35,6 +41,16 @@
   );
 
   $effect(() => {
+    const next = nextLineKey;
+    if (next) {
+      void tick().then(() => {
+        document.getElementById(`timeline-line-${next}`)?.scrollIntoView?.({
+          behavior: 'smooth',
+          block: 'center',
+        });
+      });
+      return;
+    }
     const active = activeLineKey;
     if (!active || !follow) return;
     void tick().then(() => {
@@ -70,6 +86,18 @@
           {#if !sectionSpan}<span class="text-xs font-normal text-text-muted"
               >{m.studio_timeline_not_timed()}</span
             >{/if}
+          {#if onselectsection}<button
+              type="button"
+              class="ml-auto rounded-lg border border-border px-2 py-1 text-xs font-medium"
+              aria-pressed={selectedSectionId === group.section.id}
+              onclick={() => onselectsection?.(group.section.id)}
+              >{m.studio_timeline_edit_section({
+                section: sectionDisplayName(
+                  group.section,
+                  groups.map((item) => item.section),
+                ),
+              })}</button
+            >{/if}
         </h3>
         {#if group.lines.length > 0}
           <ol class="space-y-1">
@@ -77,12 +105,20 @@
               {@const key = lineKey(line.sectionId, line.lineIndex)}
               {@const span = lineSpanMap.get(key)}
               {@const active = activeLineKey === key}
-              <li id={`timeline-line-${key}`} class="rounded-lg {active ? 'bg-accent/15' : ''}">
+              {@const next = nextLineKey === key}
+              <li
+                id={`timeline-line-${key}`}
+                class="rounded-lg {next
+                  ? 'bg-warning/20 ring-1 ring-warning/50'
+                  : active
+                    ? 'bg-accent/15'
+                    : ''}"
+              >
                 {#if span}
                   <button
                     type="button"
                     class="flex w-full items-start gap-3 rounded-lg px-2 py-2 text-left text-sm text-text hover:bg-surface-hover"
-                    aria-current={active ? 'time' : undefined}
+                    aria-current={next ? 'step' : active ? 'time' : undefined}
                     onclick={() => onseek(span.start_ms)}
                   >
                     <span class="w-16 shrink-0 font-mono text-xs tabular-nums text-accent"

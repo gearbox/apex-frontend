@@ -2,7 +2,6 @@ import type { components } from '$lib/api/types';
 import type { PlanSection } from './order';
 
 type LyricsSection = components['schemas']['LyricsSection'];
-type TimelineDocument = components['schemas']['TimelineDocument'];
 type SectionSpan = components['schemas']['SectionSpan'];
 type LineSpan = components['schemas']['LineSpan'];
 type WordSpan = components['schemas']['WordSpan'];
@@ -20,10 +19,10 @@ export interface TimelineCoverage {
 export function timelineCoverage(
   planSections: readonly PlanSection[],
   lyricsSections: readonly LyricsSection[] | null,
-  document: TimelineDocument,
+  document: { sections?: readonly unknown[]; lines?: readonly unknown[] },
 ): TimelineCoverage {
-  const sectionSpans = (document.sections ?? []) as SectionSpan[];
-  const lineSpans = (document.lines ?? []) as LineSpan[];
+  const sectionSpans = (document.sections ?? []) as readonly SectionSpan[];
+  const lineSpans = (document.lines ?? []) as readonly LineSpan[];
   const lyricLineKeys = new Set<string>();
   for (const section of lyricsSections ?? []) {
     const lines = section.lines as components['schemas']['LyricLine'][];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatTimelineMs } from './time';
+import { formatTimelineMs, formatTimelineMsExact, parseTimelineMs } from './time';
 
 describe('formatTimelineMs', () => {
   it('formats centiseconds with unpadded total minutes', () => {
@@ -10,5 +10,18 @@ describe('formatTimelineMs', () => {
 
   it('adds an hour field for long audio', () => {
     expect(formatTimelineMs(3_600_129)).toBe('1:00:00.12');
+  });
+});
+
+describe('editing time format', () => {
+  it.each([0, 1, 999, 62_345, 3_661_234])('round trips %i milliseconds', (milliseconds) => {
+    expect(parseTimelineMs(formatTimelineMsExact(milliseconds))).toBe(milliseconds);
+  });
+
+  it('accepts comma decimals and seconds without a minute field', () => {
+    expect(parseTimelineMs('1:02.345')).toBe(62_345);
+    expect(parseTimelineMs('62,345')).toBe(62_345);
+    expect(parseTimelineMs('1:02')).toBe(62_000);
+    expect(parseTimelineMs('nope')).toBeNull();
   });
 });
