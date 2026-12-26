@@ -65,6 +65,20 @@ describe('TimelinePlayback', () => {
     player.destroy();
   });
 
+  it('reads the element position immediately and keeps the cached position during recovery', () => {
+    const player = new TimelinePlayback(10_000);
+    const { element } = makeAudioElement();
+    player.attach(element);
+    element.currentTime = 2.345;
+    expect(player.positionMs()).toBe(2345);
+
+    player.seek(4000);
+    element.currentTime = 0;
+    element.dispatchEvent(new Event('emptied'));
+    expect(player.positionMs()).toBe(4000);
+    player.destroy();
+  });
+
   it('lets only one timeline player own audio focus', async () => {
     installFrameMocks();
     const first = new TimelinePlayback(10_000);

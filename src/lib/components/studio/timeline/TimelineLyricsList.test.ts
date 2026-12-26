@@ -9,6 +9,36 @@ type PlanSection = components['schemas']['PlanSection'];
 type LyricsSection = components['schemas']['LyricsSection'];
 
 describe('TimelineLyricsList', () => {
+  it('selects a section for editing and marks the next tap target', async () => {
+    const plan = [
+      { id: 'verse', kind: 'verse', label: 'Verse', delivery: [], instrumental: false },
+    ] as PlanSection[];
+    const groups = orderLyrics(plan, [
+      { section_id: 'verse', lines: [{ text: 'First line' }, { text: 'Second line' }] },
+    ] as LyricsSection[]);
+    const onselectsection = vi.fn();
+    render(TimelineLyricsList, {
+      props: {
+        groups,
+        sectionSpans: [{ section_id: 'verse', start_ms: 0, end_ms: 4000 }],
+        lineSpans: [],
+        currentMs: 0,
+        follow: false,
+        selectedSectionId: 'verse',
+        onselectsection,
+        nextLineKey: 'verse:1',
+        onseek: vi.fn(),
+      },
+    });
+    const edit = screen.getByRole('button', {
+      name: m.studio_timeline_edit_section({ section: 'Verse' }),
+    });
+    expect(edit.getAttribute('aria-pressed')).toBe('true');
+    await fireEvent.click(edit);
+    expect(onselectsection).toHaveBeenCalledWith('verse');
+    expect(screen.getByText('Second line').closest('li')?.className).toContain('ring-warning');
+  });
+
   it('highlights the line under the playhead and seeks only from timed lines', async () => {
     const plan = [
       { id: 'verse', kind: 'verse', delivery: [], instrumental: false },

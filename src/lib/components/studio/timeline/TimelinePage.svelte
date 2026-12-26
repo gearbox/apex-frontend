@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
   import { ArrowLeft } from '@lucide/svelte';
@@ -11,8 +11,23 @@
   import { addToast, removeToast } from '$lib/stores/toasts';
   import { componentSession } from '$lib/utils/sessionTracker';
   import { timelineCoverage } from '$lib/studio/timeline/coverage';
+  import {
+    docFromWire,
+    docToWire,
+    timelineContext,
+    type TimelineDoc,
+  } from '$lib/studio/timeline/document';
+  import { TimelineEditor } from '$lib/studio/timeline/TimelineEditor.svelte';
+  import { DraftAutosave } from '$lib/studio/draftAutosave.svelte';
+  import {
+    timelineDraftStore,
+    type StoredTimelineDraft,
+    type TimelineLinks,
+  } from '$lib/studio/timeline/timelineDraftStore';
+  import { seedFromPlan } from '$lib/studio/timeline/seed';
+  import { validateTimeline } from '$lib/studio/timeline/validate';
   import type { PlanSection } from '$lib/studio/timeline/order';
-  import { orderLyrics } from '$lib/studio/timeline/order';
+  import { lineKey, orderLyrics } from '$lib/studio/timeline/order';
   import { defaultTimelineVersion } from '$lib/studio/timeline/defaultVersion';
   import type { TimelineZoom } from '$lib/studio/timeline/viewport';
   import { timelineExportFilename } from '$lib/studio/timeline/export';
@@ -20,9 +35,11 @@
   import { studioTrack, studioTrackTimeline } from '$lib/studio/paths';
   import { timelineError } from '$lib/studio/formErrors';
   import { trackQueryOptions } from '$lib/queries/studioTracks';
+  import { studioKeys } from '$lib/queries/studio';
   import { versionQueryOptions } from '$lib/queries/studioVersions';
   import {
     audioVersionQueryOptions,
+    createTimelineMutationOptions,
     deleteTimelineMutationOptions,
     exportTimeline,
     setCurrentTimelineMutationOptions,
@@ -38,15 +55,24 @@
   import TimelineTransport from './TimelineTransport.svelte';
   import TimelineVersions from './TimelineVersions.svelte';
   import TimelineViewport from './TimelineViewport.svelte';
+  import TimelineEditToolbar from './TimelineEditToolbar.svelte';
+  import SectionInspector from './SectionInspector.svelte';
+  import TapAlongPanel from './TapAlongPanel.svelte';
+  import TimelineDraftBanner from './TimelineDraftBanner.svelte';
+  import LeaveUnsavedSheet from '$lib/components/studio/editor/LeaveUnsavedSheet.svelte';
+  import SaveBar, { type SaveStatus } from '$lib/components/studio/editor/SaveBar.svelte';
   import SunoDraftBanner from './SunoDraftBanner.svelte';
+  import { shortcutLetter } from '$lib/utils/shortcuts';
   import * as m from '$paraglide/messages';
 
   type LyricsSection = components['schemas']['LyricsSection'];
-  type SectionSpan = components['schemas']['SectionSpan'];
-  type LineSpan = components['schemas']['LineSpan'];
 
-  let { projectId, trackId, audioId }: { projectId: string; trackId: string; audioId: string } =
-    $props();
+  let {
+    projectId,
+    trackId,
+    audioId,
+    userId,
+  }: { projectId: string; trackId: string; audioId: string; userId: string } = $props();
   const qc = useQueryClient();
   const audio = createQuery(() => audioVersionQueryOptions(trackId, audioId));
   const track = createQuery(() => trackQueryOptions(trackId));
@@ -55,8 +81,27 @@
     setCurrentTimelineMutationOptions(qc, trackId, audioId),
   );
   const deleteMutation = createMutation(() => deleteTimelineMutationOptions(qc, trackId, audioId));
+  const createTimelineMutation = createMutation(() =>
+    createTimelineMutationOptions(qc, trackId, audioId),
+  );
+  const TAP_LEAD_IN_MS = 2000;
   const sessions = componentSession();
   const playback = new TimelinePlayback(0);
+  const draftUserId = untrack(() => userId);
+  const draftAudioId = untrack(() => audioId);
+  const editor = new TimelineEditor({
+    store: timelineDraftStore,
+    userId: draftUserId,
+    audioId: draftAudioId,
+    now: () => new Date(),
+  });
+  const autosave = new DraftAutosave({
+    revision: () => editor.revision,
+    needsLocalCopy: () => editor.dirty,
+    persist: () => editor.persist(),
+    store: timelineDraftStore,
+    held: () => storedDraft !== null && !editor.active,
+  });
   const exporter = new TimelineExporter({
     fetchExport: exportTimeline,
     save: saveTextFile,
@@ -89,6 +134,13 @@
   let deletingShownTimelineId = $state<string | null>(null);
   let zoom = $state<TimelineZoom>(1);
   let follow = $state(true);
+  let saving = $state(false);
+  let saveError = $state('');
+  let useAsCurrent = $state(true);
+  let storedDraft = $state<StoredTimelineDraft | null>(null);
+  let confirmDiscard = $state(false);
+  let baseMissing = $state(false);
+  let inspector = $state<{ commitTypedTime: () => boolean }>();
 
   const timelineRows = $derived(timelinesQuery.data?.items ?? []);
   const requestedRow = $derived(
@@ -121,15 +173,71 @@
   const lyrics = $derived(lyricsQuery.data?.kind === 'lyrics' ? lyricsQuery.data : undefined);
   const planSections = $derived((plan?.content.sections ?? []) as PlanSection[]);
   const lyricsSections = $derived((lyrics?.content.sections ?? []) as LyricsSection[]);
-  const sectionSpans = $derived((shownTimeline?.content.sections ?? []) as SectionSpan[]);
-  const lineSpans = $derived((shownTimeline?.content.lines ?? []) as LineSpan[]);
+  const shownDoc = $derived(docFromWire(shownTimeline?.content ?? { sections: [], lines: [] }));
+  const doc = $derived(editor.doc ?? shownDoc);
+  const sectionSpans = $derived(doc.sections);
+  const lineSpans = $derived(doc.lines);
   const groups = $derived(orderLyrics(planSections, lyricsSections));
-  const coverage = $derived(
-    timelineCoverage(
-      planSections,
-      audio.data?.lyrics_version_id ? lyricsSections : null,
-      shownTimeline?.content ?? { sections: [], lines: [] },
+  // "No lyrics linked" and "lyrics not loaded yet" are different: a context without the linked
+  // lyrics would call every timed line unknown.
+  const contextReady = $derived.by(() => {
+    // Read both queries before combining them. A query only announces the fields that were read, so
+    // `plan && lyrics` would never learn about lyrics that arrive before the plan.
+    const planLoaded = planQuery.data?.kind === 'plan';
+    const lyricsLoaded = lyricsQuery.data?.kind === 'lyrics';
+    return planLoaded && (lyricsLoaded || !audio.data?.lyrics_version_id);
+  });
+  const context = $derived(
+    contextReady && audio.data
+      ? timelineContext(
+          audio.data.duration_ms,
+          planSections,
+          audio.data.lyrics_version_id ? lyricsSections : null,
+        )
+      : null,
+  );
+  const links = $derived<TimelineLinks | null>(
+    audio.data?.plan_version_id
+      ? {
+          planVersionId: audio.data.plan_version_id,
+          lyricsVersionId: audio.data.lyrics_version_id,
+        }
+      : null,
+  );
+  const linksChanged = $derived(
+    editor.active &&
+      (!editor.links ||
+        !links ||
+        editor.links.planVersionId !== links.planVersionId ||
+        editor.links.lyricsVersionId !== links.lyricsVersionId),
+  );
+  const storedDraftUsable = $derived(
+    Boolean(
+      storedDraft &&
+      context &&
+      links &&
+      storedDraft.links.planVersionId === links.planVersionId &&
+      storedDraft.links.lyricsVersionId === links.lyricsVersionId &&
+      validateTimeline(storedDraft.doc, context).length === 0,
     ),
+  );
+  const selectedSection = $derived(
+    planSections.find((section) => section.id === editor.selectedId) ?? null,
+  );
+  const selectedSpan = $derived(doc.sections.find((span) => span.section_id === editor.selectedId));
+  const selectedGroup = $derived(groups.find((group) => group.section.id === editor.selectedId));
+  const tapTarget = $derived(playbackTarget());
+  const tapLinesRemaining = $derived(
+    selectedSection && context
+      ? Math.max(
+          0,
+          (context.lineCounts.get(selectedSection.id) ?? 0) -
+            doc.lines.filter((line) => line.section_id === selectedSection.id).length,
+        )
+      : 0,
+  );
+  const coverage = $derived(
+    timelineCoverage(planSections, audio.data?.lyrics_version_id ? lyricsSections : null, doc),
   );
   const audioGone = $derived(
     (audio.error instanceof ApiRequestError && audio.error.error === 'audio_version_not_found') ||
@@ -145,6 +253,29 @@
     audio.data?.label ||
       m.studio_timeline_audio_label({ number: String(audio.data?.version_number ?? '') }),
   );
+  const saveStatus = $derived<SaveStatus>(saving ? 'saving' : editor.dirty ? 'unsaved' : 'saved');
+  const saveDisabled = $derived(saving || !editor.dirty || audioGone || linksChanged);
+  const complete = $derived(
+    editor.active ? coverage.completeByCounts : (shownSummary?.is_complete ?? false),
+  );
+
+  $effect(() => {
+    // Keep the stored record held while the banner offers it; the autosaver must not overwrite it.
+    const versionList = timelinesQuery.data;
+    if (!contextReady || editor.active) return;
+    void versionList;
+    storedDraft = timelineDraftStore.load(userId, audioId);
+  });
+
+  onMount(() => {
+    const refreshDraft = () => {
+      if (document.visibilityState === 'visible' && contextReady && !editor.active) {
+        storedDraft = timelineDraftStore.load(userId, audioId);
+      }
+    };
+    document.addEventListener('visibilitychange', refreshDraft);
+    return () => document.removeEventListener('visibilitychange', refreshDraft);
+  });
 
   $effect(() => {
     const id = requestedVersionId;
@@ -195,6 +326,7 @@
     if (
       import.meta.env.DEV &&
       shownTimeline &&
+      !editor.active &&
       plan &&
       coverage.completeByCounts !== shownTimeline.is_complete
     ) {
@@ -208,6 +340,7 @@
 
   onDestroy(() => {
     exporter.destroy();
+    editor.endTapping();
     playback.destroy();
   });
 
@@ -234,15 +367,56 @@
   }
 
   function handleKeydown(event: KeyboardEvent) {
+    if (event.defaultPrevented || document.querySelector('dialog[open], [role="dialog"]')) return;
+    if (event.altKey) return;
+    const shortcut = editor.active ? shortcutLetter(event) : null;
+    if (shortcut === 's') {
+      event.preventDefault();
+      void save();
+      return;
+    }
+    if (shortcut === 'z') {
+      const target = event.target;
+      if (target instanceof Element && target.closest('input, textarea, [contenteditable="true"]'))
+        return;
+      event.preventDefault();
+      if (editor.tapping) undoLastTap();
+      else editor.undo();
+      return;
+    }
+    if (editor.tapping && event.key === 'Escape') {
+      event.preventDefault();
+      stopTapping();
+      return;
+    }
     if (
-      event.defaultPrevented ||
-      event.altKey ||
+      editor.tapping &&
+      event.code === 'KeyT' &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.shiftKey &&
+      !event.altKey &&
+      !event.repeat
+    ) {
+      event.preventDefault();
+      tapAtPlayhead();
+      return;
+    }
+    if (
       event.ctrlKey ||
       event.metaKey ||
       ((event.code === 'Space' || event.key === ' ') && event.repeat)
     )
       return;
-    if (isKeyboardControl(event)) return;
+    const focusedTapButton =
+      editor.tapping &&
+      event.target instanceof Element &&
+      event.target.closest('#timeline-tap-button') !== null;
+    if (
+      isKeyboardControl(event) &&
+      !(focusedTapButton && (event.key === 'ArrowLeft' || event.key === 'ArrowRight'))
+    )
+      return;
     if (event.code === 'Space' || event.key === ' ') {
       event.preventDefault();
       playback.toggle();
@@ -252,6 +426,245 @@
       event.preventDefault();
       const step = event.shiftKey ? 1000 : 5000;
       playback.seek(playback.currentMs + (event.key === 'ArrowLeft' ? -step : step));
+    }
+  }
+
+  function playbackTarget() {
+    return editor.tapping ? editor.tapTarget(playback.currentMs) : null;
+  }
+
+  function chooseDefaultSection(document: TimelineDoc): string | null {
+    const position = playback.positionMs();
+    return (
+      document.sections.find((span) => span.start_ms <= position && position < span.end_ms)
+        ?.section_id ??
+      planSections[0]?.id ??
+      null
+    );
+  }
+
+  function beginEditing(document: TimelineDoc, base: TimelineSummary | null) {
+    if (!context || !links) return;
+    editor.start(
+      {
+        ctx: context,
+        links,
+        base: base ? { id: base.id, versionNumber: base.version_number } : null,
+        baseDoc: base ? document : null,
+      },
+      document,
+      chooseDefaultSection(document),
+    );
+    useAsCurrent = true;
+    saveError = '';
+    storedDraft = null;
+  }
+
+  function startEditing() {
+    if (shownSummary && shownTimeline) beginEditing(shownDoc, shownSummary);
+  }
+
+  function createTimeline() {
+    if (context && timelineRows.length === 0) beginEditing(seedFromPlan(context), null);
+  }
+
+  async function resumeDraft() {
+    const record = timelineDraftStore.load(userId, audioId);
+    const ctx = context;
+    if (!record || !ctx || !links) return;
+    storedDraft = record;
+    if (
+      record.links.planVersionId !== links.planVersionId ||
+      record.links.lyricsVersionId !== links.lyricsVersionId ||
+      validateTimeline(record.doc, ctx).length > 0
+    )
+      return;
+    const captured = sessions.capture();
+    let base: TimelineSummary | null = null;
+    let baseDoc: TimelineDoc | null = null;
+    if (record.base) {
+      try {
+        const fetched = await qc.ensureQueryData(timelineQueryOptions(trackId, record.base.id));
+        base = { id: fetched.id, version_number: fetched.version_number } as TimelineSummary;
+        baseDoc = docFromWire(fetched.content);
+      } catch (error) {
+        if (!(error instanceof ApiRequestError) || error.error !== 'timeline_not_found') {
+          const message = timelineError(error, m.studio_timeline_loading_error());
+          if (message) addToast({ type: 'error', message });
+          return;
+        }
+      }
+    }
+    if (!captured.active) return;
+    editor.start(
+      {
+        ctx,
+        links,
+        base: base ? { id: base.id, versionNumber: base.version_number } : null,
+        baseDoc,
+      },
+      record.doc,
+      chooseDefaultSection(record.doc),
+    );
+    editor.adopt(record);
+    storedDraft = null;
+    saveError = '';
+  }
+
+  function chooseSection(sectionId: string, focusInspector = false) {
+    editor.select(sectionId);
+    saveError = '';
+    if (focusInspector) focusInspectorHeading();
+  }
+
+  function focusInspectorHeading() {
+    void tick().then(() => document.getElementById('section-inspector-heading')?.focus());
+  }
+
+  function closeEditor() {
+    if (saving) return;
+    // A typed time that can't be applied was never an edit: it doesn't hold the editor open.
+    inspector?.commitTypedTime();
+    if (!autosave.storageAvailable && editor.dirty) {
+      confirmDiscard = true;
+      return;
+    }
+    autosave.persistNow();
+    editor.close();
+    saveError = '';
+  }
+
+  function discardEditor() {
+    confirmDiscard = false;
+    editor.discard();
+    storedDraft = null;
+    saveError = '';
+  }
+
+  /** Play from two seconds before the next untimed line of the section. */
+  function playToNextLine() {
+    const target = selectedSpan && editor.tapTarget(selectedSpan.start_ms);
+    if (!target) return;
+    playback.seek(Math.max(0, target.minMs - TAP_LEAD_IN_MS));
+    playback.play();
+  }
+
+  function startTapping() {
+    editor.beginTapping();
+    playToNextLine();
+  }
+
+  function tapAtPlayhead() {
+    editor.tap(playback.positionMs());
+    saveError = '';
+  }
+
+  function undoLastTap() {
+    if (!editor.canUndo) return;
+    const before = editor.doc?.lines ?? [];
+    editor.undo();
+    const kept = new Set(
+      editor.doc?.lines.map((line) => lineKey(line.section_id, line.line_index)),
+    );
+    const removed = before.find((line) => !kept.has(lineKey(line.section_id, line.line_index)));
+    if (removed) playback.seek(Math.max(0, removed.start_ms - TAP_LEAD_IN_MS));
+  }
+
+  function stopTapping() {
+    editor.endTapping();
+    playback.pause();
+    focusInspectorHeading();
+  }
+
+  function requestDiscard() {
+    if (!saving) confirmDiscard = true;
+  }
+
+  function showSaveError(message: string, capturedActive: boolean) {
+    if (capturedActive) saveError = message;
+    else if (message) addToast({ type: 'error', message });
+  }
+
+  async function save(): Promise<void> {
+    if (saving || editor.tapping || audioGone || linksChanged) return;
+    if (inspector?.commitTypedTime() === false) return;
+    editor.endDrag();
+    if (!editor.doc || !editor.dirty) return;
+    const document = editor.doc;
+    const parentId = editor.base?.id ?? null;
+    const makeCurrent = useAsCurrent;
+    const captured = sessions.capture();
+    autosave.persistNow();
+    saving = true;
+    saveError = '';
+    try {
+      const result = await createTimelineMutation.mutateAsync({
+        content: docToWire(document),
+        parent_id: parentId,
+        make_current: makeCurrent,
+      });
+      if (captured.active || editor.ownsStoredRecord()) {
+        editor.rebase(
+          { id: result.timeline.id, versionNumber: result.timeline.version_number },
+          document,
+        );
+        autosave.persistNow();
+      }
+      const newer = captured.active && editor.dirty;
+      const number = String(result.timeline.version_number);
+      const message = newer
+        ? m.studio_timeline_saved_newer({ number })
+        : !result.created
+          ? m.studio_timeline_save_replay({ number })
+          : result.timeline.is_current
+            ? m.studio_timeline_saved_current({ number })
+            : m.studio_timeline_saved({ number });
+      addToast({ type: 'success', message });
+      if (!captured.active || newer) return;
+      editor.close();
+      storedDraft = null;
+      showTimeline(result.timeline);
+    } catch (error) {
+      if (error instanceof ApiRequestError) {
+        if (error.error === 'timeline_not_found' && parentId) {
+          // After leaving there is nobody to ask: the draft stays, and Save asks after a resume.
+          if (captured.active) baseMissing = true;
+          else addToast({ type: 'error', message: m.studio_timeline_save_error() });
+          return;
+        }
+        if (error.error === 'timeline_unchanged') {
+          const number = String(editor.base?.versionNumber ?? '');
+          addToast({ type: 'info', message: m.studio_timeline_save_unchanged({ number }) });
+          if (captured.active) editor.discard();
+          return;
+        }
+        if (error.error === 'audio_version_not_found') {
+          void qc.invalidateQueries({
+            queryKey: studioKeys.audioVersion(trackId, audioId),
+            exact: true,
+          });
+          showSaveError(m.studio_timeline_audio_gone(), captured.active);
+          return;
+        }
+        if (error.error === 'document_invalid') {
+          const detail = error.detail;
+          const issues =
+            detail &&
+            typeof detail === 'object' &&
+            'issues' in detail &&
+            Array.isArray(detail.issues)
+              ? detail.issues.flatMap((issue) =>
+                  issue && typeof issue === 'object' && 'path' in issue && 'code' in issue
+                    ? [{ path: String(issue.path), code: String(issue.code) }]
+                    : [],
+                )
+              : [];
+          console.debug('Timeline save validation failed.', issues);
+        }
+      }
+      showSaveError(timelineError(error, m.studio_timeline_save_error()), captured.active);
+    } finally {
+      saving = false;
     }
   }
 
@@ -404,11 +817,11 @@
       </p>
       <h1 class="font-display text-2xl font-semibold text-text">{audioLabel}</h1>
       <div class="flex flex-wrap items-center justify-between gap-3">
-        {#if shownSummary}<TimelineCoverage {coverage} complete={shownSummary.is_complete} />{/if}
+        {#if shownSummary || editor.active}<TimelineCoverage {coverage} {complete} />{/if}
         {#if timelinesQuery.data}
           <TimelineVersions
             mode="mobile"
-            disabled={audioGone}
+            disabled={audioGone || editor.active}
             timelines={timelineRows}
             shownId={shownSummary?.id ?? ''}
             setCurrentPending={setCurrentMutation.isPending}
@@ -498,7 +911,7 @@
           </div>
         {/if}
 
-        {#if shownSummary && timelineQuery.isLoadingError && !timelineDeleted}
+        {#if !editor.active && shownSummary && timelineQuery.isLoadingError && !timelineDeleted}
           <div class="rounded-xl border border-border bg-surface p-4" role="alert">
             <p class="text-sm text-text">{m.studio_timeline_loading_error()}</p>
             <button
@@ -507,8 +920,28 @@
               onclick={() => void timelineQuery.refetch()}>{m.common_retry()}</button
             >
           </div>
-        {:else if shownTimeline}
-          {#if shownTimeline.origin === 'aligner' && !shownSummary?.is_current}
+        {:else if shownTimeline || editor.active}
+          {#if storedDraft && !editor.active && contextReady && !audioGone}
+            <TimelineDraftBanner
+              draft={storedDraft}
+              usable={storedDraftUsable}
+              unusableMessage={m.studio_timeline_draft_unusable()}
+              onresume={() => void resumeDraft()}
+              ondiscard={() => {
+                timelineDraftStore.remove(userId, audioId);
+                storedDraft = null;
+              }}
+            />
+          {/if}
+          {#if editor.active && linksChanged}
+            <div
+              class="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm text-warning"
+              role="status"
+            >
+              {m.studio_timeline_links_changed()}
+            </div>
+          {/if}
+          {#if !editor.active && shownTimeline?.origin === 'aligner' && !shownSummary?.is_current}
             <SunoDraftBanner
               {coverage}
               complete={shownSummary?.is_complete ?? shownTimeline.is_complete}
@@ -517,7 +950,16 @@
               onmakecurrent={() => void setCurrent(shownTimeline.id)}
             />
           {/if}
-          <div class="mt-4 space-y-4">
+          {#if !editor.active && shownSummary && !storedDraft}
+            <button
+              type="button"
+              class="rounded-lg border border-border px-3 py-2 text-sm font-semibold disabled:opacity-50"
+              aria-busy={!contextReady}
+              disabled={!contextReady || audioGone}
+              onclick={startEditing}>{m.studio_timeline_edit()}</button
+            >
+          {/if}
+          <div class="mt-4 flex min-w-0 flex-col gap-4">
             <TimelineTransport
               currentMs={playback.currentMs}
               durationMs={playback.durationMs}
@@ -535,18 +977,104 @@
               sections={planSections}
               {sectionSpans}
               {lineSpans}
+              editing={editor.active && !editor.tapping
+                ? {
+                    selectedId: editor.selectedId,
+                    onselect: (id) => chooseSection(id),
+                    ondragstart: () => editor.beginDrag(),
+                    ondrag: (ref, milliseconds) => editor.dragTo(ref, milliseconds),
+                    ondragend: (keep) => (keep ? editor.endDrag() : editor.cancelDrag()),
+                  }
+                : undefined}
               onseek={(milliseconds) => playback.seek(milliseconds)}
               bind:zoom
               bind:follow
             />
+            {#if editor.active && !editor.tapping}
+              <TimelineEditToolbar
+                title={editor.base
+                  ? m.studio_timeline_editing({ number: String(editor.base.versionNumber) })
+                  : m.studio_timeline_editing_new()}
+                canFill={editor.canFill}
+                canUndo={editor.canUndo}
+                joined={editor.joined}
+                onfill={() => editor.fillGaps()}
+                onundo={() => editor.undo()}
+                onjoinedchange={(joined) => (editor.joined = joined)}
+              />
+              {#if selectedSection && context}
+                {#key editor.selectedId}
+                  <SectionInspector
+                    bind:this={inspector}
+                    section={selectedSection}
+                    sections={planSections}
+                    span={selectedSpan}
+                    {doc}
+                    ctx={context}
+                    joined={editor.joined}
+                    playheadMs={playback.currentMs}
+                    onmove={(edge, milliseconds) =>
+                      editor.moveBoundary({ sectionId: selectedSection.id, edge }, milliseconds)}
+                    onplayhead={(edge) =>
+                      editor.moveBoundary(
+                        { sectionId: selectedSection.id, edge },
+                        playback.positionMs(),
+                      )}
+                    onstart={() => editor.startSectionAt(selectedSection.id, playback.positionMs())}
+                    ontap={startTapping}
+                    onuntime={() => editor.untimeLines(selectedSection.id)}
+                  />
+                {/key}
+              {/if}
+            {/if}
             <TimelineLyricsList
               {groups}
               {sectionSpans}
               {lineSpans}
               currentMs={playback.currentMs}
               {follow}
+              selectedSectionId={editor.active ? editor.selectedId : undefined}
+              onselectsection={editor.active && !editor.tapping
+                ? (id) => chooseSection(id, true)
+                : undefined}
+              nextLineKey={editor.tapping && editor.selectedId && tapTarget
+                ? lineKey(editor.selectedId, tapTarget.lineIndex)
+                : null}
               onseek={(milliseconds) => playback.seek(milliseconds)}
             />
+            {#if editor.active && editor.tapping && selectedGroup}
+              <TapAlongPanel
+                target={tapTarget}
+                lines={selectedGroup.lines}
+                linesTotal={context?.lineCounts.get(selectedGroup.section.id) ?? 0}
+                linesRemaining={tapLinesRemaining}
+                canUndo={editor.canUndo}
+                ontap={tapAtPlayhead}
+                onundo={undoLastTap}
+                onagain={playToNextLine}
+                ondone={stopTapping}
+              />
+            {:else if editor.active}
+              <SaveBar
+                status={saveStatus}
+                disabled={saveDisabled}
+                closeDisabled={saving}
+                error={saveError}
+                onclose={closeEditor}
+                onsave={() => void save()}
+              >
+                <label class="flex items-center gap-2 text-xs text-text">
+                  <input type="checkbox" bind:checked={useAsCurrent} />
+                  {m.studio_timeline_use_current()}
+                </label>
+                <button
+                  type="button"
+                  class="rounded-lg border border-border px-3 py-2 text-sm disabled:opacity-50"
+                  disabled={saving}
+                  onclick={requestDiscard}>{m.studio_editor_discard()}</button
+                >
+              </SaveBar>
+            {/if}
           </div>
         {:else if timelineQuery.isPending && shownSummary}
           <p
@@ -556,9 +1084,40 @@
             {m.common_loading()}
           </p>
         {:else if timelinesQuery.isSuccess && timelineRows.length === 0}
-          <p class="rounded-xl border border-dashed border-border p-4 text-sm text-text-muted">
-            {m.studio_timeline_empty()}
-          </p>
+          <section class="space-y-3 rounded-xl border border-dashed border-border p-4">
+            <p class="text-sm text-text-muted">{m.studio_timeline_empty()}</p>
+            {#if storedDraft && contextReady && !audioGone}
+              <TimelineDraftBanner
+                draft={storedDraft}
+                usable={storedDraftUsable}
+                unusableMessage={m.studio_timeline_draft_unusable()}
+                onresume={() => void resumeDraft()}
+                ondiscard={() => {
+                  timelineDraftStore.remove(userId, audioId);
+                  storedDraft = null;
+                }}
+              />
+            {:else if !audio.data.plan_version_id}
+              <p class="text-sm text-warning">{m.studio_timeline_needs_plan()}</p>
+              <a
+                class="text-sm font-semibold text-accent underline"
+                href={studioTrack(projectId, trackId)}>{m.studio_timeline_back_to_track()}</a
+              >
+            {:else if contextReady && planSections.length === 0}
+              <p class="text-sm text-text-muted">{m.studio_timeline_plan_empty()}</p>
+            {:else}
+              <button
+                type="button"
+                class="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-bg disabled:opacity-50"
+                aria-busy={!contextReady}
+                disabled={!contextReady || audioGone}
+                onclick={createTimeline}>{m.studio_timeline_create()}</button
+              >
+              {#if audio.data.origin === 'suno' && audio.data.lyrics_version_id && audio.data.timeline_count === 0}
+                <p class="text-sm text-text-muted">{m.studio_timeline_empty_suno()}</p>
+              {/if}
+            {/if}
+          </section>
         {:else if timelinesQuery.isSuccess && !shownSummary}
           <p class="rounded-xl border border-dashed border-border p-4 text-sm text-text-muted">
             {m.studio_timeline_empty()}
@@ -576,7 +1135,7 @@
       {#if timelinesQuery.data}
         <TimelineVersions
           mode="desktop"
-          disabled={audioGone}
+          disabled={audioGone || editor.active}
           timelines={timelineRows}
           shownId={shownSummary?.id ?? ''}
           setCurrentPending={setCurrentMutation.isPending}
@@ -600,5 +1159,33 @@
       onconfirm={() => void exporter.saveReady()}
       oncancel={() => exporter.discard()}
     />
+  {/if}
+  {#if confirmDiscard}
+    <ConfirmDialog
+      title={m.studio_timeline_discard_title()}
+      message={m.studio_timeline_discard_body()}
+      confirmLabel={m.studio_editor_discard()}
+      cancelLabel={m.common_cancel()}
+      tone="danger"
+      onconfirm={discardEditor}
+      oncancel={() => (confirmDiscard = false)}
+    />
+  {/if}
+  {#if baseMissing}
+    <ConfirmDialog
+      title={m.studio_timeline_base_missing_title()}
+      message={m.studio_timeline_base_missing_body()}
+      confirmLabel={m.studio_save()}
+      cancelLabel={m.common_cancel()}
+      onconfirm={() => {
+        editor.rebase(null, null);
+        baseMissing = false;
+        void save();
+      }}
+      oncancel={() => (baseMissing = false)}
+    />
+  {/if}
+  {#if autosave.pendingLeave}
+    <LeaveUnsavedSheet onstay={() => autosave.stay()} onleave={() => autosave.leave()} />
   {/if}
 </main>

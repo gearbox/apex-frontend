@@ -36,6 +36,7 @@ export const STORAGE_KEYS = {
   PUSH_REGISTRATION: 'apex:push:registration',
   PUSH_PROMPT_STATE: 'apex:push:prompt-state',
   STUDIO_SONG_DRAFT: 'apex:studio:song-draft:v1',
+  STUDIO_TIMELINE_DRAFT: 'apex:studio:timeline-draft:v1',
 } as const;
 
 /* ─── Breakpoints ─── */

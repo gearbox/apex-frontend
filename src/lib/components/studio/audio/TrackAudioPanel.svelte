@@ -210,18 +210,13 @@
 
   function menuItems(audio: TrackAudio) {
     return [
-      ...(audio.timeline_count > 0
-        ? [
-            {
-              label: m.studio_timeline_title(),
-              onclick: () => goto(studioTrackTimeline(projectId, trackId, audio.id)),
-            },
-          ]
-        : []),
-      ...(audio.origin === 'suno' &&
-      audio.lyrics_version_id !== null &&
-      audio.timeline_count === 0 &&
-      sunoState !== 'off'
+      {
+        label: m.studio_timeline_title(),
+        disabled: audio.plan_version_id === null,
+        hint: audio.plan_version_id === null ? m.studio_timeline_needs_plan() : undefined,
+        onclick: () => goto(studioTrackTimeline(projectId, trackId, audio.id)),
+      },
+      ...(audio.origin === 'suno' && audio.lyrics_version_id !== null && sunoState !== 'off'
         ? [
             {
               label: m.studio_audio_fetch_timing(),

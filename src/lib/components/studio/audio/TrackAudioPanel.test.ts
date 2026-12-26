@@ -91,7 +91,7 @@ describe('TrackAudioPanel', () => {
   it.each([
     ['suno', 'lyrics', 0, true, true],
     ['suno', null, 0, true, false],
-    ['suno', 'lyrics', 1, true, false],
+    ['suno', 'lyrics', 1, true, true],
     ['suno', 'lyrics', 0, false, false],
     ['upload', 'lyrics', 0, true, false],
   ] as const)(
@@ -154,6 +154,19 @@ describe('TrackAudioPanel', () => {
       document.querySelector('#track-audio-row-audio-timed [data-audio-menu]')!,
     );
     expect(screen.getByRole('menuitem', { name: m.studio_timeline_title() })).toBeTruthy();
+    client.clear();
+  });
+  it('always offers Timeline and explains when the audio has no linked plan', async () => {
+    const audio = row('audio-no-plan', 1, true);
+    const { client } = renderPanel([audio], { current: true });
+    await screen.findByRole('button', { name: m.studio_audio_all_versions({ count: 1 }) });
+    await expandRows(1);
+    await fireEvent.click(
+      document.querySelector('#track-audio-row-audio-no-plan [data-audio-menu]')!,
+    );
+    const timeline = screen.getByRole('menuitem', { name: m.studio_timeline_title() });
+    expect(timeline.getAttribute('aria-disabled')).toBe('true');
+    expect(timeline.textContent).toContain(m.studio_timeline_needs_plan());
     client.clear();
   });
   it('shows the empty state and adds the counted limit to the header', async () => {

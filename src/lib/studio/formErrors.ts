@@ -436,6 +436,12 @@ export function timelineError(error: unknown, fallback = m.studio_timeline_actio
       return m.studio_timeline_missing();
     case 'audio_version_not_found':
       return m.studio_timeline_audio_deleted();
+    case 'timeline_limit_reached':
+      return m.studio_timeline_save_limit();
+    case 'audio_has_no_plan':
+      return m.studio_timeline_links_changed();
+    case 'document_invalid':
+      return m.studio_timeline_save_invalid();
     case 'network':
       return fallback;
     default:

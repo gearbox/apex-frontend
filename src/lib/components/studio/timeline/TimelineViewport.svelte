@@ -13,13 +13,13 @@
     visibleTimelineWindow,
   } from '$lib/studio/timeline/viewport';
   import type { TimelineZoom } from '$lib/studio/timeline/viewport';
+  import type { LineSpan, SectionSpan } from '$lib/studio/timeline/document';
+  import type { SectionLaneEditing } from '$lib/studio/timeline/laneEditing';
   import SectionLane from './SectionLane.svelte';
   import LineLane from './LineLane.svelte';
   import * as m from '$paraglide/messages';
 
   type PlanSection = components['schemas']['PlanSection'];
-  type SectionSpan = components['schemas']['SectionSpan'];
-  type LineSpan = components['schemas']['LineSpan'];
   type DetailPeaks = components['schemas']['AudioDetailPeaksResponse'];
   type DetailQuerySnapshot = { data: DetailPeaks | undefined; error: unknown; isError: boolean };
 
@@ -30,6 +30,7 @@
     sections,
     sectionSpans,
     lineSpans,
+    editing,
     onseek,
     zoom = $bindable<TimelineZoom>(1),
     follow = $bindable(true),
@@ -38,8 +39,9 @@
     durationMs: number;
     currentMs: number;
     sections: PlanSection[];
-    sectionSpans: SectionSpan[];
-    lineSpans: LineSpan[];
+    sectionSpans: readonly SectionSpan[];
+    lineSpans: readonly LineSpan[];
+    editing?: SectionLaneEditing;
     onseek: (milliseconds: number) => void;
     zoom?: TimelineZoom;
     follow?: boolean;
@@ -54,6 +56,8 @@
   let viewportWidth = $state(640);
   let scrollLeft = $state(0);
   let expectedScrollLeft: number | null = null;
+  /** A held boundary keeps the view still: Follow must not page it away under the pointer. */
+  let dragging = $state(false);
   let touchStart: { x: number; y: number } | undefined;
   let drawFrame = 0;
   const contentWidth = $derived(timelineContentWidth(viewportWidth, zoom));
@@ -66,6 +70,19 @@
   const details = createQueries(() => ({
     queries: chunks.map((chunk) => detailPeaksChunkQueryOptions(assetRef, chunk)),
   }));
+  const laneEditing = $derived<SectionLaneEditing | undefined>(
+    editing && {
+      ...editing,
+      ondragstart: () => {
+        dragging = true;
+        editing.ondragstart();
+      },
+      ondragend: (keep) => {
+        dragging = false;
+        editing.ondragend(keep);
+      },
+    },
+  );
   const detailResults = $derived(Array.from(details));
   const detailNotReady = $derived(detailResults.some(isNotReady));
   const failedChunks = $derived(
@@ -92,7 +109,7 @@
     const autoFollow = follow;
     const width = viewportWidth;
     const activeScroller = scroller;
-    if (!autoFollow || !activeScroller || width <= 0) return;
+    if (!autoFollow || dragging || !activeScroller || width <= 0) return;
     const playheadPx = msToPx(current, durationMs, width, zoom);
     if (playheadPx < activeScroller.scrollLeft || playheadPx > activeScroller.scrollLeft + width) {
       activeScroller.scrollLeft = Math.max(0, playheadPx - width * 0.5);
@@ -337,7 +354,7 @@
   }
 
   function handleTouchMove(event: TouchEvent) {
-    if (!touchStart) return;
+    if (!touchStart || dragging) return;
     const touch = event.touches[0];
     if (!touch) return;
     const deltaX = Math.abs(touch.clientX - touchStart.x);
@@ -421,7 +438,13 @@
       role="presentation"
     >
       <canvas bind:this={canvas} class="sticky left-0 top-0 block" aria-hidden="true"></canvas>
-      <SectionLane {sections} spans={sectionSpans} {durationMs} widthPx={contentWidth} />
+      <SectionLane
+        {sections}
+        spans={sectionSpans}
+        {durationMs}
+        widthPx={contentWidth}
+        editing={laneEditing}
+      />
       <LineLane spans={lineSpans} {durationMs} widthPx={contentWidth} />
       <span
         class="pointer-events-none absolute bottom-0 top-0 z-10 w-0.5 bg-danger"

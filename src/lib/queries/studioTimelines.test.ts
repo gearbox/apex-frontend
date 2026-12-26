@@ -6,7 +6,12 @@ import type { components } from '$lib/api/types';
 import { studioKeys, studioScopes } from './studio';
 import { studioMutationKeys } from './studioTracks';
 import { fetchSunoTimingMutationOptions } from './sunoLink';
-import { makeCursorPage, makeLyricsVersion, makeTimeline } from '../../mocks/factories/studio';
+import {
+  makeCursorPage,
+  makeLyricsVersion,
+  makePlanVersion,
+  makeTimeline,
+} from '../../mocks/factories/studio';
 import {
   addMockStudioVersion,
   resetStudioMockStore,
@@ -14,6 +19,7 @@ import {
 } from '../../mocks/handlers/studio';
 import { addMockTimeline } from '../../mocks/fixtures/studioTimelines';
 import {
+  createTimelineMutationOptions,
   exportTimeline,
   setCurrentTimelineMutationOptions,
   type TimelineList,
@@ -60,6 +66,57 @@ async function createAudio() {
 afterEach(() => resetStudioMockStore());
 
 describe('studio timeline queries and mutations', () => {
+  it('a saved timeline joins the list, replays without a second row, and moves current', async () => {
+    const { trackId, audio } = await createAudio();
+    const section = { id: 'a', kind: 'verse', delivery: [], instrumental: false } as const;
+    addMockStudioVersion(
+      makePlanVersion({
+        id: 'plan-save',
+        track_id: trackId,
+        content: { title: 'Plan', instrumental: false, references: [], sections: [section] },
+      }),
+    );
+    updateMockTrackAudio(audio.id, (current) => ({ ...current, plan_version_id: 'plan-save' }));
+    const first = makeTimeline({
+      id: 'timeline-base',
+      track_id: trackId,
+      audio_version_id: audio.id,
+      is_current: true,
+    });
+    addMockTimeline(first);
+    const client = new QueryClient();
+    const listKey = studioKeys.timelines(trackId, audio.id);
+    client.setQueryData(listKey, makeCursorPage([summaryOf(first)], 50, false));
+    client.setQueryData(studioKeys.timeline(trackId, first.id), first);
+    const save = () =>
+      client
+        .getMutationCache()
+        .build(client, createTimelineMutationOptions(client, trackId, audio.id))
+        .execute({
+          content: { sections: [{ section_id: 'a', start_ms: 0, end_ms: 1000 }], lines: [] },
+          parent_id: first.id,
+          make_current: true,
+        });
+
+    const saved = await save();
+    expect(saved).toMatchObject({ created: true, timeline: { version_number: 2 } });
+    const flags = () =>
+      client.getQueryData<TimelineList>(listKey)?.items.map((item) => [item.id, item.is_current]);
+    expect(flags()).toEqual([
+      [saved.timeline.id, true],
+      [first.id, false],
+    ]);
+    expect(client.getQueryData(studioKeys.timeline(trackId, first.id))).toMatchObject({
+      is_current: false,
+    });
+    expect(client.getQueryData(studioKeys.timeline(trackId, saved.timeline.id))).toEqual(
+      saved.timeline,
+    );
+
+    expect((await save()).created).toBe(false);
+    expect(flags()).toHaveLength(2);
+  });
+
   it('merges current timeline selection into timeline and audio caches', async () => {
     const { trackId, audio } = await createAudio();
     const first = makeTimeline({

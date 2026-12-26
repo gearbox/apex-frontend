@@ -4,9 +4,9 @@ Scope: `src/lib/queries/studioTimelines.ts`, `src/lib/studio/timeline/`, `src/li
 
 ## Route and version choice
 
-The workspace page is `/projects/{projectId}/tracks/{trackId}/audio/{audioId}/timeline`. `studioTrackTimeline` builds this route and can add `?version=<timelineId>`. The route body is keyed by `trackId:audioId`; switching the query parameter changes the shown immutable version without resetting playback. The default is the current timeline, then the newest aligner draft, then the newest version. An unknown requested version falls back to that default and reports the fallback.
+The workspace page is `/projects/{projectId}/tracks/{trackId}/audio/{audioId}/timeline`. `studioTrackTimeline` builds this route and can add `?version=<timelineId>`. The route waits for the signed-in user and keys its body by user, track, and audio version. Switching the query parameter changes the shown immutable version without resetting playback. The default is the current timeline, then the newest aligner draft, then the newest version. An unknown requested version falls back to that default and reports the fallback.
 
-The audio panel links a timing draft to Review timing and offers Timeline in the version menu whenever `timeline_count > 0`. A current audio timeline shows Timed or Partly timed from `timeline_complete`.
+The audio version menu always offers Timeline. Without a linked plan it is disabled with a hint. A current audio timeline shows Timed or Partly timed from `timeline_complete`. Fetch timing is available for eligible Suno audio with linked lyrics and an active Suno connection, whether or not this audio version already has timelines.
 
 ## Query keys and cache ownership
 
@@ -26,7 +26,7 @@ Audio attach, rename, delete, current selection, and Fetch timing writes refresh
 
 ## Playback and waveform
 
-`TimelinePlayback` owns the state for one protected `MediaAudio` element. It exposes milliseconds, duration, pause state, play, pause, toggle, and clamped seek. It claims the shared audio focus so other players pause. `timeupdate` and animation frames keep the playhead current. Space toggles playback; left and right seek five seconds, or one second with Shift, while editable controls and buttons keep their normal keyboard behavior.
+`TimelinePlayback` owns the state for one protected `MediaAudio` element. It exposes milliseconds, duration, pause state, play, pause, toggle, clamped seek, and `positionMs()`. `positionMs()` reads the media element at the call, or uses the retained playhead while the element is absent or recovering. It claims the shared audio focus so other players pause. `timeupdate` and animation frames keep the playhead current. Space toggles playback; left and right seek five seconds, or one second with Shift, while editable controls and buttons keep their normal keyboard behavior.
 
 The audio element is the playback state source. The controller observes `play`, `playing`, `pause`, `ended`, `emptied`, `loadedmetadata`, and `timeupdate` so native media controls and `load()` recovery update pause state, frame scheduling, and audio focus. It preserves the playhead across a recovery `load()` and restores the position when metadata is available.
 
@@ -34,13 +34,33 @@ Fit draws the 1024-bucket overview. Zoom levels 2×, 4×, 8× and 16× request o
 
 The waveform canvas stays viewport-sized at every zoom and draws the visible time window translated by `scrollLeft`. Loaded detail ranges replace the overview, while unfilled ranges retain it. Follow turns off on horizontal wheel or touch input, a pointer press on the scroller itself, or focused scroller keyboard input; vertical page scrolling and Ctrl/⌘+wheel zoom keep Follow on. Clicking or tapping the waveform to seek keeps Follow on. A scroll matching the playhead's recorded target keeps Follow on.
 
-`viewport.ts` owns millisecond-to-pixel mapping and visible-window math. Section blocks, line ticks, playhead, and seek position use those helpers so the later editor can add handles to the same coordinates.
+`viewport.ts` owns millisecond-to-pixel mapping and visible-window math. Section blocks, line ticks, playhead, seek position, and editable boundary handles use those helpers.
 
 ## Timeline contents and coverage
 
 Sections render in plan order. Lyrics render in plan section order, then `line_index`, independent of the lyrics document's section order. Spans are half-open: a playhead on an edge belongs to the later line. Instrumental and untimed sections remain visible in the lyrics list. Timed lines seek on activation and the active line follows the playhead when Follow is on.
 
-Coverage counts timed plan sections, timed lyric lines, and words marked `inferred`. The Complete or Partly timed badge always uses server `is_complete`; development builds warn when the visible counts disagree. An instrumental section needs its section span and has no lyric-line requirement.
+Coverage counts timed plan sections, timed lyric lines, and words marked `inferred`. Outside editing, the Complete or Partly timed badge uses server `is_complete`; development builds warn when the visible counts disagree. While editing, coverage and the badge use the editor's document. An instrumental section needs its section span and has no lyric-line requirement.
+
+## Editing and saving
+
+Editing is a mode on the timeline page. Edit timing starts from the shown version, and Save creates a child version of that immutable base even if the `?version=` parameter changes during the edit. With no versions, Create timeline seeds all plan sections across the audio duration and starts a new history with no parent. The page waits for the plan and, when linked, lyrics before enabling Edit, Create, or Resume.
+
+Components never construct or mutate section or line spans. All time changes use pure functions in `src/lib/studio/timeline/` through `TimelineEditor`; unchanged operations preserve the document reference. Drag previews are separate from committed undo steps, and a drag commits as one undo step. Undo holds up to 100 edits in the current editing session.
+
+Keep sections joined starts on. Moving a shared boundary moves both neighboring sections; turning it off allows a gap. Boundary limits respect audio ends, neighboring timed sections, timed lines, and a 100 ms minimum section length. Dragging, nudging, and setting a boundary to the playhead stop at the limit. A typed value outside the range is rejected with the allowed range and stays in its field until it is corrected or the boundary moves in another way; Save puts the focus on it. An untimed section can start at the playhead only inside its allowed start window. The page renders from the reactive `currentMs` and reads `positionMs()` only when an action runs.
+
+Fill gaps assigns a gap to untimed plan sections in their planned proportion when every section can receive at least one second. If that cannot fit, the preceding section stretches over the gap, or the following section starts at the beginning of the audio. It never moves lines. Untime lines removes timing only from the selected section.
+
+Tap along fills the selected section's untimed lines in lyric order and never touches a line with word times. Each new line begins at a tap and lasts until the next one, so the next tap may shorten the previous line when it has no word times, in this session or a later one. That is what lets a section be finished in a second go. The section can't be changed while tapping. Taps work while paused. Undo last tap seeks back before the removed line so it can be heard again. T, Ctrl/⌘+Z, Ctrl/⌘+S, and Escape provide page-level controls while editing. Ctrl/⌘ shortcuts go through `shortcutLetter`, which also works on Cyrillic layouts. Save errors appear in the save bar, which stays on screen.
+
+Save snapshots the document, parent, and make-current choice before awaiting the create request. The server response becomes the new shown version. A replay is safe. If the base was deleted, the editor asks whether to save as a separate version with no parent. The 50-version limit asks the user to close the editor, delete an older version, and resume the stored draft. Link changes disable Save. A late save can update only the draft owned by its editing session.
+
+## On-device drafts
+
+There is one draft per user and audio version, stored by `timelineDraftStore`; at most 10 are kept per user. It holds the plan and lyrics version IDs, optional base version, section and line times, and the words Suno heard. Changes autosave on device. Closing persists the latest revision before leaving edit mode. Discard requires confirmation.
+
+When a draft exists, its banner replaces Edit and Create. Resume checks that the audio still uses the same plan and lyrics and validates the document against the current context. A changed link or invalid draft can only be discarded. Resume reloads its base version; if that version is gone, the draft resumes with no parent. The draft is cleared on sign-out.
 
 ## Current version, deletion, and exports
 
