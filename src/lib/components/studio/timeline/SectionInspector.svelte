@@ -51,8 +51,12 @@
   const canTap = $derived(
     Boolean(span && untimedLines > 0 && nextTapTarget(doc, ctx, section.id, span.start_ms)),
   );
-  let startField = $state<{ commit: () => boolean; focus: () => void }>();
-  let endField = $state<{ commit: () => boolean; focus: () => void }>();
+  let startField = $state<BoundaryField>();
+  let endField = $state<BoundaryField>();
+
+  export function hasTypedTime(): boolean {
+    return Boolean(startField?.hasTyped() || endField?.hasTyped());
+  }
 
   /** Apply typed times. The first one that can't be applied gets the focus. */
   export function commitTypedTime(): boolean {

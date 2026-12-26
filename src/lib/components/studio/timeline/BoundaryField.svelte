@@ -63,6 +63,11 @@
     return true;
   }
 
+  /** Whether there is typed text that isn't applied yet. */
+  export function hasTyped(): boolean {
+    return typed !== null;
+  }
+
   export function focus(): void {
     input?.focus();
   }

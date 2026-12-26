@@ -282,3 +282,36 @@ test('@cross-browser drags a boundary in one Undo step and keeps the draft over 
   await expect(page.getByRole('button', { name: 'Edit timing' })).toBeEnabled();
   await expect(page.getByRole('button', { name: 'Resume' })).toHaveCount(0);
 });
+
+test('@cross-browser asks before closing when the device refuses the last edit', async ({
+  authenticatedPage: page,
+}) => {
+  await stubStudio(page, true, true);
+  await installEditingApi(page);
+  await createStudioTrack(page, { projectName: 'Timeline quota', trackTitle: 'Timeline track' });
+  await page.goto('/projects/p1/tracks/t1/audio/audio-editing/timeline');
+  await page.getByRole('button', { name: 'Edit timing' }).click();
+  await page.evaluate(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key.includes('timeline-draft')) throw new DOMException('Full', 'QuotaExceededError');
+      setItem.call(this, key, value);
+    };
+  });
+  // One task: the autosave's pause can't end between the edit and Close.
+  await page.evaluate(() => {
+    const press = (name: string) =>
+      [...document.querySelectorAll('button')]
+        .find((button) => (button.ariaLabel ?? button.textContent)?.trim() === name)!
+        .click();
+    press('End: 100 ms');
+    press('Close');
+  });
+  const sheet = page.getByRole('dialog', { name: 'Leave without saving?' });
+  await sheet.getByRole('button', { name: 'Stay' }).click();
+  await expect(page.getByLabel('End', { exact: true })).toHaveValue('0:05.100');
+  await expect(page.getByText('Draft autosave is unavailable.', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Leave' }).click();
+  await expect(page.getByRole('button', { name: 'Edit timing' })).toBeVisible();
+});

@@ -17,6 +17,7 @@ import {
 } from '../../../../mocks/factories/studio';
 import { toasts, clearToasts } from '$lib/stores/toasts';
 import { studioKeys } from '$lib/queries/studio';
+import { timelineQueryOptions } from '$lib/queries/studioTimelines';
 import { versionQueryOptions } from '$lib/queries/studioVersions';
 import { timelineDraftStore } from '$lib/studio/timeline/timelineDraftStore';
 import TimelinePage from './TimelinePage.svelte';
@@ -248,6 +249,14 @@ function installSong() {
 
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
 const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
+
+/** A draft of the first version, whose verse starts at `startMs`. */
+const storedDraft = (startMs: number, savedAt = '2026-12-01T10:00:00.000Z') => ({
+  savedAt,
+  base: { id: timelines[0]!.id, versionNumber: timelines[0]!.version_number },
+  links: { planVersionId: 'plan-a', lyricsVersionId: 'lyrics-a' },
+  doc: { sections: [{ section_id: 'section-a', start_ms: startMs, end_ms: 180_000 }], lines: [] },
+});
 
 async function openEditor() {
   const mounted = mount('?version=timeline-suno');
@@ -918,6 +927,211 @@ describe('TimelinePage', () => {
     expect(start.value).toBe('0:00.010');
     await fireEvent.keyDown(window, { key: 'ы', code: 'KeyS', ctrlKey: true });
     await waitFor(() => expect(posts).toBe(1));
+  });
+
+  describe('while a draft is being resumed', () => {
+    const resumeButton = () => button(m.studio_timeline_draft_resume());
+
+    /** A draft on a version that isn't cached, so Resume waits until `gate` opens. */
+    async function resumeSlowly(respond = () => HttpResponse.json(timelines[0]!)) {
+      const gate = deferred<void>();
+      const started = deferred<void>();
+      server.use(
+        http.get(`${BASE}/v1/studio/timelines/${timelines[0]!.id}`, async () => {
+          started.resolve();
+          await gate.promise;
+          return respond();
+        }),
+      );
+      timelineDraftStore.save('user-a', 'audio-a', storedDraft(20));
+      const mounted = mount('?version=timeline-suno');
+      await screen.findByText('First line');
+      await fireEvent.click(
+        await screen.findByRole('button', { name: m.studio_timeline_draft_resume() }),
+      );
+      await started.promise;
+      return {
+        ...mounted,
+        async finish() {
+          gate.resolve();
+          const query = timelineQueryOptions('track-a', timelines[0]!.id).queryKey;
+          await waitFor(() =>
+            expect(mounted.client.getQueryState(query)?.fetchStatus).toBe('idle'),
+          );
+          await new Promise((done) => setTimeout(done, 20));
+        },
+      };
+    }
+
+    async function discardDraft() {
+      await fireEvent.click(button(m.studio_editor_discard()));
+      const dialog = await screen.findByRole('dialog', { name: m.studio_timeline_discard_title() });
+      await fireEvent.click(
+        within(dialog).getByRole('button', { name: m.studio_editor_discard() }),
+      );
+    }
+
+    it('shows that it is working and starts once', async () => {
+      const { finish } = await resumeSlowly();
+      expect(resumeButton().disabled).toBe(true);
+      expect(resumeButton().getAttribute('aria-busy')).toBe('true');
+      await finish();
+      expect(field(m.studio_timeline_section_start()).value).toBe('0:00.020');
+    });
+
+    it('keeps the edits made after discarding the draft', async () => {
+      const { finish } = await resumeSlowly();
+      await discardDraft();
+      await fireEvent.click(button(m.studio_timeline_edit()));
+      await nudgeStart();
+      await finish();
+      expect(field(m.studio_timeline_section_start()).value).toBe('0:00.010');
+      expect(screen.getByText(m.studio_timeline_editing({ number: '2' }))).toBeTruthy();
+    });
+
+    it('stays closed after discarding the draft, and says nothing if loading fails', async () => {
+      const { finish } = await resumeSlowly(() =>
+        HttpResponse.json(
+          { error: 'server_error', message: 'Failed', status_code: 500 },
+          { status: 500 },
+        ),
+      );
+      await discardDraft();
+      await finish();
+      expect(button(m.studio_timeline_edit())).toBeTruthy();
+      expect(get(toasts)).toEqual([]);
+    });
+
+    it('offers a newer draft from another tab instead of the one it was loading', async () => {
+      const { finish } = await resumeSlowly();
+      timelineDraftStore.save('user-a', 'audio-a', storedDraft(30, '2026-12-02T10:00:00.000Z'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      await finish();
+      expect(screen.queryByRole('button', { name: m.studio_save() })).toBeNull();
+      expect(timelineDraftStore.load('user-a', 'audio-a')?.doc.sections[0]?.start_ms).toBe(30);
+      expect(resumeButton().disabled).toBe(false);
+    });
+
+    it('stays usable when loading the base fails', async () => {
+      const { finish } = await resumeSlowly(() =>
+        HttpResponse.json(
+          { error: 'server_error', message: 'Failed', status_code: 500 },
+          { status: 500 },
+        ),
+      );
+      await finish();
+      expect(get(toasts)).toHaveLength(1);
+      expect(resumeButton().disabled).toBe(false);
+    });
+  });
+
+  it('takes the banner away when another tab has removed the draft', async () => {
+    timelineDraftStore.save('user-a', 'audio-a', storedDraft(20));
+    mount('?version=timeline-suno');
+    await screen.findByText('First line');
+    const resume = await screen.findByRole('button', { name: m.studio_timeline_draft_resume() });
+    timelineDraftStore.remove('user-a', 'audio-a');
+    await fireEvent.click(resume);
+    expect(screen.queryByRole('button', { name: m.studio_timeline_draft_resume() })).toBeNull();
+    expect(button(m.studio_timeline_edit())).toBeTruthy();
+  });
+
+  describe('when the device first refuses the draft on Close', () => {
+    /** The store refuses writes from now on, as with a full quota. */
+    function refuseWrites() {
+      let available = true;
+      vi.spyOn(timelineDraftStore, 'available', 'get').mockImplementation(() => available);
+      vi.spyOn(timelineDraftStore, 'save').mockImplementation(() => {
+        available = false;
+        return false;
+      });
+    }
+
+    async function closeWithoutStorage() {
+      await openEditor();
+      await nudgeStart();
+      refuseWrites();
+      await fireEvent.click(button(m.studio_editor_close()));
+      return screen.findByRole('dialog', { name: m.studio_editor_leave_title() });
+    }
+
+    it('asks, and Stay keeps the edits', async () => {
+      const dialog = await closeWithoutStorage();
+      await fireEvent.click(within(dialog).getByRole('button', { name: m.studio_editor_stay() }));
+      expect(field(m.studio_timeline_section_start()).value).toBe('0:00.010');
+      expect(button(m.studio_save()).disabled).toBe(false);
+      expect(screen.getByText(m.studio_editor_storage_unavailable())).toBeTruthy();
+    });
+
+    it('closes after confirming', async () => {
+      const dialog = await closeWithoutStorage();
+      await fireEvent.click(within(dialog).getByRole('button', { name: m.studio_editor_leave() }));
+      expect(screen.queryByRole('button', { name: m.studio_save() })).toBeNull();
+      expect(button(m.studio_timeline_edit())).toBeTruthy();
+    });
+
+    it('closes without asking when nothing changed', async () => {
+      await openEditor();
+      refuseWrites();
+      await fireEvent.click(button(m.studio_editor_close()));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(button(m.studio_timeline_edit())).toBeTruthy();
+    });
+  });
+
+  describe('when a save finishes while the user goes on', () => {
+    async function saveSlowly(respond: () => Response = () => HttpResponse.json(saved)) {
+      const gate = deferred<void>();
+      const started = deferred<void>();
+      server.use(
+        http.post(`${BASE}/v1/studio/audio/audio-a/timelines`, async () => {
+          started.resolve();
+          await gate.promise;
+          return respond();
+        }),
+      );
+      await openEditor();
+      await nudgeStart();
+      await fireEvent.click(button(m.studio_save()));
+      await started.promise;
+      return async () => {
+        gate.resolve();
+        await waitFor(() => expect(get(toasts)).toHaveLength(1));
+      };
+    }
+    const saved = makeTimeline({
+      ...timelines[1],
+      id: 'timeline-saved',
+      version_number: 3,
+      parent_id: 'timeline-suno',
+    });
+
+    it('keeps a time that is still being typed', async () => {
+      const finish = await saveSlowly();
+      const start = field(m.studio_timeline_section_start());
+      await fireEvent.input(start, { target: { value: '0:0' } });
+      await finish();
+      expect(field(m.studio_timeline_section_start()).value).toBe('0:0');
+    });
+
+    it('keeps a tap session', async () => {
+      const finish = await saveSlowly();
+      await fireEvent.click(button(m.studio_timeline_tap()));
+      await finish();
+      expect(button(m.studio_timeline_tap_next())).toBeTruthy();
+    });
+
+    it('keeps newer edits when the server already has the saved times', async () => {
+      const finish = await saveSlowly(() =>
+        HttpResponse.json(
+          { error: 'timeline_unchanged', message: 'Same', status_code: 409 },
+          { status: 409 },
+        ),
+      );
+      await nudgeStart();
+      await finish();
+      expect(field(m.studio_timeline_section_start()).value).toBe('0:00.020');
+    });
   });
 
   it('falls back from an unknown version to the default aligner draft', async () => {

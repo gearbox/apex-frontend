@@ -14,6 +14,7 @@
   import {
     docFromWire,
     docToWire,
+    sameDoc,
     timelineContext,
     type TimelineDoc,
   } from '$lib/studio/timeline/document';
@@ -22,6 +23,7 @@
   import {
     timelineDraftStore,
     type StoredTimelineDraft,
+    type TimelineBase,
     type TimelineLinks,
   } from '$lib/studio/timeline/timelineDraftStore';
   import { seedFromPlan } from '$lib/studio/timeline/seed';
@@ -138,9 +140,11 @@
   let saveError = $state('');
   let useAsCurrent = $state(true);
   let storedDraft = $state<StoredTimelineDraft | null>(null);
+  let resuming = $state(false);
   let confirmDiscard = $state(false);
+  let confirmClose = $state(false);
   let baseMissing = $state(false);
-  let inspector = $state<{ commitTypedTime: () => boolean }>();
+  let inspector = $state<{ commitTypedTime: () => boolean; hasTypedTime: () => boolean }>();
 
   const timelineRows = $derived(timelinesQuery.data?.items ?? []);
   const requestedRow = $derived(
@@ -244,6 +248,8 @@
       (timelinesQuery.error instanceof ApiRequestError &&
         timelinesQuery.error.error === 'audio_version_not_found'),
   );
+  /** The stored draft while its banner is up. */
+  const offeredDraft = $derived(!editor.active && contextReady && !audioGone ? storedDraft : null);
   const timelineDeleted = $derived(
     timelineQuery.isLoadingError &&
       timelineQuery.error instanceof ApiRequestError &&
@@ -443,72 +449,66 @@
     );
   }
 
-  function beginEditing(document: TimelineDoc, base: TimelineSummary | null) {
+  function beginEditing(
+    document: TimelineDoc,
+    base: TimelineBase | null,
+    baseDoc: TimelineDoc | null,
+  ) {
     if (!context || !links) return;
-    editor.start(
-      {
-        ctx: context,
-        links,
-        base: base ? { id: base.id, versionNumber: base.version_number } : null,
-        baseDoc: base ? document : null,
-      },
-      document,
-      chooseDefaultSection(document),
-    );
+    editor.start({ ctx: context, links, base, baseDoc }, document, chooseDefaultSection(document));
     useAsCurrent = true;
     saveError = '';
     storedDraft = null;
   }
 
   function startEditing() {
-    if (shownSummary && shownTimeline) beginEditing(shownDoc, shownSummary);
+    if (!shownSummary || !shownTimeline) return;
+    const base = { id: shownSummary.id, versionNumber: shownSummary.version_number };
+    beginEditing(shownDoc, base, shownDoc);
   }
 
   function createTimeline() {
-    if (context && timelineRows.length === 0) beginEditing(seedFromPlan(context), null);
+    if (context && timelineRows.length === 0) beginEditing(seedFromPlan(context), null, null);
   }
 
   async function resumeDraft() {
+    // Another tab may have replaced or removed the record since the banner read it.
     const record = timelineDraftStore.load(userId, audioId);
-    const ctx = context;
-    if (!record || !ctx || !links) return;
     storedDraft = record;
-    if (
-      record.links.planVersionId !== links.planVersionId ||
-      record.links.lyricsVersionId !== links.lyricsVersionId ||
-      validateTimeline(record.doc, ctx).length > 0
-    )
-      return;
+    if (!record || !storedDraftUsable) return;
     const captured = sessions.capture();
-    let base: TimelineSummary | null = null;
+    // The page stays usable while the base loads. Only the draft still on offer may open the editor:
+    // not one that was discarded or replaced meanwhile, and never over a newer editing session.
+    const superseded = () =>
+      !captured.active || offeredDraft?.savedAt !== record.savedAt || !storedDraftUsable;
+    let base: TimelineBase | null = null;
     let baseDoc: TimelineDoc | null = null;
     if (record.base) {
+      resuming = true;
       try {
         const fetched = await qc.ensureQueryData(timelineQueryOptions(trackId, record.base.id));
-        base = { id: fetched.id, version_number: fetched.version_number } as TimelineSummary;
+        base = { id: fetched.id, versionNumber: fetched.version_number };
         baseDoc = docFromWire(fetched.content);
       } catch (error) {
+        if (superseded()) return;
         if (!(error instanceof ApiRequestError) || error.error !== 'timeline_not_found') {
           const message = timelineError(error, m.studio_timeline_loading_error());
           if (message) addToast({ type: 'error', message });
           return;
         }
+      } finally {
+        resuming = false;
       }
+      if (superseded()) return;
     }
-    if (!captured.active) return;
-    editor.start(
-      {
-        ctx,
-        links,
-        base: base ? { id: base.id, versionNumber: base.version_number } : null,
-        baseDoc,
-      },
-      record.doc,
-      chooseDefaultSection(record.doc),
-    );
+    beginEditing(record.doc, base, baseDoc);
     editor.adopt(record);
+  }
+
+  function discardStoredDraft() {
+    timelineDraftStore.remove(userId, audioId);
     storedDraft = null;
-    saveError = '';
+    resuming = false;
   }
 
   function chooseSection(sectionId: string, focusInspector = false) {
@@ -525,11 +525,17 @@
     if (saving) return;
     // A typed time that can't be applied was never an edit: it doesn't hold the editor open.
     inspector?.commitTypedTime();
+    // Write first, then look: this may be the first write the device refuses.
+    autosave.persistNow();
     if (!autosave.storageAvailable && editor.dirty) {
-      confirmDiscard = true;
+      confirmClose = true;
       return;
     }
-    autosave.persistNow();
+    leaveEditor();
+  }
+
+  function leaveEditor() {
+    confirmClose = false;
     editor.close();
     saveError = '';
   }
@@ -585,6 +591,16 @@
     else if (message) addToast({ type: 'error', message });
   }
 
+  /** Whether there is more on screen than `document`, which was sent to the server. */
+  function hasMoreThan(document: TimelineDoc): boolean {
+    return (
+      editor.tapping ||
+      Boolean(inspector?.hasTypedTime()) ||
+      !editor.doc ||
+      !sameDoc(editor.doc, document)
+    );
+  }
+
   async function save(): Promise<void> {
     if (saving || editor.tapping || audioGone || linksChanged) return;
     if (inspector?.commitTypedTime() === false) return;
@@ -620,7 +636,7 @@
             ? m.studio_timeline_saved_current({ number })
             : m.studio_timeline_saved({ number });
       addToast({ type: 'success', message });
-      if (!captured.active || newer) return;
+      if (!captured.active || hasMoreThan(document)) return;
       editor.close();
       storedDraft = null;
       showTimeline(result.timeline);
@@ -635,7 +651,9 @@
         if (error.error === 'timeline_unchanged') {
           const number = String(editor.base?.versionNumber ?? '');
           addToast({ type: 'info', message: m.studio_timeline_save_unchanged({ number }) });
-          if (captured.active) editor.discard();
+          if (!captured.active) return;
+          if (hasMoreThan(document)) editor.rebase(editor.base, document);
+          else editor.discard();
           return;
         }
         if (error.error === 'audio_version_not_found') {
@@ -767,6 +785,17 @@
     void audio.refetch();
   }
 </script>
+
+{#snippet draftBanner(draft: StoredTimelineDraft)}
+  <TimelineDraftBanner
+    {draft}
+    {resuming}
+    usable={storedDraftUsable}
+    unusableMessage={m.studio_timeline_draft_unusable()}
+    onresume={() => void resumeDraft()}
+    ondiscard={discardStoredDraft}
+  />
+{/snippet}
 
 <svelte:window onkeydown={handleKeydown} />
 
@@ -921,18 +950,7 @@
             >
           </div>
         {:else if shownTimeline || editor.active}
-          {#if storedDraft && !editor.active && contextReady && !audioGone}
-            <TimelineDraftBanner
-              draft={storedDraft}
-              usable={storedDraftUsable}
-              unusableMessage={m.studio_timeline_draft_unusable()}
-              onresume={() => void resumeDraft()}
-              ondiscard={() => {
-                timelineDraftStore.remove(userId, audioId);
-                storedDraft = null;
-              }}
-            />
-          {/if}
+          {#if offeredDraft}{@render draftBanner(offeredDraft)}{/if}
           {#if editor.active && linksChanged}
             <div
               class="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm text-warning"
@@ -960,6 +978,11 @@
             >
           {/if}
           <div class="mt-4 flex min-w-0 flex-col gap-4">
+            {#if editor.dirty && !autosave.storageAvailable}
+              <p class="rounded-lg bg-warning/10 p-3 text-sm" role="status">
+                {m.studio_editor_storage_unavailable()}
+              </p>
+            {/if}
             <TimelineTransport
               currentMs={playback.currentMs}
               durationMs={playback.durationMs}
@@ -1086,17 +1109,8 @@
         {:else if timelinesQuery.isSuccess && timelineRows.length === 0}
           <section class="space-y-3 rounded-xl border border-dashed border-border p-4">
             <p class="text-sm text-text-muted">{m.studio_timeline_empty()}</p>
-            {#if storedDraft && contextReady && !audioGone}
-              <TimelineDraftBanner
-                draft={storedDraft}
-                usable={storedDraftUsable}
-                unusableMessage={m.studio_timeline_draft_unusable()}
-                onresume={() => void resumeDraft()}
-                ondiscard={() => {
-                  timelineDraftStore.remove(userId, audioId);
-                  storedDraft = null;
-                }}
-              />
+            {#if offeredDraft}
+              {@render draftBanner(offeredDraft)}
             {:else if !audio.data.plan_version_id}
               <p class="text-sm text-warning">{m.studio_timeline_needs_plan()}</p>
               <a
@@ -1184,6 +1198,9 @@
       }}
       oncancel={() => (baseMissing = false)}
     />
+  {/if}
+  {#if confirmClose}
+    <LeaveUnsavedSheet onstay={() => (confirmClose = false)} onleave={leaveEditor} />
   {/if}
   {#if autosave.pendingLeave}
     <LeaveUnsavedSheet onstay={() => autosave.stay()} onleave={() => autosave.leave()} />

@@ -6,12 +6,15 @@
 
   let {
     draft,
+    resuming,
     usable,
     unusableMessage,
     onresume,
     ondiscard,
   }: {
     draft: StoredTimelineDraft;
+    /** Resume was pressed and is still loading. Discard stays possible and cancels it. */
+    resuming: boolean;
     usable: boolean;
     unusableMessage: string;
     onresume: () => void;
@@ -29,7 +32,9 @@
   <div class="flex flex-wrap gap-2">
     {#if usable}<button
         type="button"
-        class="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-bg"
+        class="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-bg disabled:opacity-50"
+        aria-busy={resuming}
+        disabled={resuming}
         onclick={onresume}>{m.studio_timeline_draft_resume()}</button
       >{/if}
     <button
