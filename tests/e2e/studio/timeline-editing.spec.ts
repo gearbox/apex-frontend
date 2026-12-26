@@ -208,7 +208,7 @@ test('@cross-browser edits and taps a Suno draft, then saves a complete child ve
   await page.getByRole('button', { name: 'Edit times: Chorus' }).click();
   await page.getByRole('button', { name: 'Start: 10 ms' }).click();
   await page.getByRole('button', { name: 'Tap along' }).click();
-  const tap = page.getByRole('button', { name: 'Tap along' });
+  const tap = page.getByRole('button', { name: 'Next line' });
   await expect(tap).toBeFocused();
   await page.getByRole('button', { name: 'Pause audio' }).click();
   await tap.focus();
@@ -242,4 +242,43 @@ test('@cross-browser creates a timeline from the audio menu without a parent', a
 
   await expect(page).toHaveURL(/\?version=timeline-created-editing$/);
   expect(api.createdBody()).toMatchObject({ parent_id: null, make_current: true });
+});
+
+test('@cross-browser drags a boundary in one Undo step and keeps the draft over a reload', async ({
+  authenticatedPage: page,
+}) => {
+  await stubStudio(page, true, true);
+  await installEditingApi(page);
+  await createStudioTrack(page, { projectName: 'Timeline drag', trackTitle: 'Timeline track' });
+  await page.goto('/projects/p1/tracks/t1/audio/audio-editing/timeline');
+  await page.getByRole('button', { name: 'Edit timing' }).click();
+  const end = page.getByLabel('End', { exact: true });
+  await expect(end).toHaveValue('0:05.000');
+
+  const handle = page.locator('[data-boundary-handle="end"]');
+  const box = (await handle.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 30, y, { steps: 5 });
+  await page.mouse.move(x + 60, y, { steps: 5 });
+  await page.mouse.up();
+  await expect(end).not.toHaveValue('0:05.000');
+  const dragged = await end.inputValue();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(end).toHaveValue('0:05.000');
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeDisabled();
+
+  await page.getByRole('button', { name: 'End: 100 ms' }).click();
+  await expect(end).toHaveValue('0:05.100');
+  expect(dragged).not.toBe('0:05.100');
+  await page.reload();
+  await page.getByRole('button', { name: 'Resume' }).click();
+  await expect(end).toHaveValue('0:05.100');
+  await page.getByRole('button', { name: 'Discard' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Discard' }).click();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Edit timing' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Resume' })).toHaveCount(0);
 });

@@ -56,6 +56,7 @@
   } from '$lib/studio/saveSong';
   import { studioTrack } from '$lib/studio/paths';
   import type { DraftIssue } from '$lib/studio/songValidation';
+  import { shortcutLetter } from '$lib/utils/shortcuts';
   import * as m from '$paraglide/messages';
 
   type TrackDetail = components['schemas']['TrackDetail'];
@@ -545,7 +546,7 @@
   }
 
   function handleKeydown(event: KeyboardEvent): void {
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+    if (shortcutLetter(event) === 's') {
       event.preventDefault();
       void save();
     }

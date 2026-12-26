@@ -88,6 +88,22 @@ describe('TimelineEditor', () => {
     expect(editor.doc).toBe(doc);
   });
 
+  it('keeps the section it taps in, and lets a later session continue', () => {
+    const { editor } = setup();
+    editor.beginTapping();
+    editor.tap(5_000);
+    editor.select('b');
+    expect(editor.selectedId).toBe('a');
+    editor.endTapping();
+    editor.select('b');
+    expect(editor.selectedId).toBe('b');
+
+    editor.select('a');
+    editor.beginTapping();
+    expect(editor.canUndo).toBe(false);
+    expect(editor.tapTarget(0)?.lineIndex).toBe(1);
+  });
+
   it('keeps a draft while dirty, and removes it once the base holds the same times', () => {
     const { editor, store } = setup();
     editor.moveBoundary(boundary, 31_000);

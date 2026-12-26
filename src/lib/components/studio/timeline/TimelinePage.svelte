@@ -25,7 +25,6 @@
     type TimelineLinks,
   } from '$lib/studio/timeline/timelineDraftStore';
   import { seedFromPlan } from '$lib/studio/timeline/seed';
-  import { nextTapTarget } from '$lib/studio/timeline/tapAlong';
   import { validateTimeline } from '$lib/studio/timeline/validate';
   import type { PlanSection } from '$lib/studio/timeline/order';
   import { lineKey, orderLyrics } from '$lib/studio/timeline/order';
@@ -63,6 +62,7 @@
   import LeaveUnsavedSheet from '$lib/components/studio/editor/LeaveUnsavedSheet.svelte';
   import SaveBar, { type SaveStatus } from '$lib/components/studio/editor/SaveBar.svelte';
   import SunoDraftBanner from './SunoDraftBanner.svelte';
+  import { shortcutLetter } from '$lib/utils/shortcuts';
   import * as m from '$paraglide/messages';
 
   type LyricsSection = components['schemas']['LyricsSection'];
@@ -84,6 +84,7 @@
   const createTimelineMutation = createMutation(() =>
     createTimelineMutationOptions(qc, trackId, audioId),
   );
+  const TAP_LEAD_IN_MS = 2000;
   const sessions = componentSession();
   const playback = new TimelinePlayback(0);
   const draftUserId = untrack(() => userId);
@@ -135,12 +136,10 @@
   let follow = $state(true);
   let saving = $state(false);
   let saveError = $state('');
-  let saveInvalid = $state(false);
   let useAsCurrent = $state(true);
   let storedDraft = $state<StoredTimelineDraft | null>(null);
   let confirmDiscard = $state(false);
   let baseMissing = $state(false);
-  let lastTapStartMs: number | null = null;
   let inspector = $state<{ commitTypedTime: () => boolean }>();
 
   const timelineRows = $derived(timelinesQuery.data?.items ?? []);
@@ -179,10 +178,15 @@
   const sectionSpans = $derived(doc.sections);
   const lineSpans = $derived(doc.lines);
   const groups = $derived(orderLyrics(planSections, lyricsSections));
-  const contextReady = $derived(
-    planQuery.data?.kind === 'plan' &&
-      (!audio.data?.lyrics_version_id || lyricsQuery.data?.kind === 'lyrics'),
-  );
+  // "No lyrics linked" and "lyrics not loaded yet" are different: a context without the linked
+  // lyrics would call every timed line unknown.
+  const contextReady = $derived.by(() => {
+    // Read both queries before combining them. A query only announces the fields that were read, so
+    // `plan && lyrics` would never learn about lyrics that arrive before the plan.
+    const planLoaded = planQuery.data?.kind === 'plan';
+    const lyricsLoaded = lyricsQuery.data?.kind === 'lyrics';
+    return planLoaded && (lyricsLoaded || !audio.data?.lyrics_version_id);
+  });
   const context = $derived(
     contextReady && audio.data
       ? timelineContext(
@@ -250,9 +254,7 @@
       m.studio_timeline_audio_label({ number: String(audio.data?.version_number ?? '') }),
   );
   const saveStatus = $derived<SaveStatus>(saving ? 'saving' : editor.dirty ? 'unsaved' : 'saved');
-  const saveDisabled = $derived(
-    saving || !editor.dirty || audioGone || linksChanged || saveInvalid,
-  );
+  const saveDisabled = $derived(saving || !editor.dirty || audioGone || linksChanged);
   const complete = $derived(
     editor.active ? coverage.completeByCounts : (shownSummary?.is_complete ?? false),
   );
@@ -367,12 +369,13 @@
   function handleKeydown(event: KeyboardEvent) {
     if (event.defaultPrevented || document.querySelector('dialog[open], [role="dialog"]')) return;
     if (event.altKey) return;
-    if (editor.active && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+    const shortcut = editor.active ? shortcutLetter(event) : null;
+    if (shortcut === 's') {
       event.preventDefault();
       void save();
       return;
     }
-    if (editor.active && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+    if (shortcut === 'z') {
       const target = event.target;
       if (target instanceof Element && target.closest('input, textarea, [contenteditable="true"]'))
         return;
@@ -440,33 +443,11 @@
     );
   }
 
-  function currentContext() {
-    const audioVersion = audio.data;
-    const planVersion = planQuery.data;
-    const lyricsVersion = lyricsQuery.data;
-    if (
-      !audioVersion ||
-      !planVersion ||
-      planVersion.kind !== 'plan' ||
-      (audioVersion.lyrics_version_id && (!lyricsVersion || lyricsVersion.kind !== 'lyrics'))
-    )
-      return null;
-    return timelineContext(
-      audioVersion.duration_ms,
-      planVersion.content.sections as PlanSection[],
-      audioVersion.lyrics_version_id ? (lyricsVersion!.content.sections as LyricsSection[]) : null,
-    );
-  }
-
-  function beginEditing(
-    document: TimelineDoc,
-    base: TimelineSummary | null,
-    ctx = currentContext(),
-  ) {
-    if (!ctx || !links) return;
+  function beginEditing(document: TimelineDoc, base: TimelineSummary | null) {
+    if (!context || !links) return;
     editor.start(
       {
-        ctx,
+        ctx: context,
         links,
         base: base ? { id: base.id, versionNumber: base.version_number } : null,
         baseDoc: base ? document : null,
@@ -476,25 +457,20 @@
     );
     useAsCurrent = true;
     saveError = '';
-    saveInvalid = false;
     storedDraft = null;
   }
 
   function startEditing() {
-    const ctx = currentContext();
-    if (!ctx || !links || !shownSummary || !shownTimeline) return;
-    beginEditing(shownDoc, shownSummary, ctx);
+    if (shownSummary && shownTimeline) beginEditing(shownDoc, shownSummary);
   }
 
   function createTimeline() {
-    const ctx = currentContext();
-    if (!ctx || !links || timelineRows.length > 0 || planSections.length === 0) return;
-    beginEditing(seedFromPlan(ctx), null, ctx);
+    if (context && timelineRows.length === 0) beginEditing(seedFromPlan(context), null);
   }
 
   async function resumeDraft() {
     const record = timelineDraftStore.load(userId, audioId);
-    const ctx = currentContext();
+    const ctx = context;
     if (!record || !ctx || !links) return;
     storedDraft = record;
     if (
@@ -536,17 +512,19 @@
   }
 
   function chooseSection(sectionId: string, focusInspector = false) {
-    editor.selectedId = sectionId;
-    saveInvalid = false;
+    editor.select(sectionId);
     saveError = '';
-    if (focusInspector) {
-      void tick().then(() => document.getElementById('section-inspector-heading')?.focus());
-    }
+    if (focusInspector) focusInspectorHeading();
+  }
+
+  function focusInspectorHeading() {
+    void tick().then(() => document.getElementById('section-inspector-heading')?.focus());
   }
 
   function closeEditor() {
     if (saving) return;
-    if (inspector && !inspector.commitTypedTime()) return;
+    // A typed time that can't be applied was never an edit: it doesn't hold the editor open.
+    inspector?.commitTypedTime();
     if (!autosave.storageAvailable && editor.dirty) {
       confirmDiscard = true;
       return;
@@ -561,56 +539,41 @@
     editor.discard();
     storedDraft = null;
     saveError = '';
-    saveInvalid = false;
+  }
+
+  /** Play from two seconds before the next untimed line of the section. */
+  function playToNextLine() {
+    const target = selectedSpan && editor.tapTarget(selectedSpan.start_ms);
+    if (!target) return;
+    playback.seek(Math.max(0, target.minMs - TAP_LEAD_IN_MS));
+    playback.play();
   }
 
   function startTapping() {
-    if (!editor.doc || !editor.ctx || !editor.selectedId) return;
-    const section = editor.doc.sections.find((span) => span.section_id === editor.selectedId);
-    if (!section) return;
-    const target = nextTapTarget(editor.doc, editor.ctx, editor.selectedId, section.start_ms, []);
-    if (!target) return;
     editor.beginTapping();
-    lastTapStartMs = null;
-    playback.seek(Math.max(0, target.minMs - 2000));
-    playback.play();
-    void tick().then(() => document.getElementById('timeline-tap-button')?.focus());
+    playToNextLine();
   }
 
   function tapAtPlayhead() {
-    const position = playback.positionMs();
-    const target = editor.tapTarget(position);
-    if (!target) return;
-    lastTapStartMs = Math.max(target.minMs, Math.min(target.maxMs, Math.round(position)));
-    editor.tap(position);
+    editor.tap(playback.positionMs());
     saveError = '';
   }
 
   function undoLastTap() {
-    if (!editor.doc || !editor.selectedId || !editor.canUndo) return;
-    const before = editor.doc.lines.filter((line) => line.section_id === editor.selectedId);
+    if (!editor.canUndo) return;
+    const before = editor.doc?.lines ?? [];
     editor.undo();
-    const after = editor.doc?.lines.filter((line) => line.section_id === editor.selectedId) ?? [];
-    const afterIndices = new Set(after.map((line) => line.line_index));
-    const removed = before.find((line) => !afterIndices.has(line.line_index));
-    const seekTo = removed?.start_ms ?? lastTapStartMs;
-    if (seekTo !== null && seekTo !== undefined) playback.seek(Math.max(0, seekTo - 2000));
-    lastTapStartMs = null;
+    const kept = new Set(
+      editor.doc?.lines.map((line) => lineKey(line.section_id, line.line_index)),
+    );
+    const removed = before.find((line) => !kept.has(lineKey(line.section_id, line.line_index)));
+    if (removed) playback.seek(Math.max(0, removed.start_ms - TAP_LEAD_IN_MS));
   }
 
   function stopTapping() {
     editor.endTapping();
     playback.pause();
-  }
-
-  async function replayTapSection() {
-    if (!editor.doc || !editor.ctx || !editor.selectedId) return;
-    const section = editor.doc.sections.find((span) => span.section_id === editor.selectedId);
-    if (!section) return;
-    const target = nextTapTarget(editor.doc, editor.ctx, editor.selectedId, section.start_ms, []);
-    if (!target) return;
-    playback.seek(Math.max(0, target.minMs - 2000));
-    playback.play();
+    focusInspectorHeading();
   }
 
   function requestDiscard() {
@@ -624,9 +587,9 @@
 
   async function save(): Promise<void> {
     if (saving || editor.tapping || audioGone || linksChanged) return;
-    if (!inspector?.commitTypedTime()) return;
-    if (saveInvalid || !editor.doc || !editor.dirty) return;
+    if (inspector?.commitTypedTime() === false) return;
     editor.endDrag();
+    if (!editor.doc || !editor.dirty) return;
     const document = editor.doc;
     const parentId = editor.base?.id ?? null;
     const makeCurrent = useAsCurrent;
@@ -664,8 +627,9 @@
     } catch (error) {
       if (error instanceof ApiRequestError) {
         if (error.error === 'timeline_not_found' && parentId) {
+          // After leaving there is nobody to ask: the draft stays, and Save asks after a resume.
           if (captured.active) baseMissing = true;
-          else addToast({ type: 'info', message: m.studio_timeline_base_missing_body() });
+          else addToast({ type: 'error', message: m.studio_timeline_save_error() });
           return;
         }
         if (error.error === 'timeline_unchanged') {
@@ -957,7 +921,7 @@
             >
           </div>
         {:else if shownTimeline || editor.active}
-          {#if storedDraft && !editor.active && contextReady}
+          {#if storedDraft && !editor.active && contextReady && !audioGone}
             <TimelineDraftBanner
               draft={storedDraft}
               usable={storedDraftUsable}
@@ -989,15 +953,9 @@
           {#if !editor.active && shownSummary && !storedDraft}
             <button
               type="button"
-              data-plan-ready={String(planQuery.data?.kind === 'plan')}
-              data-lyrics-ready={String(
-                !audio.data.lyrics_version_id || lyricsQuery.data?.kind === 'lyrics',
-              )}
               class="rounded-lg border border-border px-3 py-2 text-sm font-semibold disabled:opacity-50"
-              aria-busy={planQuery.data?.kind !== 'plan' ||
-                (Boolean(audio.data.lyrics_version_id) && lyricsQuery.data?.kind !== 'lyrics')}
-              disabled={planQuery.data?.kind !== 'plan' ||
-                (Boolean(audio.data.lyrics_version_id) && lyricsQuery.data?.kind !== 'lyrics')}
+              aria-busy={!contextReady}
+              disabled={!contextReady || audioGone}
               onclick={startEditing}>{m.studio_timeline_edit()}</button
             >
           {/if}
@@ -1054,13 +1012,17 @@
                     {doc}
                     ctx={context}
                     joined={editor.joined}
-                    positionMs={playback.positionMs()}
+                    playheadMs={playback.currentMs}
                     onmove={(edge, milliseconds) =>
                       editor.moveBoundary({ sectionId: selectedSection.id, edge }, milliseconds)}
+                    onplayhead={(edge) =>
+                      editor.moveBoundary(
+                        { sectionId: selectedSection.id, edge },
+                        playback.positionMs(),
+                      )}
                     onstart={() => editor.startSectionAt(selectedSection.id, playback.positionMs())}
                     ontap={startTapping}
                     onuntime={() => editor.untimeLines(selectedSection.id)}
-                    oninvalidchange={(invalid) => (saveInvalid = invalid)}
                   />
                 {/key}
               {/if}
@@ -1072,7 +1034,9 @@
               currentMs={playback.currentMs}
               {follow}
               selectedSectionId={editor.active ? editor.selectedId : undefined}
-              onselectsection={editor.active ? (id) => chooseSection(id, true) : undefined}
+              onselectsection={editor.active && !editor.tapping
+                ? (id) => chooseSection(id, true)
+                : undefined}
               nextLineKey={editor.tapping && editor.selectedId && tapTarget
                 ? lineKey(editor.selectedId, tapTarget.lineIndex)
                 : null}
@@ -1082,26 +1046,20 @@
               <TapAlongPanel
                 target={tapTarget}
                 lines={selectedGroup.lines}
-                linesTimed={selectedGroup.lines.length}
                 linesTotal={context?.lineCounts.get(selectedGroup.section.id) ?? 0}
                 linesRemaining={tapLinesRemaining}
                 canUndo={editor.canUndo}
                 ontap={tapAtPlayhead}
                 onundo={undoLastTap}
-                onagain={() => void replayTapSection()}
+                onagain={playToNextLine}
                 ondone={stopTapping}
               />
             {:else if editor.active}
-              {#if saveError}<p
-                  class="rounded-lg bg-danger/10 p-3 text-sm text-danger"
-                  role="alert"
-                >
-                  {saveError}
-                </p>{/if}
               <SaveBar
                 status={saveStatus}
                 disabled={saveDisabled}
                 closeDisabled={saving}
+                error={saveError}
                 onclose={closeEditor}
                 onsave={() => void save()}
               >
@@ -1128,7 +1086,7 @@
         {:else if timelinesQuery.isSuccess && timelineRows.length === 0}
           <section class="space-y-3 rounded-xl border border-dashed border-border p-4">
             <p class="text-sm text-text-muted">{m.studio_timeline_empty()}</p>
-            {#if storedDraft && contextReady}
+            {#if storedDraft && contextReady && !audioGone}
               <TimelineDraftBanner
                 draft={storedDraft}
                 usable={storedDraftUsable}
@@ -1150,15 +1108,9 @@
             {:else}
               <button
                 type="button"
-                data-plan-ready={String(planQuery.data?.kind === 'plan')}
-                data-lyrics-ready={String(
-                  !audio.data.lyrics_version_id || lyricsQuery.data?.kind === 'lyrics',
-                )}
                 class="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-bg disabled:opacity-50"
-                aria-busy={planQuery.data?.kind !== 'plan' ||
-                  (Boolean(audio.data.lyrics_version_id) && lyricsQuery.data?.kind !== 'lyrics')}
-                disabled={planQuery.data?.kind !== 'plan' ||
-                  (Boolean(audio.data.lyrics_version_id) && lyricsQuery.data?.kind !== 'lyrics')}
+                aria-busy={!contextReady}
+                disabled={!contextReady || audioGone}
                 onclick={createTimeline}>{m.studio_timeline_create()}</button
               >
               {#if audio.data.origin === 'suno' && audio.data.lyrics_version_id && audio.data.timeline_count === 0}

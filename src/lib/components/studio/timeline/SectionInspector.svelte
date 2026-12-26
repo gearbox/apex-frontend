@@ -15,12 +15,12 @@
     doc,
     ctx,
     joined,
-    positionMs,
+    playheadMs,
     onmove,
+    onplayhead,
     onstart,
     ontap,
     onuntime,
-    oninvalidchange,
   }: {
     section: PlanSection;
     sections: PlanSection[];
@@ -28,12 +28,13 @@
     doc: TimelineDoc;
     ctx: TimelineContext;
     joined: boolean;
-    positionMs: number;
+    /** For showing what is possible now. An action reads the exact position when it runs. */
+    playheadMs: number;
     onmove: (edge: 'start' | 'end', milliseconds: number) => void;
+    onplayhead: (edge: 'start' | 'end') => void;
     onstart: () => void;
     ontap: () => void;
     onuntime: () => void;
-    oninvalidchange: (invalid: boolean) => void;
   } = $props();
 
   const heading = $derived(sectionDisplayName(section, sections));
@@ -48,22 +49,19 @@
   const totalLines = $derived(ctx.lineCounts.get(section.id) ?? 0);
   const untimedLines = $derived(totalLines - sectionLines.length);
   const canTap = $derived(
-    Boolean(span && untimedLines > 0 && nextTapTarget(doc, ctx, section.id, span.start_ms, [])),
+    Boolean(span && untimedLines > 0 && nextTapTarget(doc, ctx, section.id, span.start_ms)),
   );
-  let startInvalid = $state(false);
-  let endInvalid = $state(false);
-  let startField = $state<{ commit: () => boolean }>();
-  let endField = $state<{ commit: () => boolean }>();
+  let startField = $state<{ commit: () => boolean; focus: () => void }>();
+  let endField = $state<{ commit: () => boolean; focus: () => void }>();
 
+  /** Apply typed times. The first one that can't be applied gets the focus. */
   export function commitTypedTime(): boolean {
-    if (!span) return true;
-    return (startField?.commit() ?? true) && (endField?.commit() ?? true);
-  }
-
-  function updateInvalid(edge: 'start' | 'end', invalid: boolean) {
-    if (edge === 'start') startInvalid = invalid;
-    else endInvalid = invalid;
-    oninvalidchange(startInvalid || endInvalid);
+    for (const field of [startField, endField]) {
+      if (!field || field.commit()) continue;
+      field.focus();
+      return false;
+    }
+    return true;
   }
 </script>
 
@@ -87,9 +85,8 @@
       maxMs={startLimits.maxMs}
       minStop={startLimits.minStop}
       maxStop={startLimits.maxStop}
-      {positionMs}
-      oncommit={(milliseconds) => onmove('start', milliseconds)}
-      oninvalidchange={(invalid) => updateInvalid('start', invalid)}
+      onmove={(milliseconds) => onmove('start', milliseconds)}
+      onplayhead={() => onplayhead('start')}
     />
     <BoundaryField
       bind:this={endField}
@@ -99,16 +96,15 @@
       maxMs={endLimits.maxMs}
       minStop={endLimits.minStop}
       maxStop={endLimits.maxStop}
-      {positionMs}
-      oncommit={(milliseconds) => onmove('end', milliseconds)}
-      oninvalidchange={(invalid) => updateInvalid('end', invalid)}
+      onmove={(milliseconds) => onmove('end', milliseconds)}
+      onplayhead={() => onplayhead('end')}
     />
   {:else}
     <div class="flex flex-wrap items-center gap-3">
       <button
         type="button"
         class="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-bg disabled:opacity-50"
-        disabled={!startWindow || positionMs < startWindow.minMs || positionMs > startWindow.maxMs}
+        disabled={!startWindow || playheadMs < startWindow.minMs || playheadMs > startWindow.maxMs}
         onclick={onstart}>{m.studio_timeline_start_here()}</button
       >
       {#if !startWindow}<p class="text-xs text-warning">{m.studio_timeline_start_here_no_room()}</p>

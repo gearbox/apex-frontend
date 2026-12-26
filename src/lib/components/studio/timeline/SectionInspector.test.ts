@@ -23,7 +23,7 @@ const doc: TimelineDoc = {
 
 describe('SectionInspector', () => {
   it('sets a boundary to the playhead and offers line timing actions', async () => {
-    const onmove = vi.fn();
+    const onplayhead = vi.fn();
     const onstart = vi.fn();
     const ontap = vi.fn();
     render(SectionInspector, {
@@ -34,18 +34,18 @@ describe('SectionInspector', () => {
         doc,
         ctx,
         joined: true,
-        positionMs: 2500,
-        onmove,
+        playheadMs: 2500,
+        onmove: vi.fn(),
+        onplayhead,
         onstart,
         ontap,
         onuntime: vi.fn(),
-        oninvalidchange: vi.fn(),
       },
     });
     await fireEvent.click(
       screen.getByRole('button', { name: `Start: ${m.studio_timeline_set_playhead()}` }),
     );
-    expect(onmove).toHaveBeenCalledWith('start', 2500);
+    expect(onplayhead).toHaveBeenCalledWith('start');
     expect(
       screen.getByText(m.studio_timeline_lines_timed({ timed: '0', total: '1' })),
     ).toBeTruthy();
@@ -66,12 +66,12 @@ describe('SectionInspector', () => {
         doc: { sections: [doc.sections[0]!], lines: [] },
         ctx,
         joined: true,
-        positionMs: 12_000,
+        playheadMs: 12_000,
         onmove: vi.fn(),
+        onplayhead: vi.fn(),
         onstart,
         ontap: vi.fn(),
         onuntime: vi.fn(),
-        oninvalidchange: vi.fn(),
       },
     });
     const start = screen.getByRole('button', { name: m.studio_timeline_start_here() });

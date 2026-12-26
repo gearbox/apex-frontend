@@ -12,13 +12,14 @@ export interface TapTarget {
 }
 
 /** The next line a tap at `atMs` would time: the first untimed line of the section whose room is not
- *  over yet. `tapped` holds the lines this session timed; only those may be cut short by a tap. */
+ *  over yet. A line without word times was tapped (or typed) by the user and lasts until the next
+ *  one starts, so the next tap may cut it short, now or in a later session. A line with word times is
+ *  never touched. */
 export function nextTapTarget(
   doc: TimelineDoc,
   ctx: TimelineContext,
   sectionId: string,
   atMs: number,
-  tapped: readonly number[],
 ): TapTarget | null {
   const section = doc.sections.find((span) => span.section_id === sectionId);
   if (!section) return null;
@@ -38,7 +39,7 @@ export function nextTapTarget(
     const endMs = timed.get(after)?.start_ms ?? section.end_ms;
     const minMs = !previous
       ? section.start_ms
-      : tapped.includes(previous.line_index)
+      : previous.words.length === 0
         ? previous.start_ms + MIN_LINE_MS
         : previous.end_ms;
     const maxMs = endMs - MIN_LINE_MS;

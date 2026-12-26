@@ -148,12 +148,10 @@ describe('tapping along', () => {
   const empty: TimelineDoc = { sections: [span('a', 10_000, 50_000)], lines: [] };
 
   function tapAll(doc: TimelineDoc, times: number[]) {
-    const tapped: number[] = [];
     for (const at of times) {
-      const target = nextTapTarget(doc, ctx, 'a', at, tapped);
+      const target = nextTapTarget(doc, ctx, 'a', at);
       if (!target) break;
       doc = tapLine(doc, ctx, 'a', target, at);
-      tapped.push(target.lineIndex);
       expect(validateTimeline(doc, ctx)).toEqual([]);
     }
     return doc;
@@ -182,10 +180,24 @@ describe('tapping along', () => {
     ]);
   });
 
+  it('continues after a break: the last tapped line gives way, a line with word times does not', () => {
+    const broken = tapAll(empty, [12_000, 20_000]);
+    expect(starts(broken)[1]).toEqual([1, 20_000, 50_000]);
+    expect(starts(tapAll(broken, [30_000]))).toEqual([
+      [0, 12_000, 20_000],
+      [1, 20_000, 30_000],
+      [2, 30_000, 50_000],
+    ]);
+
+    const words = [{ text: 'word', start_ms: 20_000, end_ms: 50_000, inferred: false }];
+    const aligned = { ...empty, lines: [{ ...line('a', 1, 20_000, 50_000), words }] };
+    expect(nextTapTarget(aligned, ctx, 'a', 30_000)).toBeNull();
+  });
+
   it('passes over a line whose room is over', () => {
     const doc = { ...empty, lines: [line('a', 1, 20_000, 25_000)] };
-    expect(nextTapTarget(doc, ctx, 'a', 22_000, [])?.lineIndex).toBe(2);
-    expect(nextTapTarget(doc, ctx, 'a', 50_000, [])).toBeNull();
+    expect(nextTapTarget(doc, ctx, 'a', 22_000)?.lineIndex).toBe(2);
+    expect(nextTapTarget(doc, ctx, 'a', 50_000)).toBeNull();
   });
 });
 
@@ -205,8 +217,6 @@ it('no sequence of edits makes a timeline the server refuses', () => {
     const words = plan.filter(() => int(4)).map((item) => lyrics(item.id, 1 + int(6)));
     const ctx: TimelineContext = timelineContext(5_000 + int(300_000), plan, words);
     let doc: TimelineDoc = int(2) ? seedFromPlan(ctx) : { sections: [], lines: [] };
-    let tapped: number[] = [];
-    let tappedIn = '';
     for (let step = 0; step < 60; step += 1) {
       const id = plan[int(plan.length)]!.id;
       const at = next() * ctx.durationMs * 1.1 - 100;
@@ -221,12 +231,21 @@ it('no sequence of edits makes a timeline the server refuses', () => {
           if (!int(4)) doc = untimeSectionLines(doc, id);
           break;
         case 3: {
-          if (tappedIn !== id) [tapped, tappedIn] = [[], id];
-          const target = nextTapTarget(doc, ctx, id, at, tapped);
-          if (target) {
-            doc = tapLine(doc, ctx, id, target, at);
-            tapped.push(target.lineIndex);
-          }
+          const target = nextTapTarget(doc, ctx, id, at);
+          if (!target) break;
+          const aligned = doc.lines.filter((item) => item.words.length > 0);
+          doc = tapLine(doc, ctx, id, target, at);
+          expect(doc.lines.filter((item) => item.words.length > 0)).toEqual(aligned);
+          // Some lines get word times, as Suno's have: no later tap may touch them.
+          if (!int(4))
+            doc = {
+              ...doc,
+              lines: doc.lines.map((item) =>
+                item.section_id === id && item.line_index === target.lineIndex
+                  ? { ...item, words: [{ ...item, text: 'word', inferred: false }] }
+                  : item,
+              ),
+            };
           break;
         }
         default:
@@ -237,9 +256,7 @@ it('no sequence of edits makes a timeline the server refuses', () => {
             at,
             int(2) === 0,
           );
-          tappedIn = '';
       }
-      if (step % 7 === 0) tappedIn = '';
       expect(validateTimeline(doc, ctx), `seed ${seed}, step ${step}`).toEqual([]);
     }
   }

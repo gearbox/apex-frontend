@@ -41,14 +41,15 @@ export class TimelineEditor {
 
   private session = $state.raw<EditSession | null>(null);
   private undoStack = $state.raw<readonly TimelineDoc[]>([]);
-  private taps = $state.raw<readonly number[]>([]);
+  /** Taps of this session that Undo can take back. */
+  private taps = $state(0);
   private dragFrom: TimelineDoc | null = null;
   /** `savedAt` of the stored record this instance holds; a late save uses it to prove ownership. */
   private lastWrittenAt: string | undefined;
 
   readonly active = $derived(this.doc !== null);
   readonly dirty = $derived(this.isDirty());
-  readonly canUndo = $derived(this.tapping ? this.taps.length > 0 : this.undoStack.length > 0);
+  readonly canUndo = $derived(this.tapping ? this.taps > 0 : this.undoStack.length > 0);
   readonly canFill = $derived(
     this.doc !== null && this.session !== null && fillGaps(this.doc, this.session.ctx) !== this.doc,
   );
@@ -91,6 +92,11 @@ export class TimelineEditor {
     this.close();
   }
 
+  /** Ignored while tapping: the taps, and what Undo takes back, belong to the section on screen. */
+  select(sectionId: string): void {
+    if (!this.tapping) this.selectedId = sectionId;
+  }
+
   // -- edits: one undo step each -----------------------------------------------------------------
 
   moveBoundary(ref: BoundaryRef, targetMs: number): void {
@@ -108,7 +114,7 @@ export class TimelineEditor {
 
   undo(): void {
     if (!this.canUndo || this.dragFrom) return;
-    if (this.tapping) this.taps = this.taps.slice(0, -1);
+    if (this.tapping) this.taps -= 1;
     const previous = this.undoStack.at(-1);
     this.undoStack = this.undoStack.slice(0, -1);
     if (previous) this.replace(previous);
@@ -143,24 +149,24 @@ export class TimelineEditor {
   // -- tapping along -----------------------------------------------------------------------------
 
   beginTapping(): void {
-    this.taps = [];
+    this.taps = 0;
     this.tapping = true;
   }
   endTapping(): void {
     this.tapping = false;
-    this.taps = [];
+    this.taps = 0;
   }
   /** The line a tap at `atMs` would time; `null` once the section has none left. */
   tapTarget(atMs: number): TapTarget | null {
     if (!this.tapping || !this.doc || !this.session || !this.selectedId) return null;
-    return nextTapTarget(this.doc, this.session.ctx, this.selectedId, atMs, this.taps);
+    return nextTapTarget(this.doc, this.session.ctx, this.selectedId, atMs);
   }
   tap(atMs: number): void {
     const target = this.tapTarget(atMs);
     const sectionId = this.selectedId;
     if (!target || !sectionId) return;
     this.edit((doc, ctx) => tapLine(doc, ctx, sectionId, target, atMs));
-    this.taps = [...this.taps, target.lineIndex];
+    this.taps += 1;
   }
 
   // -- saving ------------------------------------------------------------------------------------
