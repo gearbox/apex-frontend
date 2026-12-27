@@ -23,7 +23,7 @@
     onuntime,
   }: {
     section: PlanSection;
-    sections: PlanSection[];
+    sections: readonly PlanSection[];
     span: SectionSpan | undefined;
     doc: TimelineDoc;
     ctx: TimelineContext;

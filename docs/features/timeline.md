@@ -44,6 +44,15 @@ Coverage counts timed plan sections, timed lyric lines, and words marked `inferr
 
 ## Editing and saving
 
+Who owns what:
+
+- `TimelinePage.svelte`: the queries, the version on screen, playback, versions and exports. It gives edit mode what it has loaded through `TimelineEditSource`.
+- `TimelineEditMode`: starting, tapping along, page-level keys, saving, closing. It gets its queries, toasts and navigation injected, and renders through `TimelineEditTools`, `TimelineEditBar` and `TimelineEditDialogs`.
+- `TimelineDraftOffer`: the stored draft, from the banner to Resume or Discard.
+- `TimelineEditor`: the edited document, Undo and the draft record. It knows nothing about the page.
+
+New editing features go into edit mode or the editor, not into the page.
+
 Editing is a mode on the timeline page. Edit timing starts from the shown version, and Save creates a child version of that immutable base even if the `?version=` parameter changes during the edit. With no versions, Create timeline seeds all plan sections across the audio duration and starts a new history with no parent. The page waits for the plan and, when linked, lyrics before enabling Edit, Create, or Resume.
 
 Components never construct or mutate section or line spans. All time changes use pure functions in `src/lib/studio/timeline/` through `TimelineEditor`; unchanged operations preserve the document reference. Drag previews are separate from committed undo steps, and a drag commits as one undo step. Undo holds up to 100 edits in the current editing session.
