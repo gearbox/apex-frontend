@@ -517,15 +517,9 @@ export class EventStreamService {
     );
 
     if (payload.delta > 0 && isKnownType) {
-      const message =
-        payload.transaction_type === KNOWN_TRANSACTION_TYPES.TOPUP
-          ? m.billing_topup_credited()
-          : payload.transaction_type === KNOWN_TRANSACTION_TYPES.REFUND
-            ? m.balance_toast_refund({ amount: payload.delta })
-            : m.balance_toast_credit({ amount: payload.delta });
       addToast({
         type: 'success',
-        message,
+        message: creditToastMessage(payload),
         durationMs: 3000,
       });
       // Optimistically clear warnings — if top-up was insufficient the backend re-emits
@@ -1027,6 +1021,19 @@ export class EventStreamService {
       clearTimeout(this.fallbackRetryTimer);
       this.fallbackRetryTimer = null;
     }
+  }
+}
+
+function creditToastMessage({ transaction_type, delta }: BalanceUpdatedPayload): string {
+  switch (transaction_type) {
+    case KNOWN_TRANSACTION_TYPES.TOPUP:
+      return m.billing_topup_credited();
+    case KNOWN_TRANSACTION_TYPES.SIGNUP_BONUS:
+      return m.balance_toast_signup_bonus({ amount: delta });
+    case KNOWN_TRANSACTION_TYPES.REFUND:
+      return m.balance_toast_refund({ amount: delta });
+    default:
+      return m.balance_toast_credit({ amount: delta });
   }
 }
 

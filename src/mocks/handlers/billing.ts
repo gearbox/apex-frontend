@@ -2,6 +2,8 @@ import { http, HttpResponse } from 'msw';
 import { MOCK_BASE_URL as BASE } from '../config';
 
 export const billingHandlers = [
+  http.get(`${BASE}/v1/billing/signup-bonus`, () => HttpResponse.json({ tokens: 500 })),
+
   http.get(`${BASE}/v1/billing/balance`, () =>
     HttpResponse.json({
       account_id: 'acc_mock_001',

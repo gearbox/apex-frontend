@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { QueryClient } from '@tanstack/svelte-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { productInfo } from '$lib/stores/product';
 
@@ -39,6 +40,7 @@ vi.mock('$lib/legal/signupLegalForm.svelte', () => ({
 }));
 
 import Page from './+page.svelte';
+import QueryHost, { hostProps } from '$lib/components/legal/testing/QueryHost.svelte';
 
 beforeEach(() => {
   testState.url = 'http://localhost/register';
@@ -61,7 +63,8 @@ it('C5 returns after signup, sends the same returnTo to Google, and carries it t
     content_rating: 'permissive',
     payment_providers: [],
   });
-  render(Page);
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(QueryHost, { props: hostProps(queryClient, Page, {}) });
 
   expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe(
     `/login?redirect=${encodeURIComponent(returnTo)}`,

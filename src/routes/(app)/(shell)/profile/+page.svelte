@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { createMutation } from '@tanstack/svelte-query';
+  import { createMutation, createQuery } from '@tanstack/svelte-query';
   import { logout, AuthError } from '$lib/api/auth';
   import { appDisplayName } from '$lib/stores/product';
   import ProfileFields from '$lib/components/profile/ProfileFields.svelte';
@@ -20,13 +20,17 @@
   import { APP_VERSION, BUILD_SHA } from '$lib/utils/appVersion';
   import { addToast } from '$lib/stores/toasts';
   import { currentUser, getCurrentUser, setUser } from '$lib/stores/auth';
-  import { fetchCurrentUserProfile } from '$lib/api/user';
   import { isRequestCancellation } from '$lib/api/client';
   import { ApiRequestError } from '$lib/api/errors';
   import type { ResendVerificationResult } from '$lib/api/user';
   import { resendVerificationMutationOptions, setPasswordMutationOptions } from '$lib/queries/user';
   import * as m from '$paraglide/messages';
   import ConnectionsArea from '$lib/components/profile/ConnectionsArea.svelte';
+  import { publicSignupBonusQueryOptions } from '$lib/queries/billing';
+  import {
+    refreshProfileVerification,
+    startProfileVerificationFocusRefresh,
+  } from '$lib/services/profileVerificationFocus';
 
   let loggingOut = $state(false);
   let showChangePassword = $state(false);
@@ -37,48 +41,19 @@
   let setPasswordError = $state('');
   let verificationNotice = $state('');
   let verificationError = $state('');
-  let refreshFlight: Promise<void> | null = null;
-  let refreshAgain = false;
   const setPasswordMutation = createMutation(() => setPasswordMutationOptions());
   const resendMutation = createMutation(() => resendVerificationMutationOptions());
-
-  async function refreshProfile(): Promise<void> {
-    const userId = getCurrentUser()?.id;
-    if (!userId) return;
-    if (refreshFlight) {
-      // The answer in flight may predate this request (for example, a verification elsewhere).
-      refreshAgain = true;
-      return refreshFlight;
-    }
-    refreshFlight = (async () => {
-      const profile = await fetchCurrentUserProfile();
-      if (getCurrentUser()?.id === userId) {
-        setUser(profile);
-        if (profile.email_verified) {
-          verificationNotice = '';
-          verificationError = '';
-        }
-      }
-    })();
-    try {
-      await refreshFlight;
-    } finally {
-      refreshFlight = null;
-      if (refreshAgain) {
-        refreshAgain = false;
-        void refreshProfile().catch(() => undefined);
-      }
-    }
-  }
+  const signupBonusQuery = createQuery(() => publicSignupBonusQueryOptions());
 
   onMount(() => {
-    const onFocus = () => {
-      if (getCurrentUser()?.email_verified === false) {
-        void refreshProfile().catch(() => undefined);
-      }
-    };
-    window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
+    return startProfileVerificationFocusRefresh();
+  });
+
+  $effect(() => {
+    if ($currentUser?.email_verified) {
+      verificationNotice = '';
+      verificationError = '';
+    }
   });
 
   async function handleResendVerification(): Promise<void> {
@@ -108,7 +83,7 @@
     }
 
     verificationNotice = m.profile_verification_sent({ email: requestedUser.email });
-    void refreshProfile().catch(() => undefined);
+    void refreshProfileVerification();
   }
 
   let appTitle = $derived($appDisplayName);
@@ -181,6 +156,11 @@
         <span class="verification-badge">{m.profile_email_verified()}</span>
       {:else}
         <span>{m.profile_email_not_verified()}</span>
+        {#if signupBonusQuery.data?.tokens}
+          <span class="text-text-muted"
+            >{m.profile_email_bonus({ tokens: signupBonusQuery.data.tokens })}</span
+          >
+        {/if}
         <button
           class="action-btn"
           onclick={handleResendVerification}

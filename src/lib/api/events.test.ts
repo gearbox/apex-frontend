@@ -166,6 +166,7 @@ describe('KNOWN_TRANSACTION_TYPES', () => {
       'refund',
       'admin_adjustment',
       'topup',
+      'signup_bonus',
     ]);
   });
 });

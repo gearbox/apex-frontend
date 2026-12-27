@@ -8,6 +8,7 @@ export type TopUpOptionsResponse = components['schemas']['TopUpOptionsResponse']
 export type TopUpTierResponse = components['schemas']['TopUpTierResponse'];
 export type PublicPaymentProvider = components['schemas']['PublicPaymentProvider'];
 export type PublicCurrency = components['schemas']['PublicCurrency'];
+export type PublicSignupBonusResponse = components['schemas']['PublicSignupBonusResponse'];
 type BalanceResponse = components['schemas']['BalanceResponse'];
 export type TransactionResponse = components['schemas']['TransactionResponse'];
 type TransactionListResponse =
@@ -37,6 +38,15 @@ export async function fetchPaymentCurrencies(): Promise<PublicCurrency[]> {
   const { data, error, response } = await apiClient.GET('/v1/billing/currencies');
   const status = response.status;
   if (error || !data) throwApiError(error, 'Failed to fetch payment currencies', status);
+  return data;
+}
+
+/** Fetch the current sign-up bonus amount. A value of zero means the bonus is disabled. */
+export async function fetchPublicSignupBonus(): Promise<PublicSignupBonusResponse> {
+  const { data, error, response } = await apiClient.GET('/v1/billing/signup-bonus');
+  const status = response.status;
+  if (error || !data) throwApiError(error, 'Failed to fetch sign-up bonus', status);
+  if ('error' in data) throwApiError(data, 'Failed to fetch sign-up bonus', status);
   return data;
 }
 

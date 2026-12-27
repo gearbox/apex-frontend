@@ -15,6 +15,35 @@ import {
 import { MOCK_BASE_URL as BASE } from '../config';
 
 export const adminHandlers = [
+  http.get(`${BASE}/v1/admin/signup-bonus`, () =>
+    HttpResponse.json({
+      tokens: 500,
+      daily_limit: 100,
+      updated_at: null,
+      granted_last_24h: 7,
+      granted_total: 42,
+      granted_tokens_total: 21_000,
+      held: 0,
+    }),
+  ),
+
+  http.patch(`${BASE}/v1/admin/signup-bonus`, async ({ request }) => {
+    const body = (await request.json()) as { tokens?: number; daily_limit?: number };
+    return HttpResponse.json({
+      tokens: body.tokens ?? 500,
+      daily_limit: body.daily_limit ?? 100,
+      updated_at: new Date().toISOString(),
+      granted_last_24h: 7,
+      granted_total: 42,
+      granted_tokens_total: 21_000,
+      held: 0,
+    });
+  }),
+
+  http.post(`${BASE}/v1/admin/signup-bonus/release`, () =>
+    HttpResponse.json({ released: 0, held: 0 }),
+  ),
+
   // List users — cursor-based pagination
   http.get(`${BASE}/v1/admin/users`, ({ request }) => {
     const url = new URL(request.url);

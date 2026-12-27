@@ -23,6 +23,13 @@ logged or put in URLs after dispatch.
 Both token-producing OAuth endpoints reuse `completeFreshAuth()` in `src/lib/api/auth.ts`; this keeps
 auth transitions, profiles, app-state reset and credentialed requests identical to password login.
 
+## Email verification
+
+The first verified email earns the sign-up bonus. Its amount changes at runtime, so texts read it
+from `GET /v1/billing/signup-bonus` and show nothing when it is 0 or the request fails. While the
+email is unverified, `(app)/+layout.svelte` refreshes the profile on window focus, and `AppShell`
+shows `VerifyEmailBanner` in the page flow: pages own the space above the bottom tabs.
+
 ## Sensitive values
 
 Access and refresh tokens, OAuth codes and tickets, and user-provided credentials are never logged.
@@ -35,5 +42,7 @@ current tab. Feature-specific persistence rules live with the owning feature.
 - `src/lib/api/client.test.ts`
 - `src/lib/api/oauth.test.ts`
 - `src/lib/stores/auth.test.ts`
+- `src/lib/components/layout/VerifyEmailBanner.test.ts`
 - `tests/e2e/auth/oauth.spec.ts`
 - `tests/e2e/auth/session-isolation.spec.ts`
+- `tests/e2e/auth/verify-email-banner.spec.ts`

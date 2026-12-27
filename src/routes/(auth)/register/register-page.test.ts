@@ -9,6 +9,7 @@ import { resetLegalState } from '$lib/stores/legal';
 
 vi.mock('$app/environment', () => ({ browser: true }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+import { goto } from '$app/navigation';
 vi.mock('$app/stores', () => ({
   page: {
     subscribe(run: (value: { url: URL }) => void) {
@@ -33,7 +34,7 @@ describe('register page — legal acceptance', () => {
     render(QueryHost, { props: hostProps(queryClient, Page, {}) });
 
     await waitFor(() => expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(0));
-    for (const checkbox of screen.getAllByRole('checkbox')) await fireEvent.click(checkbox);
+    for (const checkbox of await screen.findAllByRole('checkbox')) await fireEvent.click(checkbox);
     await waitFor(() => expect(submitButton().disabled).toBe(false));
 
     let release!: () => void;
@@ -57,5 +58,38 @@ describe('register page — legal acceptance', () => {
     }
     await refresh;
     await waitFor(() => expect(submitButton().disabled).toBe(false));
+  });
+
+  it('keeps the registration form available when the public bonus request fails', async () => {
+    server.use(
+      http.get(`${BASE}/v1/billing/signup-bonus`, () =>
+        HttpResponse.json(
+          { error: 'server_error', message: 'Bonus unavailable', status_code: 503 },
+          { status: 503 },
+        ),
+      ),
+    );
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(QueryHost, { props: hostProps(queryClient, Page, {}) });
+
+    const email = await screen.findByLabelText('Email address');
+    expect(screen.queryByText(/first songs and images/i)).toBeNull();
+    for (const checkbox of await screen.findAllByRole('checkbox')) await fireEvent.click(checkbox);
+    await fireEvent.input(email, { target: { value: 'bonus-test@example.com' } });
+    await fireEvent.input(screen.getByLabelText('Password'), {
+      target: { value: 'correct-horse-42' },
+    });
+    await waitFor(() => expect(submitButton().disabled).toBe(false));
+    await fireEvent.click(submitButton());
+    await waitFor(() => expect(goto).toHaveBeenCalled());
+  });
+
+  it('shows no bonus hint when the public amount is zero', async () => {
+    server.use(http.get(`${BASE}/v1/billing/signup-bonus`, () => HttpResponse.json({ tokens: 0 })));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(QueryHost, { props: hostProps(queryClient, Page, {}) });
+
+    await screen.findByLabelText('Email address');
+    expect(screen.queryByText(/first songs and images/i)).toBeNull();
   });
 });

@@ -92,6 +92,7 @@ export const KNOWN_TRANSACTION_TYPES = {
   REFUND: 'refund',
   ADMIN_ADJUSTMENT: 'admin_adjustment',
   TOPUP: 'topup',
+  SIGNUP_BONUS: 'signup_bonus',
 } as const;
 
 export type SystemNotificationLevel = 'info' | 'warning' | 'critical';

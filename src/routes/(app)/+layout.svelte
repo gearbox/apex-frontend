@@ -13,6 +13,7 @@
   import * as contentCookieService from '$lib/services/contentCookie';
   import * as m from '$paraglide/messages';
   import SessionCreditBanner from '$lib/components/layout/SessionCreditBanner.svelte';
+  import { startProfileVerificationFocusRefresh } from '$lib/services/profileVerificationFocus';
   import ToastContainer from '$lib/components/ui/ToastContainer.svelte';
   import SystemBanner from '$lib/components/ui/SystemBanner.svelte';
   import OfflineBanner from '$lib/components/ui/OfflineBanner.svelte';
@@ -155,6 +156,12 @@
     } else {
       contentCookieService.stop();
     }
+  });
+
+  // Here rather than in the banner: a user may return from the email to a workspace, which has none.
+  const emailUnverified = $derived($currentUser?.email_verified === false);
+  $effect(() => {
+    if (emailUnverified) return startProfileVerificationFocusRefresh();
   });
 
   // Redirect when auth resolves to unauthenticated

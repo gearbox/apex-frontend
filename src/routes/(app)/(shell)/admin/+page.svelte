@@ -14,9 +14,11 @@
   import AdminHealthTab from '$lib/components/admin/AdminHealthTab.svelte';
   import AdminProviderRegistry from '$lib/components/admin/AdminProviderRegistry.svelte';
   import AdminFeedbackTab from '$lib/components/admin/AdminFeedbackTab.svelte';
+  import { SignupBonusDraft } from '$lib/components/admin/SignupBonusDraft.svelte';
   import AppVersionBadge from '$lib/components/shared/AppVersionBadge.svelte';
 
   let activeTab = $state('users');
+  const signupBonusDraft = new SignupBonusDraft();
 
   let appTitle = $derived($appDisplayName);
 
@@ -47,7 +49,7 @@
     {:else if activeTab === 'payments'}
       <AdminPaymentsTab />
     {:else if activeTab === 'pricing'}
-      <AdminPricingTab />
+      <AdminPricingTab {signupBonusDraft} />
     {:else if activeTab === 'broadcast'}
       <AdminBroadcastTab />
     {:else if activeTab === 'health' && $isAdmin}

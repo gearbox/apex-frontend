@@ -9,6 +9,7 @@ import {
   fetchTopUpOptions,
   fetchPaymentProviders,
   fetchPaymentCurrencies,
+  fetchPublicSignupBonus,
   fetchBillingTransactions,
   fetchBillingPricing,
   resolveTier,
@@ -81,6 +82,16 @@ describe('fetchPaymentCurrencies()', () => {
     await expect(fetchPaymentCurrencies()).resolves.toEqual([
       { ticker: 'USDTTRC20', name: 'Tether', network: 'TRX', logo_url: null },
     ]);
+  });
+});
+
+describe('fetchPublicSignupBonus()', () => {
+  it('returns the current public bonus amount', async () => {
+    server.use(
+      http.get(`${BASE}/v1/billing/signup-bonus`, () => HttpResponse.json({ tokens: 47 })),
+    );
+
+    await expect(fetchPublicSignupBonus()).resolves.toEqual({ tokens: 47 });
   });
 });
 

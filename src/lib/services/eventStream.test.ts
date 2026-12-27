@@ -670,6 +670,36 @@ describe('EventStreamService — balance.updated dispatch', () => {
 
     svc.dispose();
   });
+
+  it('shows a sign-up bonus toast and does not reconcile payments', async () => {
+    const queryClient = makeMockQueryClient();
+    const svc = new EventStreamService({ queryClient: queryClient as never });
+
+    await svc.connect();
+
+    vi.mocked(fetchPendingPaymentTransactions).mockClear();
+
+    const es = MockEventSource.instances[0];
+    es._emit('balance.updated', {
+      account_id: 'acc-1',
+      balance: 740,
+      delta: 100,
+      transaction_type: 'signup_bonus',
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(queryClient.setQueryData).toHaveBeenCalledWith(
+      ['billing', 'balance'],
+      expect.any(Function),
+    );
+    expect(get(toasts)).toContainEqual(
+      expect.objectContaining({ message: 'Sign-up bonus: +100 tokens' }),
+    );
+    expect(fetchPendingPaymentTransactions).not.toHaveBeenCalled();
+
+    svc.dispose();
+  });
 });
 
 describe('EventStreamService — system.notification dispatch', () => {

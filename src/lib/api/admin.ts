@@ -31,6 +31,9 @@ export type AdminCurrency = components['schemas']['AdminCurrency'];
 export type SyncResult = components['schemas']['SyncResult'];
 export type PaymentProviderPatchRequest = components['schemas']['PaymentProviderPatchRequest'];
 export type CurrencySuppressPatchRequest = components['schemas']['CurrencySuppressPatchRequest'];
+export type SignupBonusResponse = components['schemas']['SignupBonusResponse'];
+export type PatchSignupBonusRequest = components['schemas']['PatchSignupBonusRequest'];
+export type ReleaseSignupBonusesResponse = components['schemas']['ReleaseSignupBonusesResponse'];
 export type PatchAdminUserBody = {
   role?: string;
   subscription_tier?: string;
@@ -165,6 +168,31 @@ export async function fetchAdminPricing(params?: {
     params: { query: params },
   });
   if (error || !data) throwApiError(error, 'Failed to fetch pricing rules');
+  return data;
+}
+
+/* ─── Sign-up Bonus ─── */
+
+export async function fetchSignupBonus(): Promise<SignupBonusResponse> {
+  const { data, error } = await apiClient.GET('/v1/admin/signup-bonus');
+  if (error || !data) throwApiError(error, 'Failed to fetch sign-up bonus settings');
+  if ('error' in data) throwApiError(data, 'Failed to fetch sign-up bonus settings');
+  return data;
+}
+
+export async function updateSignupBonus(
+  body: PatchSignupBonusRequest,
+): Promise<SignupBonusResponse> {
+  const { data, error } = await apiClient.PATCH('/v1/admin/signup-bonus', { body });
+  if (error || !data) throwApiError(error, 'Failed to update sign-up bonus settings');
+  if ('error' in data) throwApiError(data, 'Failed to update sign-up bonus settings');
+  return data;
+}
+
+export async function releaseSignupBonuses(): Promise<ReleaseSignupBonusesResponse> {
+  const { data, error } = await apiClient.POST('/v1/admin/signup-bonus/release');
+  if (error || !data) throwApiError(error, 'Failed to release held sign-up bonuses');
+  if ('error' in data) throwApiError(data, 'Failed to release held sign-up bonuses');
   return data;
 }
 
