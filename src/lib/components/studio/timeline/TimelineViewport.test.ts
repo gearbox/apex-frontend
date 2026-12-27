@@ -80,8 +80,8 @@ function mount(
     ...mounted,
     client,
     onseek: componentProps.onseek,
-    setCurrentMs: (currentMs: number) =>
-      mounted.rerender({ ...props, componentProps: { ...componentProps, currentMs } }),
+    setCurrentMs: (currentMs: number, changes: Partial<ViewportProps> = {}) =>
+      mounted.rerender({ ...props, componentProps: { ...componentProps, currentMs, ...changes } }),
   };
 }
 
@@ -533,6 +533,17 @@ describe('TimelineViewport', () => {
     await fireEvent.click(handle);
     expect(mounted.onseek).not.toHaveBeenCalled();
     await mounted.setCurrentMs(61_000);
+    expect(scroller.scrollLeft).toBeGreaterThan(0);
+
+    // Edit mode ends under a held pointer: the drag is over, and Follow works again.
+    await mounted.setCurrentMs(0);
+    expect(scroller.scrollLeft).toBe(0);
+    await fireEvent.pointerDown(document.querySelector('[data-boundary-handle="end"]')!, {
+      ...pointer,
+      clientX: 100,
+    });
+    await mounted.setCurrentMs(0, { editing: undefined });
+    await mounted.setCurrentMs(60_000, { editing: undefined });
     expect(scroller.scrollLeft).toBeGreaterThan(0);
     Reflect.deleteProperty(HTMLElement.prototype, 'setPointerCapture');
   });

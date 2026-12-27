@@ -315,3 +315,41 @@ test('@cross-browser asks before closing when the device refuses the last edit',
   await sheet.getByRole('button', { name: 'Leave' }).click();
   await expect(page.getByRole('button', { name: 'Edit timing' })).toBeVisible();
 });
+
+test('@cross-browser a save during a drag leaves the handles working', async ({
+  authenticatedPage: page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'Needs a mouse and a keyboard at once.');
+  await stubStudio(page, true, true);
+  await installEditingApi(page);
+  await createStudioTrack(page, {
+    projectName: 'Timeline drag save',
+    trackTitle: 'Timeline track',
+  });
+  await page.goto('/projects/p1/tracks/t1/audio/audio-editing/timeline');
+  const end = page.getByLabel('End', { exact: true });
+  const handle = page.locator('[data-boundary-handle="end"]');
+  const edit = page.getByRole('button', { name: 'Edit timing' });
+  async function pull(by: number) {
+    const box = (await handle.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + by, y, { steps: 5 });
+  }
+
+  await edit.click();
+  await pull(60);
+  await expect(end).not.toHaveValue('0:05.000');
+  await page.keyboard.press('Control+s');
+  await expect(edit).toBeVisible();
+  await page.mouse.up();
+
+  await edit.click();
+  const saved = await end.inputValue();
+  await pull(40);
+  await page.mouse.up();
+  await expect(end).not.toHaveValue(saved);
+});

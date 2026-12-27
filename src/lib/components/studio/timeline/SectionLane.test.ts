@@ -31,12 +31,12 @@ function show(selectedId: string | null = 'Chorus') {
     ondrag: vi.fn(),
     ondragend: vi.fn(),
   };
-  const { container } = render(SectionLane, {
-    props: { sections, spans, durationMs: 10_000, widthPx: 1000, editing },
-  });
+  const props = { sections, spans, durationMs: 10_000, widthPx: 1000 };
+  const { container, rerender } = render(SectionLane, { props: { ...props, editing } });
+  const setEditing = (on: boolean) => rerender({ ...props, editing: on ? editing : undefined });
   const handle = (edge: string) =>
     container.querySelector<HTMLElement>(`[data-boundary-handle="${edge}"]`)!;
-  return { container, editing, handle };
+  return { container, editing, handle, setEditing };
 }
 const at = (clientX: number, pointerId = 1) => ({
   clientX,
@@ -78,5 +78,14 @@ describe('SectionLane while editing', () => {
     await fireEvent.pointerCancel(handle('end'), at(990));
     expect(editing.ondragend).toHaveBeenCalledTimes(2);
     expect(editing.ondragend).toHaveBeenLastCalledWith(false);
+  });
+
+  it('drags again after edit mode ended under a held pointer', async () => {
+    const { editing, handle, setEditing } = show();
+    await fireEvent.pointerDown(handle('end'), at(990));
+    await setEditing(false);
+    await setEditing(true);
+    await fireEvent.pointerDown(handle('end'), at(990));
+    expect(editing.ondragstart).toHaveBeenCalledTimes(2);
   });
 });

@@ -83,6 +83,10 @@
       },
     },
   );
+  $effect(() => {
+    // Edit mode can end during a drag; then nobody reports its end.
+    if (!editing) dragging = false;
+  });
   const detailResults = $derived(Array.from(details));
   const detailNotReady = $derived(detailResults.some(isNotReady));
   const failedChunks = $derived(

@@ -271,6 +271,12 @@ const nudgeStart = () =>
     button(m.studio_timeline_nudge({ edge: m.studio_timeline_section_start(), amount: '10' })),
   );
 
+async function discardEdits() {
+  await fireEvent.click(button(m.studio_editor_discard()));
+  const dialog = await screen.findByRole('dialog', { name: m.studio_timeline_discard_title() });
+  await fireEvent.click(within(dialog).getByRole('button', { name: m.studio_editor_discard() }));
+}
+
 /** Five seconds a step. */
 async function seekForward(steps: number) {
   for (let step = 0; step < steps; step += 1)
@@ -287,6 +293,7 @@ function deferred<T>() {
 
 beforeEach(() => {
   clearToasts();
+  vi.mocked(goto).mockClear();
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
   vi.stubGlobal(
@@ -963,14 +970,6 @@ describe('TimelinePage', () => {
       };
     }
 
-    async function discardDraft() {
-      await fireEvent.click(button(m.studio_editor_discard()));
-      const dialog = await screen.findByRole('dialog', { name: m.studio_timeline_discard_title() });
-      await fireEvent.click(
-        within(dialog).getByRole('button', { name: m.studio_editor_discard() }),
-      );
-    }
-
     it('shows that it is working and starts once', async () => {
       const { finish } = await resumeSlowly();
       expect(resumeButton().disabled).toBe(true);
@@ -981,7 +980,7 @@ describe('TimelinePage', () => {
 
     it('keeps the edits made after discarding the draft', async () => {
       const { finish } = await resumeSlowly();
-      await discardDraft();
+      await discardEdits();
       await fireEvent.click(button(m.studio_timeline_edit()));
       await nudgeStart();
       await finish();
@@ -996,7 +995,7 @@ describe('TimelinePage', () => {
           { status: 500 },
         ),
       );
-      await discardDraft();
+      await discardEdits();
       await finish();
       expect(button(m.studio_timeline_edit())).toBeTruthy();
       expect(get(toasts)).toEqual([]);
@@ -1035,6 +1034,27 @@ describe('TimelinePage', () => {
     expect(screen.queryByRole('button', { name: m.studio_timeline_draft_resume() })).toBeNull();
     expect(button(m.studio_timeline_edit())).toBeTruthy();
   });
+
+  it.each(['timeline', 'empty'] as const)(
+    'offers a draft that another window has just stored instead of replacing it (%s)',
+    async (page) => {
+      if (page === 'empty')
+        server.use(
+          http.get(`${BASE}/v1/studio/audio/audio-a/timelines`, () =>
+            HttpResponse.json({ items: [], limit: 50, has_more: false, next_cursor: null }),
+          ),
+        );
+      mount();
+      const name = page === 'empty' ? m.studio_timeline_create() : m.studio_timeline_edit();
+      const start = await screen.findByRole<HTMLButtonElement>('button', { name });
+      await waitFor(() => expect(start.disabled).toBe(false));
+      timelineDraftStore.save('user-a', 'audio-a', storedDraft(20));
+      await fireEvent.click(start);
+      expect(screen.queryByRole('button', { name: m.studio_save() })).toBeNull();
+      expect(button(m.studio_timeline_draft_resume())).toBeTruthy();
+      expect(timelineDraftStore.load('user-a', 'audio-a')).toEqual(storedDraft(20));
+    },
+  );
 
   describe('when the device first refuses the draft on Close', () => {
     /** The store refuses writes from now on, as with a full quota. */
@@ -1119,6 +1139,25 @@ describe('TimelinePage', () => {
       await fireEvent.click(button(m.studio_timeline_tap()));
       await finish();
       expect(button(m.studio_timeline_tap_next())).toBeTruthy();
+    });
+
+    it.each([
+      ['Close', () => fireEvent.click(button(m.studio_editor_close()))],
+      ['Discard', discardEdits],
+    ])('shows the saved version after %s', async (_name, leave) => {
+      const finish = await saveSlowly();
+      server.use(
+        http.get(`${BASE}/v1/studio/audio/audio-a/timelines`, () =>
+          HttpResponse.json({ items: [saved], limit: 50, has_more: false, next_cursor: null }),
+        ),
+      );
+      await nudgeStart();
+      await finish();
+      expect(goto).not.toHaveBeenCalled();
+      await leave();
+      expect(vi.mocked(goto).mock.calls.map(([url]) => String(url))).toEqual([
+        expect.stringContaining('version=timeline-saved'),
+      ]);
     });
 
     it('keeps newer edits when the server already has the saved times', async () => {

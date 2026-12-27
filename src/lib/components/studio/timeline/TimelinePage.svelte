@@ -461,14 +461,21 @@
     storedDraft = null;
   }
 
+  /** Another window may have stored a draft since the page last looked. It is offered, not replaced. */
+  function offersStoredDraft(): boolean {
+    storedDraft = timelineDraftStore.load(userId, audioId);
+    return storedDraft !== null;
+  }
+
   function startEditing() {
-    if (!shownSummary || !shownTimeline) return;
+    if (!shownSummary || !shownTimeline || offersStoredDraft()) return;
     const base = { id: shownSummary.id, versionNumber: shownSummary.version_number };
     beginEditing(shownDoc, base, shownDoc);
   }
 
   function createTimeline() {
-    if (context && timelineRows.length === 0) beginEditing(seedFromPlan(context), null, null);
+    if (!context || timelineRows.length > 0 || offersStoredDraft()) return;
+    beginEditing(seedFromPlan(context), null, null);
   }
 
   async function resumeDraft() {
@@ -536,15 +543,21 @@
 
   function leaveEditor() {
     confirmClose = false;
-    editor.close();
-    saveError = '';
+    stopEditing(() => editor.close());
   }
 
   function discardEditor() {
     confirmDiscard = false;
-    editor.discard();
-    storedDraft = null;
+    stopEditing(() => editor.discard());
+  }
+
+  /** The page then shows the version that was edited. It isn't the one shown before when a save
+   *  finished under further edits, or when a draft of another version was resumed. */
+  function stopEditing(leave: () => void) {
+    const edited = timelineRows.find((timeline) => timeline.id === editor.base?.id);
+    leave();
     saveError = '';
+    if (edited && edited.id !== shownSummary?.id) showTimeline(edited);
   }
 
   /** Play from two seconds before the next untimed line of the section. */

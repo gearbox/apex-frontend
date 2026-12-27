@@ -56,6 +56,11 @@
     release(false);
   }
 
+  $effect(() => {
+    // The handles go away with edit mode, even under a held pointer, whose release then never arrives.
+    if (!editing) drag = null;
+  });
+
   const colors: Record<PlanSection['kind'], string> = {
     intro: 'border-slate-400/60 bg-slate-400/15',
     verse: 'border-sky-400/60 bg-sky-400/15',

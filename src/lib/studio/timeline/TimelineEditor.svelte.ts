@@ -149,6 +149,7 @@ export class TimelineEditor {
   // -- tapping along -----------------------------------------------------------------------------
 
   beginTapping(): void {
+    this.endDrag();
     this.taps = 0;
     this.tapping = true;
   }

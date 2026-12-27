@@ -129,6 +129,19 @@ describe('TimelineEditor', () => {
     expect(store.load('u', 'x')?.doc.sections[1]!.start_ms).toBe(45_000);
   });
 
+  it('ends a drag when tapping begins, so the taps are stored and can be undone', () => {
+    const { editor, store } = setup();
+    editor.select('a');
+    editor.beginDrag();
+    editor.beginTapping();
+    editor.tap(20_000);
+    editor.persist();
+    expect(editor.doc).not.toEqual(doc);
+    expect(store.load('u', 'x')?.doc).toEqual(editor.doc);
+    editor.undo();
+    expect(editor.doc).toEqual(doc);
+  });
+
   it("does not remove another editor's draft", () => {
     const { editor, store, make } = setup();
     editor.moveBoundary(boundary, 31_000);
