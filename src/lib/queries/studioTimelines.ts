@@ -14,7 +14,7 @@ import { studioMutationKeys } from './studioTracks';
 export type TimelineSummary = components['schemas']['TimelineSummaryOut'];
 export type TimelineList =
   components['schemas']['CursorPage_src.api.schemas.studio.TimelineSummaryOut_'];
-type Timeline = components['schemas']['TimelineOut'];
+export type Timeline = components['schemas']['TimelineOut'];
 export type TimelineExport = components['schemas']['TimelineExportOut'];
 export type TimelineFormat = 'lrc' | 'srt';
 

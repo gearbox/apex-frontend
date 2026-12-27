@@ -39,7 +39,7 @@ const SUNO_LABELS: Record<SectionKind, () => string> = {
 
 function sectionName(
   section: PlanSection,
-  allSections: PlanSection[],
+  allSections: readonly PlanSection[],
   names: Record<SectionKind, () => string>,
 ): string {
   if (section.label != null) return section.label;
@@ -52,11 +52,14 @@ function sectionName(
 }
 
 /** Match the localized section labels and numbering used by the document view. */
-export function sectionDisplayName(section: PlanSection, allSections: PlanSection[]): string {
+export function sectionDisplayName(
+  section: PlanSection,
+  allSections: readonly PlanSection[],
+): string {
   return sectionName(section, allSections, DEFAULT_LABELS);
 }
 
 /** Match the English section name and numbering used in Suno export headers. */
-export function sunoSectionName(section: PlanSection, allSections: PlanSection[]): string {
+export function sunoSectionName(section: PlanSection, allSections: readonly PlanSection[]): string {
   return sectionName(section, allSections, SUNO_LABELS);
 }
