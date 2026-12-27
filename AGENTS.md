@@ -18,6 +18,7 @@
 - `src/lib/`: `actions`, `activity`, `api`, `content`, `queries`, `stores`, `services`, `components/<area>`, `studio`, `media`, `library`, `product`, `navigation`, `integrations`, `legal`, `i18n`, `themes`, `utils`, `pwa`.
 - `src/routes/`: `(auth)`, `(legal)`, `(connect)`, `(app)/(shell)` for standard pages, `(app)/(workspace)` for full-height Studio and interview workspaces, plus `offline`.
 - `src/mocks/`: MSW handlers, factories and fixtures; `tests/e2e/`: Playwright specs and fixtures.
+- `site/`: the landing page at synthara.app, a separate workspace package.
 - `messages/`: Paraglide catalogs; `docs/features/`: area rules; `docs/contracts/`: frontend/backend contracts.
 
 Find a file with Glob/grep; the directory tells you its layer.
@@ -98,6 +99,7 @@ Codex does not load feature docs automatically; use this table. Claude Code poin
 | Product profiles        | `docs/features/product-profiles.md`  | Product configuration and capability-gated destinations                                 |
 | MSW mocks               | `src/mocks/AGENTS.md`                | Handlers, factories and unhandled-request policy                                        |
 | Playwright              | `tests/e2e/AGENTS.md`                | Fixtures, intercepts and production preview                                             |
+| Landing page            | `site/AGENTS.md`                     | Content, line, scroll, music, tests and deploy of synthara.app                          |
 
 ## Maintaining these docs
 

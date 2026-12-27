@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+/* site/ is a separate package without Tailwind; its words must not add utilities here. */
+@source not '../site';
 
 /* ─── Tailwind Theme Extension via CSS Variables ─── */
 /* @theme maps Tailwind utility names to runtime CSS vars set by the theme store.

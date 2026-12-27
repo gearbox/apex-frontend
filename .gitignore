@@ -4,13 +4,17 @@ build
 .env
 .env.*
 !.env.example
+# Public addresses, not secrets
+!/site/.env.development
+!/site/.env.staging
+!/site/.env.production
 .DS_Store
 *.local
 .claude/settings.local.json
 
 # Playwright
-/playwright-report/
-/test-results/
+playwright-report/
+test-results/
 coverage/
 
 # Paraglide compiled output

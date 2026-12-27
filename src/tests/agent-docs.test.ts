@@ -18,14 +18,14 @@ const CLAUDE_SHIM = 'CLAUDE.md';
 const CLAUDE_SHIM_TEXT = '@AGENTS.md\n';
 const FEATURES_DIR = 'docs/features';
 const RULES_DIR = '.claude/rules';
-const NESTED_ROOTS = ['src', 'tests'] as const;
+const NESTED_ROOTS = ['src', 'tests', 'site'] as const;
 const ROOT_BUDGET_BYTES = 12 * 1024;
 const AREA_BUDGET_BYTES = 16 * 1024;
 const POINTER_MAX_BODY_LINES = 3;
 const SKIP_DIRS = new Set(['node_modules', '.svelte-kit', 'build', 'paraglide']);
 
-const SCOPED_REF = /`((?:src|tests)\/[\w./-]*AGENTS\.md|docs\/features\/[\w.-]+\.md)`/g;
-const REPO_PATH = /`((?:src|tests|docs|scripts|static|messages)\/[^`\s]+)`/g;
+const SCOPED_REF = /`((?:src|tests|site)\/[\w./-]*AGENTS\.md|docs\/features\/[\w.-]+\.md)`/g;
+const REPO_PATH = /`((?:src|tests|docs|scripts|static|messages|site)\/[^`\s]+)`/g;
 const GLOB_ITEM = /^\s+-\s+(["'])(.+)\1\s*$/;
 const NOT_A_LITERAL_PATH = /[{}*<>…]/;
 

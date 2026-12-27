@@ -108,11 +108,11 @@ export default ts.config(
   },
   {
     ignores: [
-      'build/',
-      '.svelte-kit/',
-      'node_modules/',
-      'playwright-report/',
-      'test-results/',
+      '**/build/',
+      '**/.svelte-kit/',
+      '**/node_modules/',
+      '**/playwright-report/',
+      '**/test-results/',
       'coverage/',
       'src/paraglide/',
     ],
