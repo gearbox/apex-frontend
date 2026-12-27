@@ -2,16 +2,20 @@
   import { page } from '$app/stores';
   import { onDestroy } from 'svelte';
   import { afterNavigate, replaceState } from '$app/navigation';
+  import { useQueryClient } from '@tanstack/svelte-query';
   import { verifyEmail, AuthError } from '$lib/api/auth';
   import { fetchCurrentUserProfile } from '$lib/api/user';
   import { getCurrentUser, setUser } from '$lib/stores/auth';
   import { appDisplayName } from '$lib/stores/product';
   import { withoutSearchParam } from '$lib/utils/urlSearch';
+  import { billingKeys } from '$lib/queries/billing';
   import Spinner from '$lib/components/ui/Spinner.svelte';
   import * as m from '$paraglide/messages';
 
   let status = $state<'verifying' | 'success' | 'error'>('verifying');
   let error = $state('');
+  let bonusTokens = $state(0);
+  const queryClient = useQueryClient();
   let verificationGeneration = 0;
   onDestroy(() => {
     verificationGeneration += 1;
@@ -38,9 +42,11 @@
 
   async function processVerification(token: string, generation: number): Promise<void> {
     try {
-      await verifyEmail(token);
+      const result = await verifyEmail(token);
       if (generation !== verificationGeneration) return;
+      bonusTokens = result.bonus_tokens;
       if (getCurrentUser()) {
+        void queryClient.invalidateQueries({ queryKey: billingKeys.balance() });
         try {
           const profile = await fetchCurrentUserProfile();
           if (generation !== verificationGeneration) return;
@@ -78,6 +84,11 @@
     <div class="rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-sm text-success">
       {m.auth_verify_success()}
     </div>
+    {#if bonusTokens > 0}
+      <p class="mt-3 rounded-lg border border-accent/20 bg-accent/5 px-4 py-3 text-sm text-text">
+        {m.auth_verify_bonus({ tokens: bonusTokens })}
+      </p>
+    {/if}
     <p class="mt-4 text-sm text-text-muted">
       <a href="/login" class="font-medium text-accent hover:underline">{m.auth_verify_continue()}</a
       >

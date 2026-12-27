@@ -12,6 +12,8 @@
   import { page } from '$app/stores';
   import { safeReturnPath } from '$lib/utils/returnPath';
   import * as m from '$paraglide/messages';
+  import { createQuery } from '@tanstack/svelte-query';
+  import { publicSignupBonusQueryOptions } from '$lib/queries/billing';
 
   let email = $state('');
   let password = $state('');
@@ -20,6 +22,7 @@
   let loading = $state(false);
   const legalForm = createSignupLegalForm();
   let returnTo = $derived(safeReturnPath($page.url.searchParams.get('redirect')));
+  const signupBonusQuery = createQuery(() => publicSignupBonusQueryOptions());
   let loginHref = $derived(returnTo ? `/login?redirect=${encodeURIComponent(returnTo)}` : '/login');
 
   // Only show email/password form if the product allows it (or product info not yet loaded)
@@ -88,6 +91,15 @@
         <div class="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
           {error}
         </div>
+      {/if}
+
+      {#if signupBonusQuery.data?.tokens}
+        <p
+          class="rounded-lg border border-accent/20 bg-accent/5 px-3 py-2 text-sm text-text-muted"
+          role="note"
+        >
+          {m.signup_bonus_offer({ tokens: signupBonusQuery.data.tokens })}
+        </p>
       {/if}
 
       <label class="flex flex-col gap-1.5">

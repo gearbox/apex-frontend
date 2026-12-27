@@ -520,9 +520,11 @@ export class EventStreamService {
       const message =
         payload.transaction_type === KNOWN_TRANSACTION_TYPES.TOPUP
           ? m.billing_topup_credited()
-          : payload.transaction_type === KNOWN_TRANSACTION_TYPES.REFUND
-            ? m.balance_toast_refund({ amount: payload.delta })
-            : m.balance_toast_credit({ amount: payload.delta });
+          : payload.transaction_type === KNOWN_TRANSACTION_TYPES.SIGNUP_BONUS
+            ? m.balance_toast_signup_bonus({ amount: payload.delta })
+            : payload.transaction_type === KNOWN_TRANSACTION_TYPES.REFUND
+              ? m.balance_toast_refund({ amount: payload.delta })
+              : m.balance_toast_credit({ amount: payload.delta });
       addToast({
         type: 'success',
         message,

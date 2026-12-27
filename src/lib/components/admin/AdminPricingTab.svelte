@@ -9,6 +9,7 @@
   import { addToast } from '$lib/stores/toasts';
   import { ApiRequestError } from '$lib/api/errors';
   import { formatPricingRule } from '$lib/utils/pricing';
+  import SignupBonusCard from '$lib/components/admin/SignupBonusCard.svelte';
 
   let activeOnly = $state(true);
   const queryClient = useQueryClient();
@@ -40,6 +41,7 @@
 </script>
 
 <div class="tab-content">
+  <SignupBonusCard />
   <!-- Filters + Add button -->
   <div class="filters">
     <label class="filter-toggle">

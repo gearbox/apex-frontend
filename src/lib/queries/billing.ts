@@ -4,6 +4,7 @@ import {
   fetchBillingTransactions,
   fetchPaymentCurrencies,
   fetchPaymentProviders,
+  fetchPublicSignupBonus,
   fetchTopUpOptions,
   topUpNowPayments,
   topUpStripe,
@@ -24,6 +25,7 @@ export const billingKeys = {
   topupOptions: () => ['billing', 'topup-options'] as const,
   paymentProviders: () => ['billing', 'payment-providers'] as const,
   currencies: () => ['billing', 'currencies'] as const,
+  signupBonus: () => ['billing', 'signup-bonus'] as const,
   pricing: () => ['billing', 'pricing'] as const,
 };
 
@@ -59,6 +61,16 @@ export function paymentCurrenciesQueryOptions() {
     queryFn: fetchPaymentCurrencies,
     // The backend refreshes this cached catalog every three hours.
     staleTime: 3 * 60 * 60 * 1000,
+    retry: false,
+    refetchOnWindowFocus: true,
+  };
+}
+
+export function publicSignupBonusQueryOptions() {
+  return {
+    queryKey: billingKeys.signupBonus(),
+    queryFn: fetchPublicSignupBonus,
+    staleTime: 60_000,
     retry: false,
     refetchOnWindowFocus: true,
   };

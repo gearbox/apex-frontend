@@ -12,7 +12,11 @@ import {
   refreshAdminPaymentCurrenciesMutationOptions,
   setAdminCurrencySuppressedMutationOptions,
   updatePaymentProviderMutationOptions,
+  adminSignupBonusQueryOptions,
+  updateSignupBonusMutationOptions,
+  releaseSignupBonusesMutationOptions,
 } from './admin';
+import { billingKeys } from '$lib/queries/billing';
 
 describe('adminKeys', () => {
   it('all returns base key', () => {
@@ -107,6 +111,58 @@ describe('adminKeys', () => {
       'nowpayments',
       'USDTTRC20',
     ]);
+  });
+
+  it('generates signupBonus key', () => {
+    expect(adminKeys.signupBonus()).toEqual(['admin', 'signup-bonus']);
+  });
+});
+
+describe('sign-up bonus query and mutation options', () => {
+  it('loads admin settings under the sign-up bonus key', () => {
+    expect(adminSignupBonusQueryOptions().queryKey).toEqual(adminKeys.signupBonus());
+  });
+
+  it('shares a mutation scope and patches the admin cache while invalidating public settings', async () => {
+    const queryClient = new QueryClient();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    const update = updateSignupBonusMutationOptions(queryClient);
+    const release = releaseSignupBonusesMutationOptions(queryClient);
+    const response = {
+      tokens: 200,
+      daily_limit: 100,
+      updated_at: null,
+      granted_last_24h: 7,
+      granted_total: 42,
+      granted_tokens_total: 21_000,
+      held: 3,
+    };
+
+    expect(update.scope).toEqual(release.scope);
+    await update.onSuccess(response);
+
+    expect(queryClient.getQueryData(adminKeys.signupBonus())).toEqual(response);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: billingKeys.signupBonus() });
+  });
+
+  it('merges the release count into the current cached settings', () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(adminKeys.signupBonus(), {
+      tokens: 200,
+      daily_limit: 100,
+      updated_at: null,
+      granted_last_24h: 7,
+      granted_total: 42,
+      granted_tokens_total: 21_000,
+      held: 3,
+    });
+
+    releaseSignupBonusesMutationOptions(queryClient).onSuccess({ released: 3, held: 0 });
+
+    expect(queryClient.getQueryData(adminKeys.signupBonus())).toMatchObject({
+      held: 0,
+      tokens: 200,
+    });
   });
 });
 

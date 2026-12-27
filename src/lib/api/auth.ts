@@ -32,6 +32,7 @@ import { parseRateLimitHeaders, endpointKey } from '$lib/api/rateLimit';
 import { updateRateLimit } from '$lib/stores/rateLimit';
 import type { AcceptedDocument } from '$lib/api/legal';
 import type { OAuthSignupInfo } from '$lib/api/oauth';
+import type { components } from '$lib/api/types';
 
 // Re-export so existing callers (login/register pages) don't need to change their imports
 export { AuthError };
@@ -485,8 +486,10 @@ export async function resetPassword(token: string, newPassword: string): Promise
   });
 }
 
-export async function verifyEmail(token: string): Promise<void> {
-  await fetchJson('/v1/auth/verify-email', {
+export type VerifyEmailResponse = components['schemas']['VerifyEmailResponse'];
+
+export async function verifyEmail(token: string): Promise<VerifyEmailResponse> {
+  return fetchJson<VerifyEmailResponse>('/v1/auth/verify-email', {
     method: 'POST',
     body: JSON.stringify({ token }),
   });

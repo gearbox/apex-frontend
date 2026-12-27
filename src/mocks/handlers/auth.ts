@@ -46,7 +46,7 @@ export const authHandlers = [
   ),
 
   http.post(`${BASE}/v1/auth/verify-email`, () =>
-    HttpResponse.json({ message: 'Email verified successfully' }),
+    HttpResponse.json({ message: 'Email verified successfully', bonus_tokens: 0 }),
   ),
 
   http.post(`${BASE}/v1/auth/resend-verification`, () =>

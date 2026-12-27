@@ -29,6 +29,9 @@ import {
   refreshAdminCurrencyCatalog,
   setAdminCurrencySuppressed,
   updatePaymentProvider,
+  fetchSignupBonus,
+  updateSignupBonus,
+  releaseSignupBonuses,
   type AuditLogPage,
   type CreatePricingRuleRequest,
   type PatchPricingRuleRequest,
@@ -36,6 +39,8 @@ import {
   type PatchAdminUserBody,
   type PaymentProviderPatchRequest,
   type CurrencySuppressPatchRequest,
+  type PatchSignupBonusRequest,
+  type SignupBonusResponse,
 } from '$lib/api/admin';
 
 /* ─── Query Key Factory ─── */
@@ -58,6 +63,7 @@ export const adminKeys = {
   paymentCurrencies: () => ['admin', 'payment-currencies'] as const,
   paymentCurrency: (provider: string, ticker: string) =>
     ['admin', 'payment-currencies', provider, ticker] as const,
+  signupBonus: () => ['admin', 'signup-bonus'] as const,
 };
 
 /* ─── Query Options ─── */
@@ -177,6 +183,40 @@ export function adminPricingQueryOptions(filters: AdminPricingFilters = {}) {
     queryFn: () => fetchAdminPricing(filters),
     staleTime: 30_000,
     refetchOnWindowFocus: true,
+  };
+}
+
+export function adminSignupBonusQueryOptions() {
+  return {
+    queryKey: adminKeys.signupBonus(),
+    queryFn: fetchSignupBonus,
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
+  };
+}
+
+const signupBonusMutationScope = { id: 'admin-signup-bonus' };
+
+export function updateSignupBonusMutationOptions(queryClient: QueryClient) {
+  return {
+    scope: signupBonusMutationScope,
+    mutationFn: (body: PatchSignupBonusRequest) => updateSignupBonus(body),
+    onSuccess: (response: SignupBonusResponse) => {
+      queryClient.setQueryData(adminKeys.signupBonus(), response);
+      return queryClient.invalidateQueries({ queryKey: billingKeys.signupBonus() });
+    },
+  };
+}
+
+export function releaseSignupBonusesMutationOptions(queryClient: QueryClient) {
+  return {
+    scope: signupBonusMutationScope,
+    mutationFn: releaseSignupBonuses,
+    onSuccess: ({ held }: { released: number; held: number }) => {
+      queryClient.setQueryData<SignupBonusResponse>(adminKeys.signupBonus(), (current) =>
+        current ? { ...current, held } : current,
+      );
+    },
   };
 }
 
