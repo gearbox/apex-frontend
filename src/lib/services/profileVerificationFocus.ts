@@ -9,7 +9,7 @@ let refreshAgain = false;
 async function refreshUnverifiedProfile(): Promise<void> {
   const userId = getCurrentUser()?.id;
   if (!userId) return;
-  if (refreshFlight) {
+  if (refreshFlight !== null) {
     refreshAgain = true;
     return refreshFlight;
   }

@@ -10,6 +10,9 @@
   import { ApiRequestError } from '$lib/api/errors';
   import { formatPricingRule } from '$lib/utils/pricing';
   import SignupBonusCard from '$lib/components/admin/SignupBonusCard.svelte';
+  import type { SignupBonusDraft } from '$lib/components/admin/SignupBonusDraft.svelte';
+
+  let { signupBonusDraft }: { signupBonusDraft: SignupBonusDraft } = $props();
 
   let activeOnly = $state(true);
   const queryClient = useQueryClient();
@@ -41,7 +44,7 @@
 </script>
 
 <div class="tab-content">
-  <SignupBonusCard />
+  <SignupBonusCard draft={signupBonusDraft} />
   <!-- Filters + Add button -->
   <div class="filters">
     <label class="filter-toggle">

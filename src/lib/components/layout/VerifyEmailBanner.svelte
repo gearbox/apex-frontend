@@ -8,7 +8,6 @@
   import { ApiRequestError } from '$lib/api/errors';
   import { resendVerificationMutationOptions } from '$lib/queries/user';
   import { publicSignupBonusQueryOptions } from '$lib/queries/billing';
-  import { startProfileVerificationFocusRefresh } from '$lib/services/profileVerificationFocus';
   import * as m from '$paraglide/messages';
 
   let { userId }: { userId: string } = $props();
@@ -29,7 +28,6 @@
       dismissed = false;
     }
     dismissalReady = true;
-    return startProfileVerificationFocusRefresh();
   });
 
   function dismiss() {
@@ -73,7 +71,7 @@
   <aside
     role="status"
     aria-live="polite"
-    class="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-[89] border-t border-accent/30 bg-surface px-4 py-3 shadow-lg [padding-left:max(1rem,env(safe-area-inset-left))] [padding-right:max(1rem,env(safe-area-inset-right))]"
+    class="shrink-0 border-b border-accent/30 bg-surface py-2 [padding-left:max(1rem,env(safe-area-inset-left))] [padding-right:max(1rem,env(safe-area-inset-right))]"
   >
     <div class="mx-auto flex max-w-5xl flex-wrap items-center gap-3">
       <p class="min-w-0 flex-1 text-sm text-text">

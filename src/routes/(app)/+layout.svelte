@@ -13,7 +13,7 @@
   import * as contentCookieService from '$lib/services/contentCookie';
   import * as m from '$paraglide/messages';
   import SessionCreditBanner from '$lib/components/layout/SessionCreditBanner.svelte';
-  import VerifyEmailBanner from '$lib/components/layout/VerifyEmailBanner.svelte';
+  import { startProfileVerificationFocusRefresh } from '$lib/services/profileVerificationFocus';
   import ToastContainer from '$lib/components/ui/ToastContainer.svelte';
   import SystemBanner from '$lib/components/ui/SystemBanner.svelte';
   import OfflineBanner from '$lib/components/ui/OfflineBanner.svelte';
@@ -158,6 +158,12 @@
     }
   });
 
+  // Here rather than in the banner: a user may return from the email to a workspace, which has none.
+  const emailUnverified = $derived($currentUser?.email_verified === false);
+  $effect(() => {
+    if (emailUnverified) return startProfileVerificationFocusRefresh();
+  });
+
   // Redirect when auth resolves to unauthenticated
   $effect(() => {
     if (!checking && $currentAuthStatus === 'unauthenticated') {
@@ -182,11 +188,6 @@
     {@render children()}
   </div>
   <SessionCreditBanner />
-  {#key $currentUser?.id}
-    {#if $currentUser && !$currentUser.email_verified}
-      <VerifyEmailBanner userId={$currentUser.id} />
-    {/if}
-  {/key}
   <ToastContainer />
   <InstallPromptSheet />
   <PushNudgeBanner />

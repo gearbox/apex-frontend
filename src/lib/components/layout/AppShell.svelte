@@ -1,9 +1,11 @@
 <script lang="ts">
   import { type Snippet } from 'svelte';
   import { isDesktop } from '$lib/utils/breakpoints';
+  import { currentUser } from '$lib/stores/auth';
   import { locale } from '$lib/stores/locale';
   import { ArrowDown, LoaderCircle } from '@lucide/svelte';
   import TopBar from './TopBar.svelte';
+  import VerifyEmailBanner from './VerifyEmailBanner.svelte';
   import DesktopSidebar from './DesktopSidebar.svelte';
   import MobileBottomTabs from './MobileBottomTabs.svelte';
   import MobileMoreSheet from './MobileMoreSheet.svelte';
@@ -36,6 +38,11 @@
     {#if $isDesktop}<DesktopSidebar />{/if}
     <main class={$isDesktop ? 'desktop-main' : 'mobile-main'}>
       <TopBar />
+      {#key $currentUser?.id}
+        {#if $currentUser && !$currentUser.email_verified}
+          <VerifyEmailBanner userId={$currentUser.id} />
+        {/if}
+      {/key}
       <div
         class={$isDesktop ? 'desktop-content' : 'mobile-content'}
         use:pullToRefresh={{

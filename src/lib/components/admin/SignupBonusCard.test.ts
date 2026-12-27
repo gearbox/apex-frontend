@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { get } from 'svelte/store';
 import { QueryClient } from '@tanstack/svelte-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { http, HttpResponse } from 'msw';
@@ -8,7 +9,9 @@ import { makeUserProfile } from '../../../mocks/factories/user';
 import { clearAuth, setUser } from '$lib/stores/auth';
 import { adminKeys } from '$lib/queries/admin';
 import QueryHost, { hostProps } from '$lib/components/legal/testing/QueryHost.svelte';
+import { toasts } from '$lib/stores/toasts';
 import SignupBonusCard from './SignupBonusCard.svelte';
+import { SignupBonusDraft } from './SignupBonusDraft.svelte';
 
 const settings = {
   tokens: 500,
@@ -23,8 +26,9 @@ const settings = {
 function renderCard(role: 'admin' | 'superadmin' = 'superadmin') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   setUser(makeUserProfile({ role }));
-  const view = render(QueryHost, { props: hostProps(queryClient, SignupBonusCard, {}) });
-  return { ...view, queryClient };
+  const draft = new SignupBonusDraft();
+  const view = render(QueryHost, { props: hostProps(queryClient, SignupBonusCard, { draft }) });
+  return { ...view, queryClient, draft };
 }
 
 beforeEach(() => clearAuth());
@@ -104,6 +108,69 @@ describe('SignupBonusCard', () => {
       'Something went wrong. Please try again.',
     );
     expect((tokens as HTMLInputElement).value).toBe('200');
+  });
+
+  it('lets an untouched field follow the server, and never sends it', async () => {
+    let serverTokens = 300;
+    const sentBodies: unknown[] = [];
+    server.use(
+      http.get(`${BASE}/v1/admin/signup-bonus`, () =>
+        HttpResponse.json({ ...settings, tokens: serverTokens }),
+      ),
+      http.patch(`${BASE}/v1/admin/signup-bonus`, async ({ request }) => {
+        sentBodies.push(await request.json());
+        return HttpResponse.json({ ...settings, tokens: serverTokens, daily_limit: 50 });
+      }),
+    );
+    const { queryClient, draft } = renderCard();
+    const tokens = await screen.findByRole('spinbutton', { name: 'Tokens per new user' });
+
+    serverTokens = 200; // another admin lowered it
+    await queryClient.refetchQueries({ queryKey: adminKeys.signupBonus() });
+    await waitFor(() => expect((tokens as HTMLInputElement).value).toBe('200'));
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+
+    await fireEvent.input(screen.getByRole('spinbutton', { name: 'Bonuses per 24 hours' }), {
+      target: { value: '50' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await fireEvent.click(screen.getByRole('dialog').querySelector('button:last-child')!);
+
+    expect(await screen.findByText('Saved')).toBeTruthy();
+    expect(sentBodies).toEqual([{ daily_limit: 50 }]);
+    expect([draft.tokens, draft.dailyLimit]).toEqual([null, null]);
+  });
+
+  it('reports every released bonus when the card goes away during a release', async () => {
+    let requests = 0;
+    let finishSecond = () => {};
+    const second = new Promise<void>((resolve) => (finishSecond = resolve));
+    server.use(
+      http.get(`${BASE}/v1/admin/signup-bonus`, () =>
+        HttpResponse.json({ ...settings, held: 500 }),
+      ),
+      http.post(`${BASE}/v1/admin/signup-bonus/release`, async () => {
+        requests += 1;
+        if (requests === 2) await second;
+        return HttpResponse.json({ released: 200, held: 500 - 200 * requests });
+      }),
+    );
+    const { queryClient, unmount } = renderCard();
+    await fireEvent.click(await screen.findByRole('button', { name: 'Release waiting bonuses' }));
+    await waitFor(() => expect(requests).toBe(2));
+
+    unmount();
+    finishSecond();
+
+    await waitFor(() =>
+      expect(get(toasts).map((toast) => toast.message)).toContain(
+        'Released 400 bonuses before the page changed.',
+      ),
+    );
+    expect(requests).toBe(2);
+    await waitFor(() =>
+      expect(queryClient.getQueryState(adminKeys.signupBonus())?.isInvalidated).toBe(true),
+    );
   });
 
   it('releases held bonuses in batches until none remain', async () => {

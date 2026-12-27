@@ -1,8 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { createQuery } from '@tanstack/svelte-query';
   import { goto } from '$app/navigation';
-  import { createMutation } from '@tanstack/svelte-query';
+  import { createMutation, createQuery } from '@tanstack/svelte-query';
   import { logout, AuthError } from '$lib/api/auth';
   import { appDisplayName } from '$lib/stores/product';
   import ProfileFields from '$lib/components/profile/ProfileFields.svelte';

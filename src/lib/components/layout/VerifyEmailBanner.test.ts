@@ -7,6 +7,7 @@ import { MOCK_BASE_URL as BASE } from '../../../mocks/config';
 import { makeUserProfile } from '../../../mocks/factories/user';
 import { clearAuth, setUser } from '$lib/stores/auth';
 import QueryHost, { hostProps } from '$lib/components/legal/testing/QueryHost.svelte';
+import { startProfileVerificationFocusRefresh } from '$lib/services/profileVerificationFocus';
 import VerifyEmailBanner from './VerifyEmailBanner.svelte';
 
 function renderBanner(userId = 'usr_mock_001') {
@@ -53,7 +54,7 @@ describe('VerifyEmailBanner', () => {
     setUser(makeUserProfile({ id: 'usr_mock_001', email_verified: false }));
     const first = renderBanner();
     const banner = await screen.findByRole('status');
-    expect(banner.textContent).toContain('The current offer is 500.');
+    expect(banner.textContent).toContain('Current offer: 500.');
     await fireEvent.click(screen.getByRole('button', { name: 'Dismiss sign-up bonus notice' }));
     expect(screen.queryByRole('status')).toBeNull();
 
@@ -73,11 +74,13 @@ describe('VerifyEmailBanner', () => {
         }),
       ),
     );
+    const stop = startProfileVerificationFocusRefresh(); // the app layout does this
     renderBanner();
     expect(await screen.findByRole('status')).toBeTruthy();
 
     window.dispatchEvent(new Event('focus'));
 
     await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    stop();
   });
 });
