@@ -1,32 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newDraft } from './songDraft';
-import {
-  createLocalSongDraftStore,
-  createMemorySongDraftStore,
-  type StoredSongDraft,
-} from './songDraftStore';
-
-class MemoryStorage implements Storage {
-  private values = new Map<string, string>();
-  get length() {
-    return this.values.size;
-  }
-  clear() {
-    this.values.clear();
-  }
-  getItem(key: string) {
-    return this.values.get(key) ?? null;
-  }
-  key(index: number) {
-    return [...this.values.keys()][index] ?? null;
-  }
-  removeItem(key: string) {
-    this.values.delete(key);
-  }
-  setItem(key: string, value: string) {
-    this.values.set(key, value);
-  }
-}
+import { createLocalSongDraftStore, type StoredSongDraft } from './songDraftStore';
+import { FakeStorage } from '../../tests/fakeStorage';
 
 function record(savedAt: string, title: string): StoredSongDraft {
   return {
@@ -38,28 +13,28 @@ function record(savedAt: string, title: string): StoredSongDraft {
 
 describe('song draft store', () => {
   it('keys records by user and track and lists only that user', () => {
-    const store = createLocalSongDraftStore(new MemoryStorage());
+    const store = createLocalSongDraftStore(new FakeStorage());
     store.save('u1', 't1', record('2026-01-01T00:00:00Z', 'one'));
     store.save('u2', 't1', record('2026-01-02T00:00:00Z', 'two'));
     expect(store.load('u1', 't1')?.draft.title).toBe('one');
-    expect(store.list('u1')).toEqual([{ trackId: 't1', savedAt: '2026-01-01T00:00:00Z' }]);
+    expect(store.list('u1')).toEqual([{ id: 't1', savedAt: '2026-01-01T00:00:00Z' }]);
   });
 
   it('evicts the oldest user record after the configured cap', () => {
-    const store = createLocalSongDraftStore(new MemoryStorage(), 2);
+    const store = createLocalSongDraftStore(new FakeStorage(), 2);
     store.save('u1', 'old', record('2026-01-01T00:00:00Z', 'old'));
     store.save('u1', 'middle', record('2026-01-02T00:00:00Z', 'middle'));
     store.save('u1', 'new', record('2026-01-03T00:00:00Z', 'new'));
     expect(
       store
         .list('u1')
-        .map((item) => item.trackId)
+        .map((item) => item.id)
         .sort(),
     ).toEqual(['middle', 'new']);
   });
 
   it('ignores an empty user id', () => {
-    const storage = new MemoryStorage();
+    const storage = new FakeStorage();
     const store = createLocalSongDraftStore(storage);
     expect(store.save('', 't1', record('2026-01-01T00:00:00Z', 'nobody'))).toBe(false);
     expect(storage.length).toBe(0);
@@ -72,7 +47,7 @@ describe('song draft store', () => {
   });
 
   it('removes corrupt records on load', () => {
-    const storage = new MemoryStorage();
+    const storage = new FakeStorage();
     storage.setItem('apex:studio:song-draft:v1:u1:t1', '{broken');
     const store = createLocalSongDraftStore(storage);
     expect(store.load('u1', 't1')).toBeNull();
@@ -80,7 +55,7 @@ describe('song draft store', () => {
   });
 
   it('accepts legacy drafts without Suno options and rejects malformed option values', () => {
-    const storage = new MemoryStorage();
+    const storage = new FakeStorage();
     const legacy = JSON.parse(JSON.stringify(record('2026-01-01T00:00:00Z', 'legacy'))) as {
       draft: Record<string, unknown>;
     };
@@ -104,7 +79,7 @@ describe('song draft store', () => {
   });
 
   it('marks storage unavailable after a storage exception and clears memory drafts by user', () => {
-    const store = createMemorySongDraftStore();
+    const store = createLocalSongDraftStore(new FakeStorage());
     store.save('u1', 't1', record('2026-01-01T00:00:00Z', 'one'));
     store.save('u2', 't1', record('2026-01-01T00:00:00Z', 'two'));
     store.clearUser('u1');

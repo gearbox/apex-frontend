@@ -313,7 +313,7 @@ test('@cross-browser reviews a Suno timeline, controls playback, and manages its
     .getByRole('dialog', { name: 'Delete v1?' })
     .getByRole('button', { name: 'Delete' })
     .click();
-  await expect(page.getByText('No timeline versions are available.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Create timeline' })).toBeVisible();
   if (testInfo.project.name.includes('mobile')) {
     await page.getByRole('button', { name: 'Close' }).click();
   }
@@ -322,7 +322,9 @@ test('@cross-browser reviews a Suno timeline, controls playback, and manages its
   await expect(page).toHaveURL(/\/tracks\/t1$/);
   await expect(page.getByRole('button', { name: /Actions for version 2/ })).toBeVisible();
   await page.getByRole('button', { name: /Actions for version 2/ }).click();
-  await expect(page.getByRole('menuitem', { name: 'Timeline' })).toHaveCount(0);
+  const timelineEntry = page.getByRole('menuitem', { name: 'Timeline' });
+  await expect(timelineEntry).toBeVisible();
+  await expect(timelineEntry).toBeEnabled();
 });
 
 test('@mobile-webkit mobile Safari offers a fresh tap after sharing the fetched export needs activation', async ({

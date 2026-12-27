@@ -70,6 +70,53 @@ function applyCurrentTimeline(
   return timelines.map((timeline) => ({ ...timeline, is_current: timeline.id === timelineId }));
 }
 
+/** Move the current flag in the version list and in the opened versions. */
+function markCurrentTimeline(
+  qc: QueryClient,
+  trackId: string,
+  audioId: string,
+  timelineId: string | null,
+): void {
+  const listKey = studioKeys.timelines(trackId, audioId);
+  const previousId = qc
+    .getQueryData<TimelineList>(listKey)
+    ?.items.find((timeline) => timeline.is_current)?.id;
+  qc.setQueryData<TimelineList>(listKey, (old) =>
+    old ? { ...old, items: applyCurrentTimeline(old.items, timelineId) } : old,
+  );
+  for (const id of new Set([previousId, timelineId])) {
+    if (!id) continue;
+    qc.setQueryData<Timeline>(studioKeys.timeline(trackId, id), (old) =>
+      old ? { ...old, is_current: id === timelineId } : old,
+    );
+  }
+}
+
+/** The list carries no documents. */
+function summaryOf(timeline: Timeline): TimelineSummary {
+  return {
+    id: timeline.id,
+    audio_version_id: timeline.audio_version_id,
+    track_id: timeline.track_id,
+    version_number: timeline.version_number,
+    parent_id: timeline.parent_id,
+    origin: timeline.origin,
+    is_complete: timeline.is_complete,
+    is_current: timeline.is_current,
+    created_at: timeline.created_at,
+  };
+}
+
+/** A saved version in the list: replaced when the save was a replay, else the newest. */
+function upsertTimeline(
+  timelines: readonly TimelineSummary[],
+  saved: TimelineSummary,
+): TimelineSummary[] {
+  return timelines.some((timeline) => timeline.id === saved.id)
+    ? timelines.map((timeline) => (timeline.id === saved.id ? saved : timeline))
+    : [saved, ...timelines];
+}
+
 function applyTimelineRemoved(
   timelines: readonly TimelineSummary[],
   timelineId: string,
@@ -105,28 +152,47 @@ export function setCurrentTimelineMutationOptions(
       return data;
     },
     onSuccess: (audio: TrackAudio, timelineId: string | null) => {
-      const timelineKey = studioKeys.timelines(trackId, audioId);
-      const previousTimelineId = qc
-        .getQueryData<TimelineList>(timelineKey)
-        ?.items.find((timeline) => timeline.is_current)?.id;
-      qc.setQueryData<TimelineList>(timelineKey, (old) =>
-        old ? { ...old, items: applyCurrentTimeline(old.items, timelineId) } : old,
-      );
-      if (previousTimelineId && previousTimelineId !== timelineId) {
-        qc.setQueryData<Timeline>(studioKeys.timeline(trackId, previousTimelineId), (old) =>
-          old ? { ...old, is_current: false } : old,
-        );
-      }
-      if (timelineId) {
-        qc.setQueryData<Timeline>(studioKeys.timeline(trackId, timelineId), (old) =>
-          old ? { ...old, is_current: true } : old,
-        );
-      }
+      markCurrentTimeline(qc, trackId, audioId, timelineId);
       qc.setQueryData(studioKeys.audioVersion(trackId, audioId), audio);
       qc.setQueryData<InfiniteData<AudioPage>>(studioKeys.audio(trackId), (old) =>
         upsertAudio(old, audio, { prepend: false }),
       );
     },
+    onSettled: () => reconcileTimelines(qc, trackId, audioId),
+  };
+}
+
+export type TimelineCreate = components['schemas']['TimelineCreate'];
+export interface SavedTimeline {
+  timeline: Timeline;
+  /** False when this exact version existed already and the server returned it. */
+  created: boolean;
+}
+
+export function createTimelineMutationOptions(qc: QueryClient, trackId: string, audioId: string) {
+  return {
+    mutationKey: studioMutationKeys.trackAudio(trackId),
+    scope: { id: studioScopes.track(trackId) },
+    // A list read that began before the save would overwrite the merge below with one that lacks it.
+    onMutate: () =>
+      qc.cancelQueries({ queryKey: studioKeys.timelines(trackId, audioId), exact: true }),
+    mutationFn: async (body: TimelineCreate): Promise<SavedTimeline> => {
+      const { data, error, response } = await apiClient.POST(
+        '/v1/studio/audio/{audio_id}/timelines',
+        { params: { path: { audio_id: audioId } }, body },
+      );
+      if (error) throw new ApiRequestError(parseApiError(error, response.status));
+      return { timeline: data, created: response.status === 201 };
+    },
+    onSuccess: ({ timeline }: SavedTimeline) => {
+      // First, while the list still names the version that was current.
+      if (timeline.is_current) markCurrentTimeline(qc, trackId, audioId, timeline.id);
+      qc.setQueryData(studioKeys.timeline(trackId, timeline.id), timeline);
+      qc.setQueryData<TimelineList>(studioKeys.timelines(trackId, audioId), (old) =>
+        old ? { ...old, items: upsertTimeline(old.items, summaryOf(timeline)) } : old,
+      );
+    },
+    // The audio version's own fields (current timeline, count) come from the server.
     onSettled: () => reconcileTimelines(qc, trackId, audioId),
   };
 }

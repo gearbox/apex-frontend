@@ -4,7 +4,7 @@ import {
   createMemoryActivityStore,
   type ActivityStore,
 } from '$lib/activity/activityStore';
-import { FakeStorage } from '$lib/activity/activityStore.test-helpers';
+import { FakeStorage } from '../../tests/fakeStorage';
 import { announceTerminalRun } from './runAnnouncer';
 
 const run = {

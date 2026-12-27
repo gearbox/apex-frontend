@@ -3,7 +3,12 @@ import type { components } from '$lib/api/types';
 import { makeCursorPage } from '../factories/studio';
 import { MOCK_BASE_URL as BASE } from '../config';
 import { getMockStudioVersion, getMockTrackAudio, updateMockTrackAudio } from './studio';
+import { docFromWire, sameDoc, timelineContext } from '$lib/studio/timeline/document';
+import type { LyricsSection, PlanSection } from '$lib/studio/timeline/order';
+import { timelineCoverage } from '$lib/studio/timeline/coverage';
+import { validateTimeline } from '$lib/studio/timeline/validate';
 import {
+  addMockTimeline,
   getMockTimeline,
   listMockTimelineSummaries,
   listMockTimelines,
@@ -16,8 +21,18 @@ type LineSpan = components['schemas']['LineSpan'];
 type LyricLine = components['schemas']['LyricLine'];
 type LyricsVersion = components['schemas']['LyricsVersionDetail'];
 
-function apiError(status: number, error: string, message: string) {
-  return HttpResponse.json({ error, message, status_code: status }, { status });
+function apiError(status: number, error: string, message: string, detail?: object) {
+  return HttpResponse.json({ error, message, status_code: status, detail }, { status });
+}
+
+/** Move the mock audio's pointer the way the server does. */
+function useTimeline(audioId: string, timeline: Timeline | null) {
+  setMockCurrentTimeline(audioId, timeline?.id ?? null);
+  return updateMockTrackAudio(audioId, (current) => ({
+    ...current,
+    current_timeline_id: timeline?.id ?? null,
+    timeline_complete: timeline?.is_complete ?? null,
+  }));
 }
 
 function timestamp(milliseconds: number, separator: '.' | ','): string {
@@ -119,6 +134,59 @@ export const studioTimelineHandlers = [
     const next = cursor + items.length < summaries.length ? String(cursor + items.length) : null;
     return HttpResponse.json(makeCursorPage(items, limit, next !== null, next));
   }),
+  http.post(`${BASE}/v1/studio/audio/:audio_id/timelines`, async ({ params, request }) => {
+    const audioId = String(params.audio_id);
+    const audio = getMockTrackAudio(audioId);
+    if (!audio) return apiError(404, 'audio_version_not_found', 'Audio version not found.');
+    const plan = audio.plan_version_id ? getMockStudioVersion(audio.plan_version_id) : undefined;
+    if (plan?.kind !== 'plan') return apiError(409, 'audio_has_no_plan', 'Link a plan first.');
+    const lyrics = audio.lyrics_version_id
+      ? getMockStudioVersion(audio.lyrics_version_id)
+      : undefined;
+    const planSections = plan.content.sections as PlanSection[];
+    const lyricsSections =
+      lyrics?.kind === 'lyrics' ? (lyrics.content.sections as LyricsSection[]) : null;
+    const body = (await request.json()) as components['schemas']['TimelineCreate'];
+    const doc = docFromWire(body.content);
+    const issues = validateTimeline(
+      doc,
+      timelineContext(audio.duration_ms, planSections, lyricsSections),
+    );
+    if (issues.length)
+      return apiError(422, 'document_invalid', 'The timeline is invalid.', { issues });
+    const stored = listMockTimelines(audioId);
+    const parent = stored.find((item) => item.id === body.parent_id);
+    if (body.parent_id && !parent)
+      return apiError(404, 'timeline_not_found', 'Timeline not found.');
+    const same = (item: Timeline) => sameDoc(docFromWire(item.content), doc);
+    const replay = stored.find((item) => item.parent_id === (body.parent_id ?? null) && same(item));
+    if (!replay && parent && same(parent))
+      return apiError(409, 'timeline_unchanged', 'Nothing changed.');
+    if (!replay && stored.length >= 50)
+      return apiError(409, 'timeline_limit_reached', 'Too many timelines.', { limit: 50 });
+    const number = Math.max(0, ...stored.map((item) => item.version_number)) + 1;
+    const saved: Timeline = replay ?? {
+      id: `timeline_${audioId}_${number}`,
+      audio_version_id: audioId,
+      track_id: audio.track_id,
+      version_number: number,
+      parent_id: body.parent_id ?? null,
+      origin: 'user',
+      is_complete: timelineCoverage(planSections, lyricsSections, body.content).completeByCounts,
+      is_current: false,
+      created_at: new Date().toISOString(),
+      content: body.content,
+    };
+    if (!replay) {
+      addMockTimeline(saved);
+      updateMockTrackAudio(audioId, (current) => ({
+        ...current,
+        timeline_count: current.timeline_count + 1,
+      }));
+    }
+    if (body.make_current) useTimeline(audioId, saved);
+    return HttpResponse.json(getMockTimeline(saved.id), { status: replay ? 200 : 201 });
+  }),
   http.get(`${BASE}/v1/studio/timelines/:timeline_id`, ({ params }) => {
     const timeline = getMockTimeline(String(params.timeline_id));
     return timeline
@@ -134,12 +202,7 @@ export const studioTimelineHandlers = [
     const timeline = timelineId ? getMockTimeline(timelineId) : undefined;
     if (timelineId && timeline?.audio_version_id !== audioId)
       return apiError(404, 'timeline_not_found', 'Timeline not found.');
-    setMockCurrentTimeline(audioId, timelineId);
-    const updated = updateMockTrackAudio(audioId, (current) => ({
-      ...current,
-      current_timeline_id: timelineId,
-      timeline_complete: timelineId ? (timeline?.is_complete ?? false) : null,
-    }));
+    const updated = useTimeline(audioId, timeline ?? null);
     return updated
       ? HttpResponse.json(updated)
       : apiError(404, 'audio_version_not_found', 'Audio version not found.');

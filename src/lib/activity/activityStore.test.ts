@@ -6,7 +6,7 @@ import {
   createMemoryActivityStore,
   type ActivityEntry,
 } from './activityStore';
-import { FakeStorage } from './activityStore.test-helpers';
+import { FakeStorage } from '../../tests/fakeStorage';
 
 function entry(
   index: number,

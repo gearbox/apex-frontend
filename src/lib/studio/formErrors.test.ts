@@ -340,6 +340,14 @@ describe('timelineError', () => {
     ).toBe(m.studio_timeline_missing());
     expect(timelineError(legalReacceptanceError, m.studio_timeline_export_error())).toBe('');
   });
+
+  it.each([
+    ['timeline_limit_reached', m.studio_timeline_save_limit()],
+    ['audio_has_no_plan', m.studio_timeline_links_changed()],
+    ['document_invalid', m.studio_timeline_save_invalid()],
+  ])('maps %s to the timeline save message', (code, message) => {
+    expect(timelineError(apiError(code, 409))).toBe(message);
+  });
 });
 
 describe('memorySaveError', () => {

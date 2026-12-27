@@ -1,10 +1,12 @@
 <script lang="ts">
-  import type { components } from '$lib/api/types';
+  import type { LineSpan } from '$lib/studio/timeline/document';
   import { msToPx } from '$lib/studio/timeline/viewport';
 
-  type LineSpan = components['schemas']['LineSpan'];
-  let { spans, durationMs, widthPx }: { spans: LineSpan[]; durationMs: number; widthPx: number } =
-    $props();
+  let {
+    spans,
+    durationMs,
+    widthPx,
+  }: { spans: readonly LineSpan[]; durationMs: number; widthPx: number } = $props();
 </script>
 
 <div class="pointer-events-none absolute inset-x-0 top-[5.25rem] h-5" aria-hidden="true">
