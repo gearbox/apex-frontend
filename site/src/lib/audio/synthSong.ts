@@ -171,11 +171,17 @@ export class SynthSong implements PageAudio {
     }
   }
 
+  /**
+   * Play `scene` from `at` on. The sequencer queues its next part a moment ahead, so whatever is
+   * queued after `at` belongs to an older choice, and would win if it stayed.
+   */
   #apply(scene: Scene, at: number, fade: number): void {
     const { levels, lowpass = OPEN.lowpass, highpass = OPEN.highpass } = scene;
-    for (const stem of STEMS) this.#buses[stem].gain.setTargetAtTime(levels[stem] ?? 0, at, fade);
-    this.#lowpass.frequency.setTargetAtTime(lowpass, at, fade);
-    this.#highpass.frequency.setTargetAtTime(highpass, at, fade);
+    const set = (param: AudioParam, value: number) =>
+      param.cancelScheduledValues(at).setTargetAtTime(value, at, fade);
+    for (const stem of STEMS) set(this.#buses[stem].gain, levels[stem] ?? 0);
+    set(this.#lowpass.frequency, lowpass);
+    set(this.#highpass.frequency, highpass);
   }
 
   /** Schedule every step that starts before `until`. */
