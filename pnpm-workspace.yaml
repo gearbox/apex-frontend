@@ -9,6 +9,8 @@ strictDepBuilds: true
 allowBuilds:
   esbuild: false
   msw: false
+  # Wrangler's local runtime. Deploys of static assets don't start it.
+  workerd: false
 
 overrides:
   # In range of openapi-typescript 7.13 (^1.34.6); 1.34.25 moves js-yaml to 4.3.x.

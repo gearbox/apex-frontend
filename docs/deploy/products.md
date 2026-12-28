@@ -22,6 +22,8 @@ npx wrangler deploy --env synthara --dry-run
 
 For Cloudflare Workers Builds, set `VITE_PRODUCT_ID` and `VITE_API_BASE_URL` separately for each staging worker. Production needs neither, see below.
 
+Wrangler is pinned in `package.json`, so `npx wrangler` runs the same version here, in CI and in Workers Builds. Run it from the repo root after `pnpm install`. CI dry-runs both production deploys, so an update that no longer accepts them fails before it is merged.
+
 ## Production
 
 Production serves Synthara only. Two Workers deploy from the `production` branch:
