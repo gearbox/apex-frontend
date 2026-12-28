@@ -125,7 +125,7 @@ export const copy = {
     title: 'The studio fits on the tram.',
     text: [
       'Synthara runs in the browser and installs on your home screen like an app. Save a verse on the way home, open your laptop, and carry on from there.',
-      'Same artists, same songs, same tools on both, in English, Russian or Serbian.',
+      'Same artists, same songs, same tools on both.',
     ],
     picture: 'The same song open on a laptop and on a phone',
   },
@@ -160,7 +160,7 @@ export const copy = {
       {
         question: 'Does it work with Claude?',
         answer:
-          'Connect it, and Claude can look up your artists, tracks and releases while you talk. It can read them, not change them.',
+          'Yes. Connect it once, and Claude can look up your artists, tracks and releases, so you can talk about a song without explaining it first.',
       },
     ],
   },
