@@ -28,19 +28,19 @@ function sampleTexts() {
  * @param {string} directory @param {string} apiBaseUrl @param {string[]} [texts] @returns {string[]}
  */
 export function findProductionBuildIssues(directory, apiBaseUrl, texts = sampleTexts()) {
-  const scripts = readdirSync(directory, { recursive: true, encoding: 'utf8' })
-    .filter((file) => file.endsWith('.js'))
+  const files = readdirSync(directory, { recursive: true, encoding: 'utf8' })
+    .filter((file) => /\.(js|css|html)$/.test(file))
     .map((file) => ({ file, code: readFileSync(path.join(directory, file), 'utf8') }));
   const missing = [`"${apiBaseUrl}"`, ...texts].filter(
-    (expected) => !scripts.some(({ code }) => code.includes(expected)),
+    (expected) => !files.some(({ code }) => code.includes(expected)),
   );
   return [
     ...[DEVELOPMENT_URL, FONT_CDN].flatMap((forbidden) =>
-      scripts
+      files
         .filter(({ code }) => code.includes(forbidden))
         .map(({ file }) => `${file}: contains ${forbidden}`),
     ),
-    ...missing.map((expected) => `no script contains ${expected}`),
+    ...missing.map((expected) => `no file contains ${expected}`),
   ];
 }
 

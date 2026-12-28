@@ -4,6 +4,8 @@
   "name": "synthara-site-staging",
   "compatibility_date": "2026-06-10",
   "assets": { "directory": "./build", "not_found_handling": "404-page" },
+  // Required by `wrangler preview`, even when empty.
+  "previews": {},
   "env": {
     "production": {
       "name": "synthara-site",

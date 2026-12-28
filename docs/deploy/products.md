@@ -69,4 +69,15 @@ Roll back the Worker first, then the code:
 pnpm --filter synthara-site build:staging && npx wrangler deploy --config site/wrangler.jsonc --env=""
 ```
 
-The staging Worker builds from `main`, with the same root directory and watch paths as production. Keep the root directory at `/`: the lockfile is there. The app's staging Workers exclude `site/*`.
+Settings of the staging Worker in Workers Builds:
+
+| Setting | Value |
+| --- | --- |
+| Production branch | `main` |
+| Root directory | `/` (the lockfile is there) |
+| Build command | `pnpm --filter synthara-site build:staging` |
+| Deploy command | `npx wrangler deploy --config site/wrangler.jsonc --env=""` |
+| Preview command | `npx wrangler preview --config site/wrangler.jsonc --env=""` |
+| Build watch paths | include `site/*`, `brand/synthara/*`, `pnpm-lock.yaml` |
+
+Every command needs `--config`. Without it, Wrangler reads the app's `wrangler.jsonc` and fails because `build` doesn't exist. The default preview command, `npx wrangler preview`, has no `--config`. The app's staging Workers exclude `site/*`.

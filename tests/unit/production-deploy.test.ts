@@ -72,24 +72,31 @@ describe('findProductionBuildIssues', () => {
   it('refuses a build that fell back to localhost', () => {
     expect(issuesOf('const a="http://localhost:8000",b="Sign in",c="Войти";')).toEqual([
       expect.stringContaining('contains http://localhost:8000'),
-      `no script contains "${api}"`,
+      `no file contains "${api}"`,
     ]);
   });
 
   it('refuses a build for another API', () => {
     expect(issuesOf(`const a="${api}.example",b="Sign in",c="Войти";`)).toEqual([
-      `no script contains "${api}"`,
+      `no file contains "${api}"`,
     ]);
   });
 
   it('refuses a build without the texts of one language', () => {
-    expect(issuesOf(`const a="${api}",b="Sign in";`)).toEqual(['no script contains Войти']);
+    expect(issuesOf(`const a="${api}",b="Sign in";`)).toEqual(['no file contains Войти']);
   });
 
   it('refuses fonts from a CDN', () => {
     expect(
       issuesOf(`const a="${api}",b="Sign in",c="Войти",d="https://fonts.googleapis.com/css2";`),
     ).toEqual([expect.stringContaining('contains fonts.googleapis.com')]);
+  });
+
+  it.each(['app.css', 'index.html'])('looks for them in %s too', (file) => {
+    writeFileSync(path.join(directory, file), '@import "https://fonts.googleapis.com/css2";');
+    expect(issuesOf(`const a="${api}",b="Sign in",c="Войти";`)).toEqual([
+      `${file}: contains fonts.googleapis.com`,
+    ]);
   });
 
   it('finds its own sample in the message files', () => {
