@@ -1,6 +1,6 @@
 {
   "name": "apex-frontend",
-  "version": "0.50.0",
+  "version": "0.50.1",
   "private": true,
   "type": "module",
   "description": "Apex AI Content Studio - Progressive Web App",
@@ -35,8 +35,10 @@
     "knip": "knip",
     "build:vex": "VITE_PRODUCT_ID=vex pnpm run build",
     "build:synthara": "VITE_PRODUCT_ID=synthara pnpm run build",
+    "build:synthara:production": "VITE_API_BASE_URL=https://api.synthara.app pnpm build:synthara && pnpm check:paths && pnpm check:product-build --product synthara && pnpm check:production-build https://api.synthara.app",
     "check:paths": "node scripts/check-absolute-asset-paths.mjs",
-    "check:product-build": "node scripts/check-product-build.mjs"
+    "check:product-build": "node scripts/check-product-build.mjs",
+    "check:production-build": "node scripts/check-production-build.mjs"
   },
   "keywords": [
     "apex",
@@ -53,7 +55,11 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
     "@eslint/js": "^10.0.1",
+    "@fontsource-variable/dm-sans": "^6.0.0",
+    "@fontsource-variable/jetbrains-mono": "^6.0.1",
+    "@fontsource-variable/syne": "^6.0.0",
     "@inlang/paraglide-js": "3.5.1",
+    "@inlang/plugin-message-format": "4.3.0",
     "@playwright/test": "1.57.0",
     "@resvg/resvg-js": "^2.6.2",
     "@sveltejs/adapter-static": "^3.0.11",

@@ -4,7 +4,7 @@
   "workspaces": {
     ".": {
       "entry": ["scripts/brand/render-icons.mjs"],
-      "ignoreDependencies": ["workbox-build", "workbox-window"]
+      "ignoreDependencies": ["@inlang/plugin-message-format", "workbox-build", "workbox-window"]
     },
     "site": {}
   }

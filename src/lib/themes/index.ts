@@ -34,8 +34,8 @@ export interface ThemePrefs {
 }
 
 /* ─── Theme Definitions ─── */
-const DM_SANS = "'DM Sans', ui-sans-serif, system-ui, sans-serif";
-const SYNE = "'Syne', 'DM Sans', ui-sans-serif, system-ui, sans-serif";
+const DM_SANS = "'DM Sans Variable', ui-sans-serif, system-ui, sans-serif";
+const SYNE = "'Syne Variable', 'DM Sans Variable', ui-sans-serif, system-ui, sans-serif";
 
 const slate: ThemeDefinition = {
   name: 'slate',

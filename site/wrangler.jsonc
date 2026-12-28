@@ -8,6 +8,7 @@
     "production": {
       "name": "synthara-site",
       "workers_dev": false,
+      "preview_urls": false,
       "routes": [{ "pattern": "synthara.app", "custom_domain": true }],
     },
   },

@@ -6,7 +6,16 @@
     "directory": "./build",
     "not_found_handling": "single-page-application",
   },
-  "env": { "synthara": { "name": "apex-synthara-staging" } },
+  // Staging is the default and `synthara`. Production is `synthara-production` only.
+  "env": {
+    "synthara": { "name": "apex-synthara-staging" },
+    "synthara-production": {
+      "name": "apex-synthara",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "studio.synthara.app", "custom_domain": true }],
+    },
+  },
   "observability": { "enabled": true },
   "previews": {},
 }

@@ -77,11 +77,10 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
-      - run: pnpm build:synthara
+      # The exact production build, its own checks included.
+      - run: pnpm build:synthara:production
         env:
           APEX_BUILD_HEAP_MB: 3072
-      - run: pnpm check:paths
-      - run: pnpm check:product-build --product synthara
 
   e2e-chromium:
     name: e2e-chromium

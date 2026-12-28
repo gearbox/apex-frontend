@@ -23,7 +23,7 @@ Apex is an AI media generation platform. The PWA is a mobile-first, installable 
 | API Client      | `openapi-fetch`                         | latest  |
 | PWA             | `@vite-pwa/sveltekit`                   | latest  |
 | Icons           | `@lucide/svelte`                        | latest  |
-| Fonts           | DM Sans + JetBrains Mono (Google Fonts) | —       |
+| Fonts           | DM Sans + JetBrains Mono (self-hosted) | —       |
 | Package Manager | pnpm                                    | latest  |
 | Hosting         | Cloudflare Pages                        | —       |
 
