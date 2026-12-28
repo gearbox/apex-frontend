@@ -81,6 +81,8 @@ jobs:
       - run: pnpm build:synthara:production
         env:
           APEX_BUILD_HEAP_MB: 3072
+      # A new Wrangler version must still accept the deploy.
+      - run: pnpm exec wrangler deploy --env synthara-production --dry-run
 
   e2e-chromium:
     name: e2e-chromium
@@ -169,6 +171,7 @@ jobs:
       - uses: ./.github/actions/setup-project
       - run: pnpm --filter synthara-site exec playwright install --with-deps chromium webkit
       - run: pnpm --filter synthara-site verify
+      - run: pnpm exec wrangler deploy --config site/wrangler.jsonc --env production --dry-run
       - run: pnpm --filter synthara-site build:staging
       - name: Upload site diagnostics
         if: failure()

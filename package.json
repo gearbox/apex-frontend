@@ -1,6 +1,6 @@
 {
   "name": "apex-frontend",
-  "version": "0.50.1",
+  "version": "0.50.2",
   "private": true,
   "type": "module",
   "description": "Apex AI Content Studio - Progressive Web App",
@@ -95,7 +95,8 @@
     "workbox-precaching": "^7.4.1",
     "workbox-routing": "^7.4.1",
     "workbox-strategies": "^7.4.1",
-    "workbox-window": "^7.4.1"
+    "workbox-window": "^7.4.1",
+    "wrangler": "4.177.0"
   },
   "dependencies": {
     "@lucide/svelte": "^1.28.0",
