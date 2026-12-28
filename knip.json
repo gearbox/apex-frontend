@@ -1,6 +1,11 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "ignore": ["docs/**", "static/pwa-lifecycle-fixture/**"],
-  "ignoreDependencies": ["workbox-build", "workbox-window"],
-  "entry": ["scripts/brand/render-icons.mjs"]
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/brand/render-icons.mjs"],
+      "ignoreDependencies": ["workbox-build", "workbox-window"]
+    },
+    "site": {}
+  }
 }

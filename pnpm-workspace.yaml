@@ -1,3 +1,7 @@
+# `site/` is the landing page at synthara.app. It shares this lockfile and `brand/`, nothing else.
+packages:
+  - site
+
 # Fail closed when a dependency introduces a build script. These scripts are not
 # needed by Apex; additions must be reviewed and explicitly allowed first.
 strictDepBuilds: true

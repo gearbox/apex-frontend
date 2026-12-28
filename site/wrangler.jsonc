@@ -1,0 +1,14 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  // Default = staging, on its workers.dev address. Production is `--env production`.
+  "name": "synthara-site-staging",
+  "compatibility_date": "2026-06-10",
+  "assets": { "directory": "./build", "not_found_handling": "404-page" },
+  "env": {
+    "production": {
+      "name": "synthara-site",
+      "workers_dev": false,
+      "routes": [{ "pattern": "synthara.app", "custom_domain": true }],
+    },
+  },
+}
