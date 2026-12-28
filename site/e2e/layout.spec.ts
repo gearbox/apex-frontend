@@ -62,6 +62,26 @@ for (const width of [390, 1280])
     ).toEqual([]);
   });
 
+test('keeps clear of the notch in landscape', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium can pretend to have a notch.');
+  await page.setViewportSize({ width: 852, height: 393 });
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send('Emulation.setSafeAreaInsetsOverride', {
+    insets: { left: 59, right: 59, bottom: 21 },
+  });
+  await open(page);
+  const outside = await page.evaluate(() =>
+    [...document.querySelectorAll('h1, h2, h3, p, dt, dd, a, button:not(.cat), input')]
+      .filter((element) => {
+        const { left, right, width } = element.getBoundingClientRect();
+        return width > 0 && (left < 58.5 || right > innerWidth - 58.5);
+      })
+      .map((element) => element.textContent?.trim() || element.id),
+  );
+  expect(outside).toEqual([]);
+  await fits(page);
+});
+
 test('has one h1, and everything to press is at least 44 px high', async ({ page }) => {
   await open(page);
   await expect(page.locator('h1')).toHaveCount(1);

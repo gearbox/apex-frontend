@@ -73,8 +73,7 @@
     display: flex;
     align-items: center;
     gap: 18px;
-    padding: 6px max(var(--gutter), env(safe-area-inset-right))
-      max(6px, env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left));
+    padding: 6px var(--gutter) max(6px, env(safe-area-inset-bottom));
     border-top: 1px solid var(--night-line);
     background: var(--night);
     color: var(--bone);

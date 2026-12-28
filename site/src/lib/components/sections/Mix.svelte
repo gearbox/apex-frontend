@@ -57,6 +57,8 @@
 
   function tap(track: TrackId, part: PartId) {
     play();
+    // First the request that was made first: landing later, it would undo this tap.
+    flight.finish();
     const next = toggleBlock(chosen, track, part);
     const on = mixOf(next).levels[track][part] > 0;
     change(next, part, replies.block(tracks[track], on, partNames[part]));

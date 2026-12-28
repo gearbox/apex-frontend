@@ -54,6 +54,33 @@ test('draws the line as the page scrolls, to the very end', async ({ page }) => 
   for (const id of SECTION_IDS) await expect.poll(() => offset(id), { message: id }).toBe(0);
 });
 
+test('typing doesn’t sample the drawings again', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  const input = page.getByLabel(copy.start.lineLabel);
+  await input.fill('One');
+  const height = () => page.locator(echo).evaluate((heading) => heading.clientHeight);
+  const before = await height();
+  await page.waitForTimeout(300);
+
+  await page.evaluate(() => {
+    const counted = window as unknown as { lookups: number };
+    counted.lookups = 0;
+    const original = SVGPathElement.prototype.getPointAtLength;
+    SVGPathElement.prototype.getPointAtLength = function (distance) {
+      counted.lookups++;
+      return original.call(this, distance);
+    };
+  });
+  // The heading grows, so the page is measured again.
+  await input.fill('The last tram home, and I am the only one on it tonight');
+  await expect.poll(height).toBeGreaterThan(before);
+  await page.waitForTimeout(300);
+  const lookups = await page.evaluate(() => (window as unknown as { lookups: number }).lookups);
+  // One per line, for each of the few measurements.
+  expect(lookups).toBeLessThan(100);
+});
+
 test('reads no layout while it scrolls', async ({ page }) => {
   await open(page);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));

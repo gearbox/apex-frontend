@@ -19,8 +19,7 @@
 
 <style>
   footer {
-    padding: 34px max(var(--gutter), env(safe-area-inset-right)) 34px
-      max(var(--gutter), env(safe-area-inset-left));
+    padding: 34px var(--gutter);
     background: var(--night);
     color: var(--bone-dim);
     font-size: 15px;

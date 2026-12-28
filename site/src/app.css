@@ -18,7 +18,8 @@
 
   --text: 'DM Sans Variable', ui-sans-serif, system-ui, sans-serif;
   --display: 'Syne Variable', 'DM Sans Variable', ui-sans-serif, system-ui, sans-serif;
-  --gutter: max(30px, 5vw);
+  /* In landscape the notch takes one side: the text stays clear of it. */
+  --gutter: max(30px, 5vw, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
   --column: 1180px;
 }
 

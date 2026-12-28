@@ -13,7 +13,6 @@
   let { id, stroke, lamp }: { id: SectionId; stroke: string; lamp: string } = $props();
 
   const { clock, player } = usePage();
-  const SAMPLES = 400;
 
   let svg: SVGSVGElement;
   let path: SVGPathElement;
@@ -21,7 +20,6 @@
 
   let input: RouteInput | undefined;
   let length = 0;
-  let points: DOMPoint[] = [];
   let shown: number | undefined;
   /** The waveform is following the sound: no dash, no lamp. */
   let live = false;
@@ -51,9 +49,6 @@
     path.setAttribute('d', routePath(id, at));
     length = path.getTotalLength();
     path.style.strokeDasharray = `${length} ${length + 9}`;
-    points = Array.from({ length: SAMPLES + 1 }, (_, i) =>
-      path.getPointAtLength((length * i) / SAMPLES),
-    );
     shown = undefined;
     live = false;
   }
@@ -75,7 +70,9 @@
     if (done === shown) return;
     shown = done;
     path.style.strokeDashoffset = `${length * (1 - done)}`;
-    const point = points[Math.round(done * SAMPLES)]!;
+    // One lookup, only while the line moves. Sampling the path in `measure` instead costs a slow
+    // phone more than a second each time a section changes its height.
+    const point = path.getPointAtLength(length * done);
     tip.setAttribute('cx', `${point.x}`);
     tip.setAttribute('cy', `${point.y}`);
     tip.setAttribute('r', done > 0.002 && done < 0.998 ? '8' : '0');

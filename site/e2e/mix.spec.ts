@@ -17,18 +17,18 @@ const drawing = (page: Page) =>
     .locator('#mix .grid button')
     .evaluateAll((blocks: HTMLElement[]) => blocks.map((element) => element.style.background));
 
-/** Click several requests in one go, and report which are pressed right after. */
-const clickAtOnce = (page: Page, asks: string[]) =>
-  page.evaluate(async (asks) => {
-    const buttons = asks.map((ask) =>
+/** Click several requests or blocks in one go, and report which are pressed right after. */
+const clickAtOnce = (page: Page, names: string[]) =>
+  page.evaluate(async (names) => {
+    const buttons = names.map((name) =>
       [...document.querySelectorAll<HTMLButtonElement>('#mix button')].find(
-        (button) => button.textContent?.trim() === ask,
+        (button) => (button.ariaLabel ?? button.textContent?.trim()) === name,
       )!,
     );
     for (const button of buttons) button.click();
     await new Promise((done) => setTimeout(done, 0));
     return buttons.map((button) => button.getAttribute('aria-pressed'));
-  }, asks);
+  }, names);
 
 async function openMix(page: Page): Promise<void> {
   await open(page);
@@ -78,6 +78,19 @@ test('a second request lands the first at once', async ({ page }) => {
   const [first, second] = [requests.dropDrums.ask, requests.moreBass.ask];
   expect(await clickAtOnce(page, [first, second])).toEqual(['true', 'false']);
   await expect(request(page, second)).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a block set by hand wins over a request that is still flying', async ({ page }) => {
+  await openMix(page);
+  const [ask, name] = [requests.moreBass.ask, copy.mix.block(tracks.bass, partNames.chorus)];
+  expect(await clickAtOnce(page, [ask, name])).toEqual(['true', 'false']);
+
+  // And it stays so, once the flight would have landed.
+  await page.waitForTimeout(1200);
+  await expect(request(page, ask)).toHaveAttribute('aria-pressed', 'true');
+  await expect(block(page, 'bass', 'chorus')).toHaveAttribute('aria-pressed', 'false');
+  await expect(block(page, 'bass', 'verse')).toHaveAttribute('aria-pressed', 'true');
+  await expect(reply(page)).toHaveText(replies.block(tracks.bass, false, partNames.chorus));
 });
 
 for (const [name, instead, said] of [
