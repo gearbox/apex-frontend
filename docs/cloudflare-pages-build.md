@@ -26,6 +26,9 @@ and configures SPA fallback handling.
 | Non-production branch deploy command | `npx wrangler versions upload` |
 | Root directory | `/` |
 
+These are the staging settings. The production Workers, their commands, releases and rollback are in
+`docs/deploy/products.md`.
+
 Workers Builds installs project dependencies automatically before running the build command.
 Keep `pnpm run build` as the normal build command; `pnpm build` is equivalent in this project.
 Do not add a second install command unless the install step needs to be explicitly controlled.

@@ -46,7 +46,7 @@
     font-size: 12px;
     font-weight: 600;
     color: var(--apex-accent);
-    font-family: 'JetBrains Mono', monospace;
+    font-family: 'JetBrains Mono Variable', monospace;
     text-decoration: none;
     cursor: pointer;
     transition: border-color 0.15s;

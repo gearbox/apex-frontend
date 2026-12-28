@@ -18,7 +18,7 @@
   }
 
   .version-text {
-    font-family: 'JetBrains Mono', monospace;
+    font-family: 'JetBrains Mono Variable', monospace;
     font-size: 11px;
     line-height: 1.4;
     letter-spacing: 0.02em;

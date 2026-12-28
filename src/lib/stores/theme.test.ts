@@ -78,11 +78,11 @@ describe('initTheme', () => {
     const cleanup = initTheme('nocturne');
 
     expect(document.documentElement.style.getPropertyValue('--apex-font-display')).toBe(
-      "'Syne', 'DM Sans', ui-sans-serif, system-ui, sans-serif",
+      "'Syne Variable', 'DM Sans Variable', ui-sans-serif, system-ui, sans-serif",
     );
     setTheme('frost');
     expect(document.documentElement.style.getPropertyValue('--apex-font-display')).toBe(
-      "'DM Sans', ui-sans-serif, system-ui, sans-serif",
+      "'DM Sans Variable', ui-sans-serif, system-ui, sans-serif",
     );
     cleanup();
   });

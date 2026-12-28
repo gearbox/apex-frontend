@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/svelte';
 
-const { pushSubscription, productInfo } = vi.hoisted(() => ({
+const { pushSubscription, appDisplayName } = vi.hoisted(() => ({
   pushSubscription: {
     support: 'supported' as 'supported' | 'needs-install' | 'unsupported',
     permission: 'default' as NotificationPermission,
@@ -17,16 +17,16 @@ const { pushSubscription, productInfo } = vi.hoisted(() => ({
     enable: vi.fn(),
     disable: vi.fn(),
   },
-  productInfo: {
-    subscribe(run: (value: { display_name: string }) => void) {
-      run({ display_name: 'Vex.pics' });
+  appDisplayName: {
+    subscribe(run: (value: string) => void) {
+      run('Synthara');
       return () => {};
     },
   },
 }));
 
 vi.mock('$lib/stores/pushSubscription.svelte', () => ({ pushSubscription }));
-vi.mock('$lib/stores/product', () => ({ productInfo }));
+vi.mock('$lib/stores/product', () => ({ appDisplayName }));
 
 import PushNotificationToggle from './PushNotificationToggle.svelte';
 
@@ -46,7 +46,7 @@ describe('PushNotificationToggle', () => {
 
     const { getByRole, getByText } = render(PushNotificationToggle);
 
-    expect(getByText(/Settings → Apps → Vex\.pics → Notifications/)).toBeTruthy();
+    expect(getByText(/Settings → Apps → Synthara → Notifications/)).toBeTruthy();
     expect((getByRole('switch') as HTMLButtonElement).disabled).toBe(true);
   });
 
