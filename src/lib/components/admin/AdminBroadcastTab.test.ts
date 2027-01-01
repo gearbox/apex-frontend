@@ -84,7 +84,7 @@ describe('AdminBroadcastTab', () => {
     await fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'T' } });
     await fireEvent.input(screen.getByLabelText('Message'), { target: { value: 'M' } });
     await fireEvent.input(screen.getByLabelText(/expires at/i), {
-      target: { value: '2026-12-31T23:59' },
+      target: { value: '2099-12-31T23:59' },
     });
 
     await fireEvent.click(screen.getByRole('button', { name: /send broadcast/i }));

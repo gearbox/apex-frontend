@@ -1,4 +1,5 @@
 <script lang="ts">
+  import logo from '$brand/logo-small-on-ember.svg';
   import { site } from '../../config';
   import { copy } from '../../content/en';
   import Cat from '../Cat.svelte';
@@ -22,7 +23,9 @@
   stroke="var(--night)"
 >
   <nav class="top above" aria-label={copy.topNav}>
-    <a class="brand" href="#start">{copy.brand}</a>
+    <a class="brand" href="#start">
+      <img src={logo} alt={copy.brand} width="178" height="32" />
+    </a>
     <div class="actions">
       <a class="sign-in" href={site.app.login}>{copy.signIn}</a>
       <a class="button open" href={site.app.register}>{copy.cta}</a>
@@ -69,9 +72,6 @@
     display: flex;
     align-items: center;
     min-height: 44px;
-    font: 800 25px/1 var(--display);
-    letter-spacing: -0.025em;
-    text-decoration: none;
   }
 
   .actions {
