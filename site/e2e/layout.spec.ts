@@ -1,5 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { copy } from '../src/lib/content/en';
 import { SECTION_IDS } from '../src/lib/sections';
 import { bar, fits, open, show } from './helpers';
 
@@ -80,6 +81,17 @@ test('keeps clear of the notch in landscape', async ({ page, browserName }) => {
   );
   expect(outside).toEqual([]);
   await fits(page);
+});
+
+test('shows the logo at its full size on the narrowest phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await open(page);
+  const logo = page.getByRole('link', { name: copy.brand, exact: true }).getByRole('img');
+  await expect
+    .poll(() => logo.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0);
+  // The header squeezes it when the links next to it need the room.
+  expect((await logo.boundingBox())!.width).toBe(Number(await logo.getAttribute('width')));
 });
 
 test('has one h1, and everything to press is at least 44 px high', async ({ page }) => {

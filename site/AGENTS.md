@@ -21,6 +21,7 @@
 - `site/src/lib/scroll/progress.ts`: scroll maths, free of the DOM.
 - `site/src/lib/mix/`: the toy sequencer. What each request changes (`arrangement.ts`) and what it draws (`lanes.ts`).
 - `site/src/lib/audio/`: the `PageAudio` port, the arrangement per section (`scenes.ts`) and the player. In the `mix` section the visitor's mix plays instead (`partScene.ts`, `partClock.ts`).
+- `brand/synthara/`, imported as `$brand`: the logo and the icons. `site/static/og.png`, the picture in link previews, is a screenshot of the first section: retake it when that section or the logo changes.
 - `site/src/lib/siteConfig.ts`: addresses per environment, from `site/.env.production` and `site/.env.staging`.
 
 ## Commands
